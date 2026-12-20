@@ -1,0 +1,104 @@
+Taskmgr++ Goose Core / local Windows x64 benchmark
+A = v1.0.0, B = experimental bf0de9d
+Durations and input latencies in ms unless marked otherwise. Memory in MiB. CPU normalized over 4 logical processors.
+
+base 8759095A1A6A7C49A1AE9F7F5F2947652EC7436CC8A418DD1B6118B72A02CAF0
+candidate 0F8BEE4B3BAB8BB08A9FFD4F15AB620CA1CC12B4290CFCABE1B742BF2B4B2A50
+
+Replay / base / 1
+rows=100 loops=10000 mean_ms=0.224028 digest=8596fc90490614e6
+rows=1000 loops=500 mean_ms=2.670672 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=33.658726 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=88.829487 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.234834 digest=afc542775b0c745b
+
+Replay / candidate / 2
+rows=100 loops=10000 mean_ms=0.224224 digest=8596fc90490614e6
+rows=1000 loops=500 mean_ms=2.155711 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=11.308718 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=19.941987 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.221558 digest=afc542775b0c745b
+
+Replay / candidate / 3
+rows=100 loops=10000 mean_ms=0.227530 digest=8596fc90490614e6
+rows=1000 loops=500 mean_ms=2.706328 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=13.151046 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=18.554230 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.201737 digest=afc542775b0c745b
+
+Replay / base / 4
+rows=100 loops=10000 mean_ms=0.209445 digest=8596fc90490614e6
+rows=1000 loops=500 mean_ms=2.456915 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=32.728820 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=82.333057 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.220822 digest=afc542775b0c745b
+
+Offscreen GDI / base / 1
+init_to_grid_ms=31 grid=122x30 processors=4 rows=127
+phase=idle elapsed=60016 frames=65 privateWs=2.98 peakPrivateWs=3.05 totalWS=11.52 commit=5.80 avgCPU=0.130 p95CPU=0.391 maxCPU=0.781 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+phase=scroll elapsed=30031 frames=704 privateWs=3.29 peakPrivateWs=3.31 totalWS=12.15 commit=6.09 avgCPU=1.301 p95CPU=2.694 maxCPU=3.125 p95inputMS=10.829 maxinputMS=21.825 GDI=21
+
+Offscreen GDI / candidate / 2
+init_to_grid_ms=31 grid=122x30 processors=4 rows=127
+phase=idle elapsed=60031 frames=65 privateWs=2.94 peakPrivateWs=3.03 totalWS=11.49 commit=5.66 avgCPU=0.163 p95CPU=0.391 maxCPU=0.781 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+phase=scroll elapsed=30000 frames=705 privateWs=3.14 peakPrivateWs=3.18 totalWS=12.02 commit=5.87 avgCPU=1.680 p95CPU=3.031 maxCPU=3.076 p95inputMS=10.837 maxinputMS=26.543 GDI=21
+
+Offscreen GDI / candidate / 3
+init_to_grid_ms=46 grid=122x30 processors=4 rows=127
+phase=idle elapsed=60000 frames=67 privateWs=2.91 peakPrivateWs=3.00 totalWS=11.06 commit=5.72 avgCPU=0.137 p95CPU=0.391 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+phase=scroll elapsed=30016 frames=703 privateWs=3.22 peakPrivateWs=3.23 totalWS=11.70 commit=6.13 avgCPU=1.666 p95CPU=2.344 maxCPU=2.694 p95inputMS=10.377 maxinputMS=24.808 GDI=21
+
+Offscreen GDI / base / 4
+init_to_grid_ms=31 grid=122x30 processors=4 rows=127
+phase=idle elapsed=60047 frames=66 privateWs=2.96 peakPrivateWs=3.04 totalWS=11.08 commit=5.84 avgCPU=0.124 p95CPU=0.391 maxCPU=0.758 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+phase=scroll elapsed=30000 frames=705 privateWs=3.29 peakPrivateWs=3.29 totalWS=11.74 commit=6.18 avgCPU=1.719 p95CPU=3.031 maxCPU=3.845 p95inputMS=10.373 maxinputMS=20.617 GDI=21
+
+startup / base
+stage=startup n=30 p50=63.2288 p95=83.1147 p99=131.3526
+
+startup / candidate
+stage=startup n=30 p50=62.1132 p95=66.9562 p99=68.0256
+
+live / base
+stage=idle ms=15061.0 cpu=0.0259 private=2.5178 peak=2.8516 total=10.9818 commit=5.7725 handles=377 gdi=15
+stage=active ms=15032.7 cpu=0.5197 private=2.5422 peak=2.8906 total=11.0310 commit=5.8232 handles=379 gdi=15
+stage=scroll ms=15020.6 cpu=0.2341 private=2.6098 peak=2.9414 total=11.0637 commit=5.8397 handles=380 gdi=15 n=368 p50=0.3349 p95=2.7954 p99=6.8287
+stage=performance ms=15031.5 cpu=0.7276 private=2.5292 peak=2.7578 total=11.0210 commit=5.7513 handles=381 gdi=15
+stage=statistics ms=15018.9 cpu=0.3121 private=2.7668 peak=2.7695 total=12.4348 commit=7.1105 handles=407 gdi=15
+stage=mini ms=15026.8 cpu=0.6759 private=2.7490 peak=2.7969 total=12.4219 commit=7.0587 handles=407 gdi=15
+stage=tabs ms=22975.2 cpu=4.8796 private=2.8606 peak=3.0664 total=12.5363 commit=7.2692 handles=411 gdi=15 n=1000 p50=5.4567 p95=39.4710 p99=80.3118
+stage=background ms=15060.8 cpu=0.0519 private=2.7773 peak=2.8086 total=12.4555 commit=7.1232 handles=406 gdi=15
+stage=minimized ms=15059.4 cpu=0.0259 private=2.7875 peak=2.8047 total=12.4672 commit=7.2016 handles=409 gdi=15
+
+live / candidate
+stage=idle ms=15045.2 cpu=0.1298 private=2.4158 peak=2.7734 total=10.9220 commit=5.7378 handles=382 gdi=15
+stage=active ms=15021.0 cpu=0.7021 private=2.4780 peak=2.8086 total=10.9743 commit=5.7276 handles=381 gdi=15
+stage=scroll ms=15023.8 cpu=0.7280 private=2.4786 peak=2.4844 total=11.0021 commit=5.7233 handles=384 gdi=15 n=367 p50=0.3619 p95=3.7329 p99=7.5075
+stage=performance ms=15006.5 cpu=0.8330 private=2.4993 peak=2.6523 total=11.0090 commit=5.7069 handles=380 gdi=15
+stage=statistics ms=15027.2 cpu=0.9098 private=2.6678 peak=2.7070 total=12.3475 commit=6.9922 handles=408 gdi=15
+stage=mini ms=15019.7 cpu=0.3641 private=2.6723 peak=3.0273 total=12.3348 commit=7.0055 handles=410 gdi=15
+stage=tabs ms=22560.4 cpu=5.3502 private=2.8318 peak=3.3516 total=12.4948 commit=7.0966 handles=408 gdi=15 n=1000 p50=4.9443 p95=41.5446 p99=84.7059
+stage=background ms=15040.2 cpu=0.1558 private=2.6607 peak=2.6875 total=12.3504 commit=6.8671 handles=408 gdi=15
+stage=minimized ms=15019.1 cpu=0.0260 private=2.6530 peak=2.7031 total=12.3444 commit=6.8770 handles=406 gdi=15
+
+stability / base
+cycles=5 gdi=15 handles=412 commitMiB=7.05 totalWS=12.80 privateWS=2.734
+cycles=10 gdi=15 handles=412 commitMiB=7.30 totalWS=12.98 privateWS=2.914
+cycles=15 gdi=15 handles=415 commitMiB=7.30 totalWS=12.98 privateWS=2.918
+cycles=20 gdi=15 handles=413 commitMiB=7.31 totalWS=12.95 privateWS=2.879
+cycles=25 gdi=15 handles=413 commitMiB=7.31 totalWS=12.95 privateWS=2.883
+cycles=30 gdi=15 handles=414 commitMiB=7.38 totalWS=12.97 privateWS=2.902
+cycles=35 gdi=15 handles=414 commitMiB=7.38 totalWS=13.01 privateWS=2.941
+cycles=40 gdi=15 handles=414 commitMiB=7.37 totalWS=13.05 privateWS=2.988
+duration=43.52 s, resource flags=0
+
+stability / candidate
+cycles=5 gdi=15 handles=412 commitMiB=6.91 totalWS=12.75 privateWS=2.676
+cycles=10 gdi=15 handles=412 commitMiB=6.91 totalWS=12.76 privateWS=2.691
+cycles=15 gdi=15 handles=412 commitMiB=7.22 totalWS=12.90 privateWS=2.828
+cycles=20 gdi=15 handles=412 commitMiB=7.22 totalWS=12.95 privateWS=2.875
+cycles=25 gdi=15 handles=412 commitMiB=7.22 totalWS=12.80 privateWS=2.730
+cycles=30 gdi=15 handles=413 commitMiB=7.28 totalWS=12.95 privateWS=2.883
+cycles=35 gdi=15 handles=413 commitMiB=7.28 totalWS=12.89 privateWS=2.816
+cycles=40 gdi=15 handles=413 commitMiB=7.00 totalWS=12.82 privateWS=2.754
+duration=43.75 s, resource flags=0

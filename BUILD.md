@@ -8,7 +8,7 @@ Run the following from the source directory in PowerShell. Make sure goose.exe i
 .\build.ps1 -ToolchainBin 'C:\tools\llvm-mingw-20261215-ucrt-x86_64\bin' -Tests
 ~~~
 
-The script checks the Goose source, emits the embedded runtime and C host interface, compiles resources and links a Windows GUI binary in `build`. Copy `assets/config.ini` and `assets/themes` alongside the EXE for the portable layout. The build step generates build/palettes.h from the three bundled theme INIs. The EXE uses the embedded palettes without external dependencies. Optional INI values override the embedded RGB values at runtime.
+The script checks the Goose source, emits the embedded runtime and C host interface, compiles resources and links a Windows GUI binary in `build`. Copy `assets/config.ini` and `assets/themes` alongside the EXE for the portable layout. The build step generates `build/palettes.h` from the three bundled theme INIs and `build/actions.h` from the numeric action constants in `src/commands.goose`. The EXE uses the embedded palettes without external dependencies. Optional INI values override the embedded RGB values at runtime.
 
 The resource compiler reads `LICENSE` and `licenses/` at build time. IDs 201–204 hold Goose, LLVM, GNU GPL v3 and MinGW-w64 runtime texts respectively. **About → Licenses** decodes only the open document. The QA suite checks all four texts, their endings, scrolling, keyboard navigation and cleanup at normal and minimum window sizes.
 
@@ -23,9 +23,13 @@ Extract both toolchains in full. Keep the Goose standard library next to its com
 
 ## Source map
 
-- `src/main.goose` implements the sorted/grouped view, UI layout, table rendering, graphics history and interactive regions. `src/monitor.goose` implements per-source scheduling, delta calculations and heat levels.
-- `src/host.c` is the single Win32 translation unit. The included C headers implement native sampling, data adapters, GDI, event handling and controls. `io.h` implements optional in-memory ETW byte totals. The bridge uses Win32 messages and handles directly. Goose exports stay on the UI thread.
-- `src/group.h` captures group members by PID and creation time. `src/tasks.h` owns the verified handles, close requests, timed checks, force confirmation, status rows and optional UAC review. The runtime holds the selection only while the user is working with it.
+- [inventory.goose](src/inventory.goose) manages the PID cache, snapshot identity changes, process sampling state and exit highlights.
+- [model.goose](src/model.goose) calculates process CPU, I/O and app history, builds the Processes and Details rows, filters records and aggregates families.
+- [view.goose](src/view.goose) orders row indices, preserves frozen positions and restores selection by key.
+- [monitor.goose](src/monitor.goose) schedules work, calculates hardware deltas and tracks the Statistics memory trend.
+- [actions.goose](src/actions.goose) handles group capture, tree membership, close and retry states and trim selection. [commands.goose](src/commands.goose) defines action IDs and builds the menus.
+- [navigation.goose](src/navigation.goose) turns keystrokes into typed requests, updates preferences and calculates viewport bounds. [grid.goose](src/grid.goose) identifies changed spans, reuses scrolled rows and resolves hit regions. [main.goose](src/main.goose) lays out the grid, graphs and reports.
+- [host.c](src/host.c) is the single native translation unit. Windows callbacks dispatch events, supply UTF-16 formatting and own process handles, GDI objects and provider memory. The host still implements portions of the page models, dialogs, window state and operations. All Goose calls run on the UI thread.
 - `src/appearance.h` resolves theme overrides and installed fonts. `src/monitor.goose` sets display thresholds. `src/main.goose` renders labels and historical states. The renderer retains glyphs and color IDs per cell.
 - The process cap is 8,192 records. Text cells are fixed width. Full shaping of complex scripts, a UI Automation accessibility provider and multi-GPU attribution are outside the current build.
 - `assets` holds the icon, version metadata and theme examples. `licenses` contains upstream notices.
@@ -34,9 +38,11 @@ Extract both toolchains in full. Keep the Goose standard library next to its com
 
 The C host takes a short-lived native x64 process snapshot and falls back to Toolhelp if validation fails. It verifies process handles before acting on a process. Auto freeze tracks stable process keys so that a row keeps its identity when the table changes.
 
-When you click **Memory**, [window.h](src/window.h) handles the click and [pages.h](src/pages.h) prepares one record per process. The Goose function `make_view` in [main.goose](src/main.goose) orders the rows. Selecting **Name** restores group headers and collapsed sections. The C host also tracks recently exited processes in `src/sampling.h` and `src/pages.h`.
+When you click **Memory**, `sort_choice` requests a flat view. `process_rows` fills one indexed record per process, then `ordered_view` sorts only the visible indices. Selecting **Name** restores the three sections. `assemble` indexes PIDs, follows same-image ancestors with a depth bound, and visits each member once to compute family totals. A later pass shares the final category and pin with the children. Searching expands matching families. Windows supplies the case-insensitive UTF-16 comparison and substring operations.
 
-[monitor.goose](src/monitor.goose) schedules samples, computes process age and compares adjacent readings using thresholds supplied by `src/sampling.h`. `src/main.goose` places samples in one-second history slots. [build.ps1](build.ps1) generates `build/core.c` and `build/core.h` from the Goose sources before Clang compiles and links the native executable.
+The build generates `build/core.c` and `build/core.h` from the Goose sources. [bridge.h](src/bridge.h) checks native and generated record sizes and field offsets at compile time. Slices borrow bounded, committed storage until the call returns. Text is stored as offsets so the UTF-16 arena can grow. Native handles are opaque to the model. The UI thread holds the ETW lock during counter rollover. The worker never enters Goose. A display key is insufficient to authorize an action. The Windows adapter verifies the actual process against its original PID and creation time.
+
+See the [experiment guide](docs/GOOSE-CORE.md) for the controlled comparison with v1.0.0.
 
 The direct reader in `src/raw.h` resolves object and field IDs at startup. On x64 build 19044, `src/counter_ids.h` first attempts a read-only shortcut using the observed Perflib registration layout. The registry layout is an implementation detail. Verify the build, base index and each V2 provider and set path, neutral name, index range, expected count, exact binary length and selected record IDs, types and resource numbers. PhysicalDisk uses the built-in V1 base indices for this build. Check the returned performance object and field schemas before publishing any results. Changes to a build, registration or snapshot can invalidate the shortcut. Any initial mismatch falls back to the original English name table. The QA executable compares every selected ID to that table when the shortcut is active.
 
@@ -100,7 +106,7 @@ The UI waits for process handles together with input via [MsgWaitForMultipleObje
 
 A disabled owner is treated as waiting for input. The app never parses the contents of a save prompt. An enabled window that becomes disabled and then enabled again may represent either cancellation or ongoing cleanup. A hidden or destroyed window alone does not mark a process exited. Only a signaled handle confirms exit. The state check continues inside a retry review and repeats before a forced action. A new menu or task replaces a quiet watch.
 
- The separate administrator instance parses a bounded list of numeric PID and creation-time pairs. A valid request opens a new review with Cancel selected. No command line starts an action by itself.
+The separate administrator instance parses a bounded list of numeric PID and creation-time pairs. A valid request opens a new review with Cancel selected. No command line starts an action by itself.
 
 `tests/task_checks.h` starts disposable hidden children. One ignores WM_CLOSE. The QA inventory models parent relationships and a differently named descendant without changing other applications. The checks cover group capture, a membership change, tree scope, the palette, marking, normal exit, a simulated hung window, recovery before confirmation, explicit force, group trimming and an independent same-name process. A hidden test app disables its owner while presenting a test dialog. The suite keeps it open for more than three seconds, simulates Cancel and Don't Save, and verifies exit notifications even while the next scan is deferred. Another test destroys a window while its process and helper stay alive. The QA build simulates access denial and token states, blocks the administrator launch in the review handler and tests the new instance's parser directly. These checks do not exercise the real Windows UAC prompt.
 
