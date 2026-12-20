@@ -203,7 +203,7 @@ static void nextFont(void) {
     toast(L"Font  /  %ls   %d px", resolvedFace, fontSize);
 }
 static void zoomFont(int step) {
-    fontSize = step ? CLAMP(fontSize + step, 12, 22) : 14;
+    fontSize = zoom(fontSize, step);
     setFont();
     syncLayout();
     toast(L"%ls   %d px      Ctrl +/-/0 to zoom or reset     Save in Settings", resolvedFace, fontSize);

@@ -39,12 +39,10 @@ static void config(bool write) {
     autoFreeze = GetPrivateProfileIntW(L"Monitoring", L"AutoFreeze", 1, cfg) != 0;
     highlights = GetPrivateProfileIntW(L"Monitoring", L"Highlights", 1, cfg) != 0;
     adaptive = GetPrivateProfileIntW(L"Monitoring", L"Adaptive", 1, cfg) != 0;
-    fontSize = CLAMP(fontSize, 12, 22);
     heat = GetPrivateProfileIntW(L"Appearance", L"Heatmap", 1, cfg) != 0;
     graphmode = GetPrivateProfileIntW(L"Graphs", L"Style", 0, cfg);
-    graphmode = CLAMP(graphmode, 0, 2);
     span = GetPrivateProfileIntW(L"Graphs", L"Seconds", 60, cfg);
-    span = CLAMP(span, 10, 600);
+    updatePreferences(-1);
     colors();
 }
 static void syncLayout(void) {
@@ -307,15 +305,15 @@ static void hit(int id, bool twice) {
     }
     if (id >= 70 && id < 86) {
         int c = id - 70;
-        bool regroup = page == 0 && ((sortcol == 0) != (c == 0));
-        desc = c == sortcol ? !desc : (c > 0 && page != 9);
+        SortChoice_g order = sort_choice(page, sortcol, desc, c);
+        desc = order.descending_g;
         sortcol = c;
         unlockOrder();
         clearExits();
         needView = true;
         top = cur = 0;
         keySel = 0;
-        if (regroup)
+        if (order.regroup_g)
             buildRows();
         return;
     }
@@ -451,184 +449,72 @@ static void inputKey(int k) {
         findOptions();
         return;
     }
-    if (k == VK_UP || k == VK_DOWN || k == VK_HOME || k == VK_END || k == VK_PRIOR || k == VK_NEXT ||
-        k == VK_APPS || k == VK_SPACE || k == VK_RETURN || (k == VK_F10 && shift))
+    if (interacting_key(k, shift))
         interact(GetTickCount64());
-    if (k == VK_F8 || (k == VK_ESCAPE && mini)) {
-        changeMini();
-        return;
-    }
-    if (k == VK_F10 && !shift) {
-        PostMessageW(win, WM_CLOSE, 0, 0);
-        return;
-    }
-    if (mini)
-        return;
-    if (ctrl && k == 'T') {
-        setOption(0);
-        return;
-    }
-    if (ctrl && (k == VK_OEM_PLUS || k == VK_ADD || k == VK_OEM_MINUS || k == VK_SUBTRACT || k == '0' ||
-                 k == VK_NUMPAD0)) {
-        int delta = (k == VK_OEM_PLUS || k == VK_ADD)         ? 1
-                    : (k == VK_OEM_MINUS || k == VK_SUBTRACT) ? -1
-                                                              : 0;
-        zoomFont(delta);
-        return;
-    }
-    if (k == VK_ESCAPE) {
-        if (task.watching) {
-            releaseTask();
-            return;
-        }
-        if (page == STATISTICS && otherOpen) {
-            toggleOther();
-            return;
-        }
-        if (page == STATISTICS && mapOpen) {
-            toggleMap();
-            return;
-        }
-        if (holdUntil) {
-            releaseHold();
-            return;
-        }
-        if (*query) {
-            query[0] = 0;
-            keySel = 0;
-            unlockOrder();
-            clearExits();
-            top = 0;
-            refresh = true;
-        } else if (page == 1 && detail >= 0)
-            detail = -1;
-        return;
-    }
-    if (k == VK_F1) {
-        help();
-        return;
-    }
-    if (k == VK_TAB) {
-        pageTo((page + (shift ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT);
-        return;
-    }
-    if (k == VK_F3 || k == VK_OEM_2) {
-        hit(7, false);
-        return;
-    }
-    if (k == VK_F5) {
-        hit(14, false);
-        return;
-    }
-    if (k == VK_F6) {
-        hit(5, false);
-        return;
-    }
-    if (k == VK_F10 || k == VK_APPS) {
-        menuOpen(MENU, -1, -1);
-        return;
-    }
-    if (ctrl && !shift && k == 'R') {
-        action(A_REDUCE);
-        return;
-    }
-    if (ctrl && k == 'K') {
-        hit(12, false);
-        return;
-    }
-    if (ctrl && k == 'N') {
-        action(A_RUN);
-        return;
-    }
-    if (ctrl && k == 'B') {
-        collapse = !collapse;
-        return;
-    }
-    if (onReport()) {
-        if (page == ABOUT && !ctrl && k == 'L')
-            hit(19, false);
-        else if (!ctrl && k == 'O')
-            toggleOther();
-        else if (!ctrl && k == 'M')
-            toggleMap();
-        else if (!ctrl && k == 'S')
-            sortMap();
-        else if (ctrl && k == 'C')
-            copyReport();
-        else if (k == VK_UP)
-            reportScroll(-1);
-        else if (k == VK_DOWN)
-            reportScroll(1);
-        else if (k == VK_PRIOR)
-            reportScroll(-max(1, Ht - 6));
-        else if (k == VK_NEXT)
-            reportScroll(max(1, Ht - 6));
-        else if (k == VK_HOME)
-            reportScroll(-reportRows());
-        else if (k == VK_END)
-            reportScroll(reportRows());
-        else if (k == VK_RETURN)
-            pageTo(page == ABOUT ? STATISTICS : ABOUT);
-        return;
-    }
-    if (k == VK_RETURN) {
-        hit(11, true);
-        return;
-    }
-    if (page == 9 && (k == VK_OEM_4 || k == VK_OEM_6)) {
-        action(k == VK_OEM_4 ? A_PREV : A_NEXT);
-        return;
-    }
-    if (page == 1) {
-        if (detail >= 0) {
-            if (k == VK_UP || k == VK_DOWN) {
-                hwScroll(k == VK_UP ? -1 : 1);
-                return;
-            }
-            if (k == VK_PRIOR || k == VK_NEXT) {
-                hwScroll(k == VK_PRIOR ? -hwVisible : hwVisible);
-                return;
-            }
-            if (k == VK_HOME || k == VK_END) {
-                hwScroll(k == VK_HOME ? -hwCount : hwCount);
-                return;
-            }
-            if (k == VK_LEFT || k == VK_RIGHT)
-                hwOffset = 0;
-        }
-        int d = k == VK_LEFT ? -1 : k == VK_RIGHT ? 1 : k == VK_UP ? -2 : k == VK_DOWN ? 2 : 0;
-        panel = (panel + d + 8) % 8;
+    bool hardware = page == 1 && detail >= 0;
+    Navigation_g nav = {page, PAGE_COUNT, hardware ? hwVisible : pageRows(), cur,
+                        hardware ? hwCount : onReport() ? reportRows() : nv, panel,
+                        detail >= 0, mini, task.watching, otherOpen, mapOpen, holdUntil != 0, *query != 0};
+    Intent_g request = key_intent(k, ctrl, shift, nav);
+    switch (request.tag) {
+    case Intent_g_Mini_g_k: changeMini(); break;
+    case Intent_g_Quit_g_k: PostMessageW(win, WM_CLOSE, 0, 0); break;
+    case Intent_g_ChangeTheme_g_k: setOption(0); break;
+    case Intent_g_Zoom_g_k: zoomFont(request.u.v_Zoom_g.delta_g); break;
+    case Intent_g_StopWaiting_g_k: releaseTask(); break;
+    case Intent_g_Other_g_k: toggleOther(); break;
+    case Intent_g_Map_g_k: toggleMap(); break;
+    case Intent_g_SortMap_g_k: sortMap(); break;
+    case Intent_g_CopyReport_g_k: copyReport(); break;
+    case Intent_g_Release_g_k: releaseHold(); break;
+    case Intent_g_ClearSearch_g_k:
+        query[0] = 0;
+        keySel = 0;
+        unlockOrder();
+        clearExits();
+        top = 0;
+        refresh = true;
+        break;
+    case Intent_g_CloseDetail_g_k: detail = -1; break;
+    case Intent_g_Help_g_k: help(); break;
+    case Intent_g_Page_g_k: pageTo(request.u.v_Page_g.index_g); break;
+    case Intent_g_Hit_g_k: hit(request.u.v_Hit_g.id_g, false); break;
+    case Intent_g_Menu_g_k: menuOpen(MENU, -1, -1); break;
+    case Intent_g_Reduce_g_k: action(A_REDUCE); break;
+    case Intent_g_Run_g_k: action(A_RUN); break;
+    case Intent_g_Sidebar_g_k: collapse = !collapse; break;
+    case Intent_g_ReportScroll_g_k: reportScroll(request.u.v_ReportScroll_g.delta_g); break;
+    case Intent_g_Open_g_k: hit(11, true); break;
+    case Intent_g_LogStep_g_k: action(request.u.v_LogStep_g.forward_g ? A_NEXT : A_PREV); break;
+    case Intent_g_HardwareScroll_g_k: hwScroll(request.u.v_HardwareScroll_g.delta_g); break;
+    case Intent_g_Panel_g_k:
+        if (request.u.v_Panel_g.reset_g)
+            hwOffset = 0;
+        panel = request.u.v_Panel_g.index_g;
         if (detail >= 0)
             detail = panel;
         metricsUI();
-        return;
-    }
-    if (k == VK_LEFT || k == VK_RIGHT) {
-        hit(k == VK_LEFT ? 8 : 9, false);
-        return;
-    }
-    if (k == VK_UP)
-        cur--;
-    else if (k == VK_DOWN)
-        cur++;
-    else if (k == VK_NEXT)
-        cur += pageRows();
-    else if (k == VK_PRIOR)
-        cur -= pageRows();
-    else if (k == VK_HOME)
-        cur = 0;
-    else if (k == VK_END)
-        cur = nv - 1;
-    else if ((page == 0 || page == 5) && selected()) {
+        break;
+    case Intent_g_Select_g_k:
+        cur = request.u.v_Select_g.index_g;
+        reveal();
+        break;
+    case Intent_g_EndTask_g_k:
+    case Intent_g_Mark_g_k:
+    case Intent_g_Remember_g_k: {
         Row *r = selected();
+        if (!r) {
+            reveal();
+            break;
+        }
         targetKey = r->key;
-        if (k == VK_F9 || k == VK_DELETE)
+        if (request.tag == Intent_g_EndTask_g_k)
             endSelection(shift);
-        if (k == VK_SPACE && r->child >= 0)
+        else if (request.tag == Intent_g_Mark_g_k && r->child >= 0)
             action(A_MARK);
-        return;
+        break;
     }
-    reveal();
+    }
 }
 static int cadence(U t) {
     return update_mode(t, lastInput, adaptive, hidden, background);
@@ -780,8 +666,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         paintWindow();
         return 0;
     case WM_KEYDOWN:
-        if (!(lp & (1LL << 30)) || wp == VK_UP || wp == VK_DOWN || wp == VK_BACK || wp == VK_NEXT ||
-            wp == VK_PRIOR || wp == VK_LEFT || wp == VK_RIGHT)
+        if (!(lp & (1LL << 30)) || repeatable((int)wp))
             inputKey((int)wp);
         return 0;
     case WM_CHAR:
@@ -923,6 +808,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
         *sep = 0;
     fmt(cfg, L"%ls\\config.ini", folder);
     MEMSTEP("module path");
+    char *args[] = {"Taskmgr++", NULL};
+    goose_init(1, args);
+    MEMSTEP("goose_init");
     config(false);
     MEMSTEP("config");
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -940,8 +828,10 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     MEMSTEP("register class & icon");
     win = CreateWindowExW(WS_EX_APPWINDOW, cls.lpszClassName, L"Taskmgr++", WS_OVERLAPPEDWINDOW,
                           CW_USEDEFAULT, CW_USEDEFAULT, 980, 610, NULL, NULL, hi, NULL);
-    if (!win)
+    if (!win) {
+        goose_exit();
         return 2;
+    }
     dpi = GetDpiForWindow(win);
     MEMSTEP("CreateWindowExW");
     setFont();
@@ -954,10 +844,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
                  SWP_NOZORDER);
     MEMSTEP("SetWindowPos");
     syncLayout();
-    char *args[] = {"Taskmgr++", NULL};
     MEMSTEP("syncLayout");
-    goose_init(1, args);
-    MEMSTEP("goose_init");
     initSources();
     MEMSTEP("initSources");
     ready = true;

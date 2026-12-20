@@ -10,17 +10,16 @@ static W iniName[128] = L"Carbon";
 static int pageRows(void) {
     return max(1, Ht - 6);
 }
+static void positionView(bool showSelection) {
+    Viewport_g v = viewport(cur, top, nv, pageRows(), showSelection);
+    cur = v.cursor_g;
+    top = v.top_g;
+}
 static void clampView(void) {
-    int visible = pageRows();
-    cur = CLAMP(cur, 0, max(nv - 1, 0));
-    top = CLAMP(top, 0, max(0, nv - visible));
+    positionView(false);
 }
 static void reveal(void) {
-    clampView();
-    if (top > cur)
-        top = cur;
-    if (cur >= top + pageRows())
-        top = cur - pageRows() + 1;
+    positionView(true);
     Row *r = selected();
     keySel = r ? r->key : 0;
 }

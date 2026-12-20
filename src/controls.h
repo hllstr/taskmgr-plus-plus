@@ -494,7 +494,19 @@ static void changeService(int cmd) {
         toast(L"Request sent to %ls.", svcTarget);
     refresh = true;
 }
+static void updatePreferences(int id) {
+    Preferences_g current = {graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
+    Preferences_g next = preferences(current, id);
+    graphmode = next.style_g;
+    span = next.seconds_g;
+    fontSize = next.font_g;
+    heat = next.heat_g;
+    autoFreeze = next.freeze_g;
+    highlights = next.highlights_g;
+    adaptive = next.adaptive_g;
+}
 static void setOption(int id) {
+    updatePreferences(id);
     switch (id) {
     case 0:
         nextTheme();
@@ -502,36 +514,21 @@ static void setOption(int id) {
         toast(L"Theme    %ls", iniName);
         break;
     case 10:
-        autoFreeze = !autoFreeze;
         releaseHold();
         break;
     case 11:
-        highlights = !highlights;
         clearExits();
         each (i, count) {
             pr[i].arrivedUntil = 0;
             pr[i].burstUntil = 0;
         }
         break;
-    case 12:
-        adaptive = !adaptive;
-        break;
     case 9:
         nextFont();
         break;
-    case 1:
-        graphmode = (graphmode + 1) % 3;
-        break;
-    case 2:
-        span = span == 30 ? 60 : span == 60 ? 120 : span == 120 ? 300 : span == 300 ? 600 : 30;
-        break;
     case 3:
-        fontSize = fontSize >= 22 ? 12 : fontSize + 1;
         setFont();
         syncLayout();
-        break;
-    case 4:
-        heat = !heat;
         break;
     case 5:
         config(true);
@@ -539,12 +536,7 @@ static void setOption(int id) {
     case 6:
         copy(iniName, L"Carbon");
         faceIndex = 0;
-        autoFreeze = highlights = adaptive = true;
-        fontSize = 14;
         colors();
-        span = 60;
-        graphmode = 0;
-        heat = true;
         setFont();
         syncLayout();
         break;

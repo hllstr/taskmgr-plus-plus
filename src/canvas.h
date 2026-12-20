@@ -13,12 +13,9 @@ static int nz;
 #include "self.h"
 
 static int hitAt(int x, int y) {
-    for (int i = nz - 1; i >= 0; i--) {
-        Hit *r = zones + i;
-        if (x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h)
-            return r->id;
-    }
-    return 0;
+    ABI_SIZE(Hit, Region);
+    ABI_FIELD(Hit, Region, id);
+    return hit_test(SLICE(Region, zones, nz), x, y);
 }
 void zone(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 h, gs_i64 id) {
     if (nz < N(zones))
@@ -509,12 +506,13 @@ static bool wheelPending;
 // Reuse only the previous viewport. Header, scrollbar and sidebar are stationary.
 // The normal cell diff still repaints any sampled values that changed mid-scroll.
 static void shiftTable(int delta) {
-    const int height = Ht - 6, lines = abs(delta), cells = Wd - sw - 1;
-    if (!delta || lines >= height || cells < 1 || height <= 0 || hidden || mini || overlay || page == 1 ||
-        onReport())
+    if (hidden || mini || overlay || page == 1 || onReport())
         return;
-    int src = 4 + max(delta, 0), dst = 4 + max(-delta, 0), kept = height - lines;
+    Scroll_g shift = scroll_plan(delta, Wd, Ht, sw);
+    if (!shift.kept_g)
+        return;
 #ifdef BENCH
+    int src = shift.src_g, dst = shift.dst_g, kept = shift.kept_g, cells = shift.width_g;
     if (!testTarget || !BitBlt(testTarget, sw * cw, dst * ch, cells * cw, kept * ch, testTarget, sw * cw,
                                src * ch, SRCCOPY))
         return;
@@ -525,12 +523,15 @@ static void shiftTable(int delta) {
     if (ScrollWindowEx(win, 0, -delta * ch, &area, &area, NULL, NULL, SW_INVALIDATE) == ERROR)
         return;
 #endif
-    for (int k = 0; k < kept; k++) {
-        const int j = delta > 0 ? k : kept - 1 - k;
-        memcpy(front + (dst + j) * Wd + sw, front + (src + j) * Wd + sw, cells * sizeof(Glyph));
-    }
-    for (int k = 0; k < lines; k++)
-        memset(front + ((delta > 0 ? 4 + kept : 4) + k) * Wd + sw, 0, cells * sizeof(Glyph));
+    reuse_rows((sl_u32){(gs_u32 *)front, Wd * Ht}, Wd, sw, shift);
+}
+void invalidate_cells(gs_i32 l, gs_i32 y, gs_i32 r) {
+    RECT rc = {l * cw, y * ch, r * cw, (y + 1) * ch};
+    InvalidateRect(win, &rc, FALSE);
+#ifdef BENCH
+    UnionRect(&testArea, &testArea, &rc);
+    UnionRect(&testRows[y], &testRows[y], &rc);
+#endif
 }
 static void paintGrid(void) {
     if (!ready || hidden || !back || !front || !Wd || !Ht)
@@ -566,22 +567,8 @@ static void paintGrid(void) {
     Glyph *t = front;
     front = back;
     back = t;
-    for (int y = 0; y < Ht; y++) {
-        Glyph *a = front + Wd * y, *b = back + Wd * y;
-        int l = 0, r = Wd;
-        if (!memcmp(a, b, sizeof(Glyph) * Wd))
-            continue;
-        while (l < r && !memcmp(a + l, b + l, sizeof(Glyph)))
-            l++;
-        while (r > l && !memcmp(a + r - 1, b + r - 1, sizeof(Glyph)))
-            r--;
-        RECT rc = {l * cw, y * ch, r * cw, (y + 1) * ch};
-        InvalidateRect(win, &rc, FALSE);
-#ifdef BENCH
-        UnionRect(&testArea, &testArea, &rc);
-        UnionRect(&testRows[y], &testRows[y], &rc);
-#endif
-    }
+    _Static_assert(sizeof(Glyph) == sizeof(gs_u32), "Grid stride");
+    dirty_grid((sl_u32){(gs_u32 *)front, Wd * Ht}, (sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, Ht);
 }
 static void pixels(HDC dc, int x, int y, int w, int h, COLORREF color) {
     RECT r = {x, y, x + w, y + h};
