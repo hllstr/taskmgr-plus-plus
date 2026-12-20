@@ -32,7 +32,11 @@ Extract both toolchains in full. Keep the Goose standard library next to its com
 
 ## Monitoring
 
-The process list uses an x64 native snapshot where validated, with Toolhelp fallback. The snapshot is short-lived. Per-process actions still use validated handles. Auto freeze captures keys, never mutable table indices. Main timing, age, jump thresholds and graph time slots live in Goose. Current controls are in src/window.h and the bounded exit markers in src/sampling.h and src/pages.h.
+The C host takes a short-lived native x64 process snapshot and falls back to Toolhelp if validation fails. It verifies process handles before acting on a process. Auto freeze tracks stable process keys so that a row keeps its identity when the table changes.
+
+When you click **Memory**, [window.h](src/window.h) handles the click and [pages.h](src/pages.h) prepares one record per process. The Goose function `make_view` in [main.goose](src/main.goose) orders the rows. Selecting **Name** restores group headers and collapsed sections. The C host also tracks recently exited processes in `src/sampling.h` and `src/pages.h`.
+
+[monitor.goose](src/monitor.goose) schedules samples, computes process age and compares adjacent readings using thresholds supplied by `src/sampling.h`. `src/main.goose` places samples in one-second history slots. [build.ps1](build.ps1) generates `build/core.c` and `build/core.h` from the Goose sources before Clang compiles and links the native executable.
 
 The direct reader in `src/raw.h` resolves object and field IDs at startup. On x64 build 19044, `src/counter_ids.h` first attempts a read-only shortcut using the observed Perflib registration layout. The registry layout is an implementation detail. Verify the build, base index and each V2 provider and set path, neutral name, index range, expected count, exact binary length and selected record IDs, types and resource numbers. PhysicalDisk uses the built-in V1 base indices for this build. Check the returned performance object and field schemas before publishing any results. Changes to a build, registration or snapshot can invalidate the shortcut. Any initial mismatch falls back to the original English name table. The QA executable compares every selected ID to that table when the shortcut is active.
 

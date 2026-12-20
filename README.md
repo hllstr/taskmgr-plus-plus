@@ -18,7 +18,7 @@
   <a href="#shortcuts">Shortcuts</a> ·
   <a href="#resource-use">Resource use</a> ·
   <a href="BUILD.md">Build</a> ·
-  <a href="docs/PANDUAN.md">Bahasa Indonesia</a>
+  <a href="docs/USER-GUIDE.md">User guide</a>
 </p>
 
 ![Taskmgr++ in Carbon showing CPU, memory, GPU, disk, network, battery, thermal and system history](docs/images/performance.png)
@@ -80,9 +80,11 @@ One local run of **v1.0.0** on Windows 10 x64, build 19044, with four logical pr
 | Average CPU, idle for 60 seconds | 0.033% |
 | Average CPU, simulated scrolling for 30 seconds | 0.560% |
 
-Memory figures cover eight samples during 40 navigation cycles in a hidden release window. CPU figures come from a separate benchmark with offscreen scrolling. They exclude desktop composition. Results vary with hardware, process count and workload. [Test methods](BUILD.md#test-targets) · [Full results in Indonesian](docs/HASIL-UJI.md)
+Memory figures cover eight samples during 40 navigation cycles in a hidden release window. CPU figures come from a separate benchmark with offscreen scrolling. They exclude desktop composition. Results vary with hardware, process count and workload. [Test methods](BUILD.md#test-targets) · [Full test results](docs/TEST-RESULTS.md)
 
 ## Build and contribute
+
+[Goose](src/main.goose) lays out the interface, sorts the process list and draws graph history. Its [monitoring code](src/monitor.goose) schedules samples, calculates rates and sets color thresholds. The [C host](src/host.c) reads Windows counters, handles input and process actions, and paints the grid with GDI. The build compiles both into one EXE.
 
 Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4) and [LLVM-MinGW 20261215 UCRT x64](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215). With both tools on your PATH, run these commands in PowerShell from the repository root.
 
