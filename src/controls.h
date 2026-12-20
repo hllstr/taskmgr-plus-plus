@@ -1,66 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Process actions are bound to an identity, never to a row number.
-enum {
-    A_SWITCH = 200,
-    A_CLOSE,
-    A_FORCE,
-    A_TREE,
-    A_RESTART,
-    A_SUSPEND,
-    A_RESUME,
-    A_PRIORITY,
-    A_AFFINITY,
-    A_FOLDER,
-    A_PROPS,
-    A_DETAILS,
-    A_PID,
-    A_PATH,
-    A_PIN,
-    A_MARK,
-    A_BULK,
-    A_RUN,
-    A_ADMIN,
-    A_SELECT,
-    A_NAMES,
-    A_SYS,
-    A_SERVICE_START,
-    A_SERVICE_STOP,
-    A_SERVICE_RESTART,
-    A_PREV,
-    A_NEXT,
-    A_LOG,
-    A_SEV,
-    A_TIME,
-    A_OPENLOG,
-    A_STARTUP,
-    A_SHOWDIR,
-    A_RELOAD,
-    A_DISMISS,
-    A_CMDLINE,
-    A_EXPAND,
-    A_HELP,
-    A_SHOWTHEMES,
-    A_CHANGE_STARTUP,
-    A_REDUCE,
-    A_REDUCE_ONE,
-    A_REDUCE_MARKED,
-    A_REDUCE_APPLY,
-    A_REDUCE_TOGGLE,
-    A_LICENSE_TASKMGR,
-    A_LICENSE_GOOSE,
-    A_LICENSE_LLVM,
-    A_LICENSE_MINGW,
-    A_GROUP_END,
-    A_GROUP_FORCE,
-    A_GROUP_TREE,
-    A_GROUP_REDUCE,
-    A_GROUP_MARK,
-    A_MARKED_END,
-    A_TASK_WAIT,
-    A_TASK_END,
-    A_TASK_KILL,
-    A_TASK_ADMIN
-};
+#include "actions.h"
 enum {
     MENU = 1,
     PALETTE,
@@ -347,9 +287,6 @@ static bool endWindow(Process *p) {
     toast(L"Close requested for %ls. Unsaved work may require attention.", p->name);
     return true;
 }
-gs_i32 process_index(gs_u32 pid) {
-    return findProc(pid);
-}
 static bool inTree(Process *p, Process *root) {
     return in_tree(SAMPLES, (int)(p - pr), (int)(root - pr));
 }
@@ -518,10 +455,7 @@ static void setOption(int id) {
         break;
     case 11:
         clearExits();
-        each (i, count) {
-            pr[i].arrivedUntil = 0;
-            pr[i].burstUntil = 0;
-        }
+        clear_pulses(SAMPLES);
         break;
     case 9:
         nextFont();
@@ -561,10 +495,6 @@ static void setOption(int id) {
     refresh = true;
     changed = true;
 }
-static const W *names[] = {L"Processes", L"Performance", L"App history", L"Startup",     L"Users",
-                           L"Details",   L"Services",    L"Network",     L"System info", L"Event log",
-                           L"Settings",  L"Statistics",  L"About"};
-_Static_assert(N(names) == PAGE_COUNT, "all pages need navigation titles");
 static W approvedName[512], approvedCommand[4096];
 static int approvedType, approvedState;
 static void requestStartup(Row *r) {
@@ -622,101 +552,28 @@ static void changeStartup(void) {
     else
         toast(L"Could not verify state. Check Windows Startup Apps.");
 }
-static void processOptions(void) {
-    option(A_SWITCH, L"Switch to");
-    option(A_CLOSE, L"End task                 F9");
-    option(A_FORCE, L"Force kill         Shift+F9");
-    option(A_TREE, L"End process tree");
-    option(A_RESTART, L"Restart application");
-    option(A_SUSPEND, L"Suspend");
-    option(A_RESUME, L"Resume");
-    option(A_REDUCE_ONE, L"Reduce memory for this process");
-    if (nm)
-        option(A_REDUCE_MARKED, L"Reduce memory for marked");
-    option(A_PRIORITY, L"Set priority               ›");
-    option(A_AFFINITY, L"Set affinity               ›");
-    option(A_FOLDER, L"Open file location");
-    option(A_PROPS, L"Properties");
-    option(A_DETAILS, L"Go to details");
-    option(A_PID, L"Copy PID");
-    option(A_PATH, L"Copy path");
-    option(A_PIN, L"Pin / unpin");
-    option(A_MARK, L"Mark / unmark          Space");
-    option(A_BULK, L"Bulk kill marked");
+void menu(gs_i32 id, sl_u8 text) {
+    W s[140];
+    decodeText(s, N(s), text);
+    option(id, s);
+}
+void help_line(sl_u8 text) {
+    W s[140];
+    decodeText(s, N(s), text);
+    explain(s);
 }
 static void menuOpen(int kind, int x, int y) {
     Row *r = selected();
     targetKey = r ? r->key : 0;
     releaseGroup();
     startPopup(kind, kind == PALETTE ? L"Commands" : L"Actions", x, y);
-    if (kind == PALETTE) {
-        each (i, PAGE_COUNT)
-            option(20 + i, names[i]);
-        option(A_RUN, L"Run new task");
-        option(A_REDUCE, L"Reduce memory for my apps     Ctrl+R");
-        option(4, L"Toggle sidebar");
-        if (!onReport())
-            option(5, L"Freeze / resume order");
-        option(6, L"Mini mode");
-        if (!onReport())
-            option(7, L"Search");
-        option(500, L"Next theme              Ctrl+T");
-        option(A_ADMIN, L"Open as administrator");
-        option(13, L"Keyboard help");
-    }
-    if (r && (page == 0 || page == 5)) {
-        if (r->child < 0) {
-            option(A_EXPAND, L"Expand / collapse group");
-            if (captureGroup(r)) {
-                option(A_GROUP_END, L"End task                 F9");
-                option(A_GROUP_FORCE, L"Force kill group   Shift+F9");
-                option(A_GROUP_TREE, L"End process tree");
-                option(A_GROUP_REDUCE, L"Reduce memory for group");
-                option(A_GROUP_MARK, L"Mark all processes");
-            }
-        } else
-            processOptions();
-        if (kind != PALETTE) {
-            copy(menuTitle, value(r, 0));
-            option(A_RUN, L"Run new task");
-        }
-    } else if (page == 6 && r) {
+    bool header = r && orderedPage() && r->child < 0;
+    if (r && orderedPage() && kind != PALETTE)
+        copy(menuTitle, value(r, 0));
+    if (r && page == 6)
         copy(svcTarget, value(r, 0));
-        option(A_SERVICE_START, L"Start service");
-        option(A_SERVICE_STOP, L"Stop service");
-        option(A_SERVICE_RESTART, L"Restart service");
-        if (r->pid)
-            option(A_DETAILS, L"Go to details");
-    } else if (page == 9) {
-        option(A_OPENLOG, L"Open Event Viewer");
-        option(A_LOG, L"Change log");
-        option(A_SEV, L"Filter level");
-        option(A_TIME, L"Filter time");
-        option(A_NEXT, L"Older events");
-        option(A_PREV, L"Newer events");
-    } else if (page == 3) {
-        if (r && r->val[1])
-            option(A_CHANGE_STARTUP, r->val[1] == 1 ? L"Disable startup item" : L"Enable startup item");
-        option(A_STARTUP, L"Windows Startup Apps");
-        option(A_SHOWDIR, L"Open user Startup folder");
-    } else if (page == 7 && r && r->pid)
-        option(A_DETAILS, L"Go to details");
-    else if (page == 10 && r)
-        option(500 + r->ref, L"Change / activate");
-    if (page == STATISTICS) {
-        option(16, L"Toggle memory map         M");
-        option(18, L"Inspect Other private     O");
-    }
-    if (page == ABOUT)
-        option(19, L"Licenses                  L");
-    if (onReport())
-        option(15, L"Copy summary          Ctrl+C");
-    option(A_RELOAD, L"Refresh                  F5");
-    if (kind != PALETTE) {
-        if (page == 1)
-            option(A_REDUCE, L"Reduce memory          Ctrl+R");
-        option(12, L"All commands         Ctrl+K");
-    }
+    build_menu(page, kind == PALETTE, r != NULL, header, header && captureGroup(r),
+               nm != 0, r && r->pid, page == 3 && r ? (int)r->val[1] : 0, r ? r->ref : 0);
 }
 static HANDLE waitRestart;
 static U restartTimeout;

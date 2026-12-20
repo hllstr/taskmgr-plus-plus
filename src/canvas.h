@@ -43,8 +43,7 @@ static void label(int x, int y, int w, int c, const W *t) {
 }
 void draw_txt(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 c, sl_u8 t) {
     W s[2048];
-    int n = MultiByteToWideChar(CP_UTF8, 0, (LPCCH)t.data, (int)t.len, s, N(s) - 1);
-    s[n] = 0;
+    decodeText(s, N(s), t);
     label(x, y, w, c, s);
 }
 #include "device_info.h"

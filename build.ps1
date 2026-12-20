@@ -23,6 +23,14 @@ $header = "static const W *const roleNames[] = {$labels};" + [Environment]::NewL
     'static const struct { const W *name; DWORD rgb[N(roleNames)]; } presets[] = {' +
     ($tables -join [Environment]::NewLine) + '};'
 Set-Content -LiteralPath 'build/palettes.h' -Value $header -Encoding ASCII
+# One action ID table for native dispatch and Goose menus.
+$actions = foreach ($line in Get-Content -LiteralPath 'src/commands.goose') {
+    if ($line -match '^let (A_[A-Z_]+): i32 = ([0-9]+);$') {
+        '    ' + $Matches[1] + ' = ' + $Matches[2] + ','
+    }
+}
+if (!$actions) { throw 'Missing Goose action IDs.' }
+Set-Content -LiteralPath 'build/actions.h' -Value (@('enum {') + $actions + @('};')) -Encoding ASCII
 goose check src/main.goose
 Confirm-NativeExit
 goose --standalone --header build/core.h -o build/core.c src/main.goose
@@ -47,7 +55,12 @@ if ($HeapProfile) {
     Confirm-NativeExit
 }
 if ($Tests) {
+    $replay = $flags | Where-Object { $_ -notin '-mwindows','-municode','src/host.c' }
+    clang @replay -iquote src tests/replay.c -o build/replay.exe
+    Confirm-NativeExit
     clang -mwindows -Os -s tests/dummy.c -o build/qa-child.exe
+    Confirm-NativeExit
+    clang -Wall -s -O2 tests/profile.c -o build/profile-app.exe -luser32 -lpsapi
     Confirm-NativeExit
     clang -Wall -s -O2 tests/stability.c -o build/stability.exe -luser32 -lpsapi
     Confirm-NativeExit

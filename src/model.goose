@@ -123,6 +123,7 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
                    expanded: const u64[:], groups: i32[:], tick: u64, highlight: bool,
                    grouped: bool, searching: bool, cols: i64) -> i32 {
     let n = samples.len;
+    let na = store_utf8("N/A");
     let mask = slot_count(n) - 1;
     var slots: i32[>..] = [];
     var links: Family[>..] = [];
@@ -174,7 +175,7 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         rows[size].valueTone = 0;
         rows[size].text = [0; 12];
         rows[size].val = [0.0; 12];
-        rows[size].val[1] = links[i].size;
+        rows[size].text[0] = process_name(i as i32, links[i].size);
         for c in 5 { rows[size].val[c + 2] = -1.0; }
         size++;
     }
@@ -208,7 +209,18 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
             let h = rows[i].family;
             rows[i].group = rows[h].group;
             rows[i].pin = rows[h].pin;
-        } else if rows[i].show { groups[rows[i].group]++; }
+        } else {
+            if rows[i].child < 0 {
+                for k in 8 {
+                    let c = k + 2;
+                    let v = rows[i].val[c];
+                    rows[i].text[c] = if c > 6 || v < 0.0 { na }
+                                      else if c == 2 || c == 6 { format_percent(v) }
+                                      else { format_bytes(v, c != 3) };
+                }
+            }
+            if rows[i].show { groups[rows[i].group]++; }
+        }
     }
     size as i32
 }
@@ -225,6 +237,90 @@ export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, high
             let h = rows[i].family;
             if rows[h].val[2] < 0.0 { rows[h].val[2] = 0.0; }
             rows[h].val[2] += cpu;
+        }
+    }
+    for i in rows.len {
+        if rows[i].val[2] >= 0.0 { rows[i].text[2] = format_percent(rows[i].val[2]); }
+    }
+}
+
+// The ABI returns arena offsets, never addresses into a reallocating buffer.
+extern fn format_number(value: u32) -> i32;
+extern fn format_percent(value: f64) -> i32;
+extern fn format_bytes(value: f64, rate: bool) -> i32;
+extern fn format_time(value: i64) -> i32;
+extern fn process_name(index: i32, members: i32) -> i32;
+extern fn working_set(index: i32, fallback: f64) -> f64;
+extern fn priority_name(index: i32) -> i32;
+extern fn process_path(index: i32) -> i32;
+extern fn engine_name(index: i32) -> i32;
+extern fn store_utf8(value: const u8[:]) -> i32;
+
+fn put_bytes(row: Record&, col: i32, v: f64, rate: bool) {
+    row.val[col] = v;
+    row.text[col] = format_bytes(v, rate);
+}
+fn put_load(row: Record&, col: i32, v: f64, fallback: i32) {
+    if v >= 0.0 {
+        row.val[col] = v;
+        row.text[col] = format_percent(v);
+    } else { row.text[col] = fallback; }
+}
+export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const Traffic[:],
+                       details: bool, clock: u64) {
+    let na = store_utf8("N/A");
+    let pending = store_utf8("…");
+    let restricted = store_utf8("Restricted");
+    let unresponsive = store_utf8("Not responding");
+    for i in samples.len {
+        let index = i as i32;
+        rows[i].key = samples[i].key;
+        rows[i].family = index;
+        rows[i].ref = index;
+        rows[i].pid = samples[i].pid;
+        rows[i].group = 0;
+        rows[i].child = 0;
+        rows[i].valueTone = 0;
+        rows[i].text = [0; 12];
+        rows[i].val = [0.0; 12];
+        rows[i].text[0] = process_name(index, 0);
+        if !details { rows[i].val[2] = -1.0; }
+        put_load(rows[i], 2, samples[i].cpu, if samples[i].start != 0 { pending } else { na });
+        if details {
+            rows[i].text[1] = format_number(samples[i].pid);
+            rows[i].val[1] = samples[i].pid;
+            put_bytes(rows[i], 3, working_set(index, samples[i].mem), false);
+            let age = age_seconds(samples[i].start, clock);
+            rows[i].val[4] = age;
+            rows[i].text[4] = format_time(age);
+            rows[i].val[5] = samples[i].threads;
+            rows[i].text[5] = format_number(samples[i].threads);
+            rows[i].text[6] = priority_name(index);
+            put_bytes(rows[i], 7, samples[i].read, true);
+            put_bytes(rows[i], 8, samples[i].write, true);
+            rows[i].val[9] = samples[i].ppid;
+            rows[i].text[9] = format_number(samples[i].ppid);
+            put_load(rows[i], 10, samples[i].gpu, na);
+            rows[i].text[11] = process_path(index);
+        } else {
+            rows[i].text[1] = if samples[i].hung { unresponsive }
+                              else if samples[i].handle == 0 || samples[i].start == 0 { restricted }
+                              else { 0 };
+            put_bytes(rows[i], 3, samples[i].mem, false);
+            if i < traffic.len && traffic[i].key == samples[i].key {
+                put_bytes(rows[i], 4, traffic[i].diskRate, true);
+                put_bytes(rows[i], 5, traffic[i].netRate, true);
+            } else {
+                rows[i].text[4] = na;
+                rows[i].text[5] = na;
+                rows[i].val[4] = -1.0;
+                rows[i].val[5] = -1.0;
+            }
+            rows[i].val[6] = -1.0;
+            put_load(rows[i], 6, samples[i].gpu, na);
+            rows[i].text[7] = if samples[i].engine[0] != 0 { engine_name(index) } else { na };
+            rows[i].text[8] = na;
+            rows[i].text[9] = na;
         }
     }
 }

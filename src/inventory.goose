@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import model;
+import monitor;
+
+// A hint only. The inventory compacts on exit and a PID may be reused.
+var pid_cache: i32[2048] = [0; 2048];
+fn lookup_pid(samples: const Sample[:], pid: u32) -> i32 {
+    let slot = (((pid as u64) * 2654435761) >> 21) & 2047;
+    let index = pid_cache[slot] - 1;
+    if index >= 0 && index < samples.len && samples[index].pid == pid { return index; }
+    for i in samples.len {
+        if samples[i].pid == pid {
+            pid_cache[slot] = (i as i32) + 1;
+            return i as i32;
+        }
+    }
+    -1
+}
+export fn by_pid(samples: const Sample[:], pid: u32) -> i32 { lookup_pid(samples, pid) }
+export fn by_key(samples: const Sample[:], key: u64) -> i32 {
+    for i in samples.len { if samples[i].key == key { return i as i32; } }
+    -1
+}
+// Display keys are only for view retention. Native actions always recheck
+// the full creation timestamp against the open process handle.
+export fn process_key(pid: u32, start: u64) -> u64 {
+    (start ^ ((pid as u64) * 0x9e3779b97f4a7c15)) | 1
+}
+export fn replaced(old: u64, birth: u64, same_name: bool, signaled: bool) -> bool {
+    !same_name || (birth != 0 && old != 0 && birth != old) || (birth == 0 && signaled)
+}
+export fn first_sample(p: Sample&, key: u64, tick: u64, generation: i32,
+                       highlight: bool, system_image: bool) {
+    p.key = key;
+    p.fresh = true;
+    p.cpu = -1.0;
+    p.gpu = -1.0;
+    p.mem = -1.0;
+    p.read = -1.0;
+    p.write = -1.0;
+    p.group = if p.pid <= 4 || system_image { 2 } else { 1 };
+    if generation > 1 && highlight { p.arrivedUntil = tick + 3000; }
+}
+struct Observation {
+    parent: u32, threads: u32, birth: u64, physical: i64,
+    ticks: u64, read: u64, write: u64, captured: bool
+}
+export fn observe_process(p: Sample&, s: Observation, tick: u64, generation: i32, highlight: bool) {
+    if s.captured && p.start == s.birth && s.birth != 0 {
+        p.capturedAt = tick;
+        p.capturedTime = s.ticks;
+        p.capturedRead = s.read;
+        p.capturedWrite = s.write;
+    }
+    p.ppid = s.parent;
+    p.threads = s.threads;
+    p.active = generation;
+    p.window = 0;
+    p.hung = false;
+    if s.physical >= 0 {
+        if highlight && p.priv && load_jump(p.mem, s.physical, 67108864.0) != 0 {
+            p.burstUntil = tick + 2000;
+        }
+        p.priv = true;
+        p.mem = s.physical;
+    }
+}
+export fn clear_pulses(samples: Sample[:]) {
+    for i in samples.len {
+        samples[i].arrivedUntil = 0;
+        samples[i].burstUntil = 0;
+    }
+}
+export fn retired_slot(rows: const Record[:], view: const i32[:], key: u64) -> i32 {
+    for j, i in view {
+        if j >= 0 && j < rows.len && rows[j].child >= 0 && rows[j].key == key { return i as i32; }
+    }
+    -1
+}
+export fn expire_rows(dead: Departed[:], tick: u64) -> bool {
+    var changed = false;
+    for i in dead.len {
+        if dead[i].until != 0 && tick >= dead[i].until {
+            dead[i].until = 0;
+            dead[i].key = 0;
+            changed = true;
+        }
+    }
+    changed
+}

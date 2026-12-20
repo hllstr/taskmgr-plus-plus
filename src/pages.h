@@ -42,6 +42,69 @@ static int pulseOf(Process *p) {
     return pulse(highlights, now, p->arrivedUntil, p->burstUntil);
 }
 #endif
+// UTF-16 storage and formatting primitives. Returned offsets remain valid
+// across arena growth and are discarded when the next page is built.
+static void decodeText(W *buffer, int size, sl_u8 input) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, (LPCCH)input.data, (int)input.len, buffer, size - 1);
+    buffer[n] = 0;
+}
+gs_i32 store_utf8(sl_u8 input) {
+    W buf[128];
+    decodeText(buf, N(buf), input);
+    return put(buf);
+}
+gs_i32 format_number(gs_u32 value) {
+    W buf[30];
+    fmt(buf, L"%u", value);
+    return put(buf);
+}
+gs_i32 format_percent(gs_f64 value) {
+    W buf[48];
+    fmt(buf, L"%.1f%%", value);
+    return put(buf);
+}
+gs_i32 format_bytes(gs_f64 value, uint8_t rate) {
+    W buf[48];
+    human(buf, N(buf), value, rate);
+    return put(buf);
+}
+gs_i32 format_time(gs_i64 age) {
+    W buf[42];
+    lifetime(buf, N(buf), age);
+    return put(buf);
+}
+gs_i32 process_name(gs_i32 index, gs_i32 members) {
+    if (!members)
+        return put(pr[index].name);
+    W buf[300];
+    fmt(buf, L"%ls (%d)", pr[index].name, members);
+    return put(buf);
+}
+gs_i32 engine_name(gs_i32 index) {
+    return put(pr[index].engine);
+}
+gs_f64 working_set(gs_i32 index, gs_f64 fallback) {
+    HANDLE h = pr[index].handle;
+    PROCESS_MEMORY_COUNTERS stats = {sizeof(stats)};
+    return h && GetProcessMemoryInfo(h, &stats, sizeof(stats)) ? stats.WorkingSetSize : fallback;
+}
+gs_i32 priority_name(gs_i32 index) {
+    HANDLE h = pr[index].handle;
+    DWORD c = h ? GetPriorityClass(h) : 0;
+    return put(c == NORMAL_PRIORITY_CLASS         ? L"Normal"
+               : c == IDLE_PRIORITY_CLASS         ? L"Low"
+               : c == ABOVE_NORMAL_PRIORITY_CLASS ? L"Above normal"
+               : c == BELOW_NORMAL_PRIORITY_CLASS ? L"Below normal"
+               : c == HIGH_PRIORITY_CLASS         ? L"High"
+               : c == REALTIME_PRIORITY_CLASS     ? L"Realtime"
+                                                  : NA);
+}
+gs_i32 process_path(gs_i32 index) {
+    HANDLE h = pr[index].handle;
+    W path[1024];
+    DWORD size = N(path);
+    return put(h && QueryFullProcessImageNameW(h, 0, path, &size) ? path : NA);
+}
 static void processData(void) {
     if (!page)
         columns("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend", 31, 16,
@@ -50,95 +113,16 @@ static void processData(void) {
         columns("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
                 32, 10, 9, 15, 17, 11, 15, 15, 15, 14, 10, 85);
     bool grouped = !page && !sortcol;
-    each (i, count) {
-        Process *p = &pr[i];
-        Row *r = appendRow(p->key, p->name);
-        if (page == 0)
-            r->val[2] = r->val[4] = r->val[5] = r->val[6] = -1;
-        r->ref = i;
-        r->pid = p->pid;
-        if (page == 5)
-            printcol(r, 1, p->pid, L"%lu", p->pid);
-        else
-            cell(r, 1, p->hung ? L"Not responding" : !p->handle || !p->start ? L"Restricted" : L"");
-        if (p->cpu >= 0)
-            printcol(r, 2, p->cpu, L"%.1f%%", p->cpu);
-        else
-            cell(r, 2, p->start ? L"…" : NA);
-        double bytes = p->mem;
-        if (page == 5 && p->handle) {
-            PROCESS_MEMORY_COUNTERS info = {sizeof(info)};
-            if (GetProcessMemoryInfo(p->handle, &info, sizeof(info)))
-                bytes = info.WorkingSetSize;
-        }
-        bytescol(r, 3, bytes, false);
-        if (page == 0) {
-            if (ownedSession && rates[i].key == p->key) {
-                bytescol(r, 4, rates[i].diskRate, true);
-                bytescol(r, 5, rates[i].netRate, true);
-            } else {
-                cell(r, 4, NA);
-                cell(r, 5, NA);
-            }
-            if (p->gpu >= 0)
-                printcol(r, 6, p->gpu, L"%.1f%%", p->gpu);
-            else
-                cell(r, 6, NA);
-            cell(r, 7, p->engine[0] ? p->engine : NA);
-            cell(r, 8, NA);
-            cell(r, 9, NA);
-        } else {
-            W life[42];
-            I age = age_seconds(p->start, wallClock);
-            lifetime(life, N(life), age);
-            r->val[4] = (double)age;
-            cell(r, 4, life);
-            printcol(r, 5, p->threads, L"%lu", p->threads);
-            DWORD c = p->handle ? GetPriorityClass(p->handle) : 0;
-            cell(r, 6,
-                 c == NORMAL_PRIORITY_CLASS         ? L"Normal"
-                 : c == IDLE_PRIORITY_CLASS         ? L"Low"
-                 : c == ABOVE_NORMAL_PRIORITY_CLASS ? L"Above normal"
-                 : c == BELOW_NORMAL_PRIORITY_CLASS ? L"Below normal"
-                 : c == HIGH_PRIORITY_CLASS         ? L"High"
-                 : c == REALTIME_PRIORITY_CLASS     ? L"Realtime"
-                                                    : NA);
-            bytescol(r, 7, p->read, true);
-            bytescol(r, 8, p->write, true);
-            printcol(r, 9, p->ppid, L"%lu", p->ppid);
-            if (p->gpu >= 0)
-                printcol(r, 10, p->gpu, L"%.1f%%", p->gpu);
-            else
-                cell(r, 10, NA);
-            W path[1024];
-            DWORD z = N(path);
-            cell(r, 11, p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &z) ? path : NA);
-        }
-    }
     // Each header needs at least two members. Commit address space lazily.
     int bound = grouped ? min(MAXR, count + count / 2) : count;
     while (rowsHigh < bound) {
         growTable(rows, rowsHigh, sizeof(*rows));
         rowsHigh += 128;
     }
+    process_rows(SAMPLES, SLICE(Record, rows, count), SLICE(Traffic, rates, ownedSession ? count : 0),
+                 page == 5, wallClock);
     nrows = assemble(SAMPLES, SLICE(Record, rows, bound), KEYS(pins, np), KEYS(collapsed, ncollapsed),
                      INTS(ngroup, N(ngroup)), now, highlights, grouped, *query != 0, ncol);
-    for (int i = count; i < nrows; i++) {
-        Row *r = rows + i;
-        W s[300];
-        fmt(s, L"%ls (%d)", pr[r->ref].name, (int)r->val[1]);
-        r->val[1] = 0;
-        cell(r, 0, s);
-        for (int c = 2; c <= 9; c++) {
-            double v = r->val[c];
-            if (c > 6 || v < 0)
-                cell(r, c, NA);
-            else if (c == 2 || c == 6)
-                printcol(r, c, v, L"%.1f%%", v);
-            else
-                bytescol(r, c, v, c != 3);
-        }
-    }
 }
 // Read only known Win10 startup status records. Do not create/replace Run
 // commands. An unknown format is delegated to the Windows Settings UI.
@@ -573,11 +557,8 @@ static void expireHold(U t, bool busy) {
         releaseHold();
 }
 static void retireOldRows(void) {
-    each (i, N(exits))
-        if (exits[i].until && now >= exits[i].until) {
-            exits[i] = (ExitRow){0};
-            needView = changed = true;
-        }
+    if (expire_rows(DEPARTED, now))
+        needView = changed = true;
 }
 static void rebuildView(void) {
     sl_i32 out = INTS(views, N(views));
@@ -612,10 +593,6 @@ static void buildRows(void) {
 // memory strings, GPU engine labels and the name-sorted index untouched.
 static void refreshProcessTimes(void) {
     refresh_cpu(SAMPLES, RECORDS, now, highlights);
-    each (i, nrows) {
-        if (rows[i].val[2] >= 0)
-            printcol(&rows[i], 2, rows[i].val[2], L"%.1f%%", rows[i].val[2]);
-    }
     if (sortcol == 2 || needView)
         rebuildView();
 }

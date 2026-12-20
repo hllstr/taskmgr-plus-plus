@@ -8,6 +8,7 @@ import view;
 import actions;
 import navigation;
 import grid;
+import commands;
 
 extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);
 extern fn box(x: i64, y: i64, w: i64, h: i64, c: i64);
@@ -98,9 +99,6 @@ fn graph(k: i64, x: i64, y: i64, w: i64, h: i64, focus: bool) {
         }
         draw_txt(x + start, y + j, w - start, ink, line);
     }
-}
-fn page_name(p: i64) -> u8[:] {
-    match p { 0 => "Processes", 1 => "Performance", 2 => "App history", 3 => "Startup", 4 => "Users", 5 => "Details", 6 => "Services", 7 => "Network", 8 => "System info", 9 => "Event log", 10 => "Settings", 11 => "Statistics", _ => "About" }
 }
 fn mname(p: i64) -> u8[:] {
     match p { 0 => "CPU", 1 => "Memory", 2 => "GPU", 3 => "Disk", 4 => "Network", 5 => "Battery", 6 => "Thermal", _ => "System" }

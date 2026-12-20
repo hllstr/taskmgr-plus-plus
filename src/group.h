@@ -4,6 +4,9 @@ typedef struct {
     DWORD pid;
     U start;
 } TaskIdentity;
+ABI_SIZE(TaskIdentity, Identity);
+ABI_FIELD(TaskIdentity, Identity, pid);
+_Static_assert(offsetof(TaskIdentity, start) == offsetof(Identity_g, birth_g), "Creation time");
 typedef struct {
     U header;
     TaskIdentity root, *members;
@@ -39,36 +42,22 @@ static bool captureGroup(Row *r) {
     Process *root = procByKey(r->key ^ 0x8000000000000000ULL);
     if (!root || root->pid != r->pid)
         return false;
-    int index = (int)(r - rows), n = 0;
-    each (i, nrows)
-        if (rows[i].child > 0 && rows[i].family == index)
-            n++;
+    int index = (int)(r - rows);
+    int n = group_size(RECORDS, index);
     if (!n || n > MAXR)
         return false;
     TaskIdentity *ids = calloc(n, sizeof(*ids));
     if (!ids)
         return false;
-    groupSelection = (GroupSelection){r->key, identityOf(root), ids, 0};
-    each (i, nrows) {
-        Row *member = &rows[i];
-        if (member->child <= 0 || member->family != index)
-            continue;
-        int j = findProc(member->pid);
-        if (j < 0 || pr[j].key != member->key) {
-            releaseGroup();
-            return false;
-        }
-        ids[groupSelection.count++] = identityOf(&pr[j]);
+    if (!capture_members(SAMPLES, RECORDS, index, SLICE(Identity, ids, n))) {
+        free(ids);
+        return false;
     }
+    groupSelection = (GroupSelection){r->key, identityOf(root), ids, n};
     return true;
 }
 static bool groupIncludes(Process *p) {
-    each (i, groupSelection.count) {
-        TaskIdentity id = groupSelection.members[i];
-        if (id.pid == p->pid && id.start && id.start == p->start)
-            return true;
-    }
-    return false;
+    return group_includes(SLICE(Identity, groupSelection.members, groupSelection.count), p->pid, p->start);
 }
 static void markGroup(void) {
     int marked = 0, skipped = 0;

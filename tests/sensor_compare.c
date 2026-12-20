@@ -36,6 +36,7 @@ int main(int argc, char **argv) {
     bool (*otherReader)(RawFrame *, bool) = control ? rawRead : v2Read;
     if (!rawLocalIds() || (!control && !v2Start()))
         return 2;
+    goose_init(argc, argv);
     RawFrame ref[2] = {0};
     LARGE_INTEGER f, t0, t1, t2;
     QueryPerformanceFrequency(&f);
@@ -129,5 +130,6 @@ int main(int argc, char **argv) {
         each (k, R_SETS)
             free(ref[i].table[k].rows);
     }
+    goose_exit();
     return missed ? 6 : 0;
 }

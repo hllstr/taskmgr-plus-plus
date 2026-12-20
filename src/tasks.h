@@ -87,7 +87,7 @@ static bool allocateTask(int kind, int size) {
         return false;
     }
     task.kind = kind;
-    task.force = kind != A_CLOSE && kind != A_GROUP_END && kind != A_MARKED_END;
+    task.force = force_command(kind);
     return true;
 }
 static void addTask(TaskIdentity id) {
@@ -417,7 +417,7 @@ static void beginTask(int kind, Process *one) {
     if (!task.count) {
         releaseTask();
         toast(L"No matching processes.");
-    } else if (task.force || kind == A_MARKED_END)
+    } else if (requires_review(kind, task.force))
         reviewTask();
     else
         applyTask();
@@ -441,16 +441,17 @@ static void actOnGroup(int cmd) {
 }
 static void endSelection(bool force) {
     Row *r = selected();
-    if (r && r->child < 0) {
+    int cmd = end_command(r != NULL, r && r->child < 0, nm != 0, force);
+    if (r && groupCommand(cmd)) {
         targetKey = r->key;
         captureGroup(r);
-        actOnGroup(force ? A_GROUP_FORCE : A_GROUP_END);
+        actOnGroup(cmd);
         releaseGroup();
-    } else if (nm)
-        beginTask(force ? A_BULK : A_MARKED_END, NULL);
-    else if (r) {
+    } else if (cmd == A_BULK || cmd == A_MARKED_END)
+        beginTask(cmd, NULL);
+    else if (r && cmd) {
         targetKey = r->key;
-        action(force ? A_FORCE : A_CLOSE);
+        action(cmd);
     }
 }
 

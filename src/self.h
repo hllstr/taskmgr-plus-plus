@@ -19,14 +19,13 @@ static const W *const memoryLabels[MEM_CLASSES] = {
 static const W *const activityLabels[9] = {L"CPU",      L"CPU time",  L"GPU",
                                            L"Threads",  L"Handles",   L"GDI / USER",
                                            L"I/O read", L"I/O write", L"Page faults"};
-#define SELF_TARGET 5000000ULL
 #define MIB 1048576.
 typedef struct {
     U total, priv, shareable, bytes[MEM_CLASSES];
     bool valid;
 } Resident;
 static Resident resident;
-static U historyBytes[60], historyStamp[60], selfScale, sampleTime;
+static U selfScale, sampleTime;
 static W selfText[54][96];
 // Memory map is an on-demand snapshot. Keep labels short and omit paths.
 // The last slot groups overflow so every page always contributes exactly once.
@@ -236,11 +235,6 @@ static bool residentSnapshot(Resident *out) {
     }
     return false;
 }
-static U reportPoint(U second) {
-    if (!second || historyStamp[second % 60] != second)
-        return 0;
-    return historyBytes[second % 60];
-}
 static void statisticsSample(U t) {
     sampleTime = t;
     int me = findProc(GetCurrentProcessId());
@@ -254,19 +248,10 @@ static void statisticsSample(U t) {
         finishMap();
     if (otherOpen)
         describeOther();
-    historyBytes[second % 60] = valid ? resident.priv : 0;
-    historyStamp[second % 60] = second;
-    U peak = 0, sum = 0;
-    int samples = 0;
-    each (i, 60) {
-        U b = reportPoint(second - i);
-        if (!b)
-            continue;
-        peak = max(peak, b);
-        sum += b;
-        samples++;
-    }
-    selfScale = max(SELF_TARGET, ((peak + 999999) / 1000000) * 1000000);
+    Trend_g stats = track_memory(second, valid ? resident.priv : 0);
+    U peak = stats.peak_g, sum = stats.sum_g;
+    int samples = stats.count_g;
+    selfScale = stats.scale_g;
     each (i, N(selfText))
         copy(selfText[i], NA);
     if (mapOpen) {
@@ -357,7 +342,7 @@ gs_i64 self_metric(gs_i64 key) {
     if (key == 1)
         return reportRows();
     if (key == 2)
-        return !resident.valid ? 0 : resident.priv < SELF_TARGET ? 1 : resident.priv < 6000000 ? 2 : 3;
+        return memory_level(resident.valid, resident.priv);
     if (key == 3)
         return selfScale;
     if (key >= 4 && key < 4 + MEM_CLASSES)
@@ -369,7 +354,7 @@ gs_i64 self_metric(gs_i64 key) {
     if (key == 15)
         return otherOpen;
     if (key >= 20 && key < 80)
-        return reportPoint(sampleTime / 1000 - (79 - key));
+        return resident_point(sampleTime / 1000, 79 - key);
     return 0;
 }
 static void toggleOther(void) {

@@ -174,3 +174,37 @@ export fn bandwidth(active: bool, tick: u64, last: u64, rx: u64, tx: u64,
 export fn signal_percent(v: f64) -> i32 {
     if v < 0.0 { -1 } else if v >= 100.0 { 100 } else { (v + 0.5) as i32 }
 }
+
+// Resident bytes are sampled only while Statistics is visible. Stamped slots
+// prevent a previous visit from filling gaps in the current 60-second window.
+var resident_bytes: u64[60] = [0; 60];
+var resident_time: u64[60] = [0; 60];
+let private_target: u64 = 5000000;
+fn bytes_at(second: u64) -> u64 {
+    let slot = second % 60;
+    if second == 0 || resident_time[slot] != second { 0 } else { resident_bytes[slot] }
+}
+export fn resident_point(second: u64, age: i64) -> u64 {
+    if age < 0 || age >= 60 || (age as u64) > second { return 0; }
+    bytes_at(second - (age as u64))
+}
+struct Trend { peak: u64, sum: u64, scale: u64, count: i32 }
+export fn track_memory(second: u64, bytes: u64) -> Trend {
+    resident_bytes[second % 60] = bytes;
+    resident_time[second % 60] = second;
+    var result = Trend { 0, 0, private_target, 0 };
+    for age in 60 {
+        if (age as u64) > second { break; }
+        let b = bytes_at(second - (age as u64));
+        if b == 0 { continue; }
+        if b > result.peak { result.peak = b; }
+        result.sum += b;
+        result.count++;
+    }
+    let rounded = ((result.peak + 999999) / 1000000) * 1000000;
+    if rounded > private_target { result.scale = rounded; }
+    result
+}
+export fn memory_level(valid: bool, bytes: u64) -> i64 {
+    if !valid { 0 } else if bytes < private_target { 1 } else if bytes < 6000000 { 2 } else { 3 }
+}

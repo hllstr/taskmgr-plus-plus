@@ -144,23 +144,7 @@ static void choose(void) {
 }
 static void help(void) {
     startPopup(HELP, L"Help    /    Keyboard shortcuts", -1, -1);
-    explain(L"Ctrl+K     Commands          Tab / Shift+Tab  Switch tabs");
-    explain(L"F3 or /    Search            Esc       Clear filter or return");
-    explain(L"Ctrl+T     Next theme        Ctrl+B    Toggle sidebar");
-    explain(L"Ctrl +/-   Zoom              Ctrl+0    Reset zoom");
-    explain(L"F5         Refresh           F6        Freeze or resume order");
-    explain(L"F8         Mini mode         F10       Quit");
-    explain(L"F9         End task          Shift+F9  Force kill");
-    explain(L"Space      Mark process      Shift+F10 Context menu");
-    explain(L"Ctrl+N     New task          Ctrl+R    Reduce memory");
-    explain(L"Enter      Open or expand    Left/Right  Columns");
-    explain(L"Processes     + New   - Exited   ! Spike   Esc  Release hold");
-    explain(L"Performance   Left/Right  Switch panels   Up/Down  Scroll");
-    explain(L"Event log     [ ]  Switch pages    Right-click for filters");
-    explain(L"Statistics    M  Map   O  Other   Ctrl+C  Copy   About  L Licenses");
-    explain(L"Private RAM samples update only while Statistics is open.");
-    explain(L"Session history stays in memory and clears on exit.");
-    option(A_DISMISS, L"Close");
+    shortcut_help();
 }
 static void hit(int id, bool twice) {
     changed = true;

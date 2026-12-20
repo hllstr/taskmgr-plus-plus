@@ -41,14 +41,11 @@ static void clearExits(void) {
 }
 static void retire(Process *p) {
     if (highlights && orderedPage() && ready && !hidden && !mini) {
-        each (i, nv) {
-            Row *r = at(i);
-            if (!r || r->key != p->key || r->child < 0)
-                continue;
+        int i = retired_slot(RECORDS, INTS(views, nv), p->key);
+        if (i >= 0) {
             ExitRow *x = &exits[exitCursor++ % N(exits)];
             *x = (ExitRow){.key = p->key, .until = now + 3000, .pid = p->pid, .position = i};
             copy(x->name, p->name);
-            break;
         }
     }
     if (p->handle)
@@ -65,9 +62,6 @@ static void lifetime(W *buf, int len, I seconds) {
     else
         swprintf(buf, len, L"%02lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60, seconds % 60);
 }
-// Keep the cached index optional. Validate it on each lookup because discovery
-// compacts the process array and Windows may recycle PIDs between snapshots.
-static unsigned short procCache[2048];
 static Usage *usage;
 static int nu;
 static DWORD pids = 0;
@@ -109,25 +103,14 @@ static int nb;
 static SYSTEM_POWER_STATUS power;
 static int na;
 static int findProc(DWORD pid) {
-    unsigned slot = (pid * 2654435761u) >> 21;
-    int n = procCache[slot] - 1;
-    if (n >= 0 && n < count && pr[n].pid == pid)
-        return n;
-    each (i, count)
-        if (pr[i].pid == pid) {
-            procCache[slot] = (unsigned short)(i + 1);
-            return i;
-        }
-    return -1;
+    return by_pid(SAMPLES, pid);
 }
 static Process *procByKey(U key) {
-    each (i, count)
-        if (pr[i].key == key)
-            return &pr[i];
-    return NULL;
+    int i = by_key(SAMPLES, key);
+    return i >= 0 ? pr + i : NULL;
 }
 static U procId(DWORD pid, U start) {
-    return (start ^ ((U)pid * 0x9e3779b97f4a7c15ULL)) | 1;
+    return process_key(pid, start);
 }
 static U created(HANDLE h) {
     FILETIME c, e, k, u;
@@ -171,8 +154,8 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
     pids++;
     threadcount += e.cntThreads;
     int j = findProc(e.th32ProcessID);
-    if (j >= 0 && ((birth && pr[j].start && birth != pr[j].start) || wcscmp(pr[j].name, e.szExeFile) != 0 ||
-                   (!birth && pr[j].handle && WaitForSingleObject(pr[j].handle, 0) == WAIT_OBJECT_0))) {
+    if (j >= 0 && replaced(pr[j].start, birth, !wcscmp(pr[j].name, e.szExeFile),
+                            !birth && pr[j].handle && WaitForSingleObject(pr[j].handle, 0) == WAIT_OBJECT_0)) {
         retire(pr + j);
         pr[j] = pr[--count];
         j = -1;
@@ -183,14 +166,7 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         growTable(pr, count, sizeof(*pr));
         j = count++;
         Process *p = &pr[j];
-        *p = (Process){.pid = e.th32ProcessID,
-                       .mem = -1,
-                       .cpu = -1,
-                       .gpu = -1,
-                       .group = 1,
-                       .read = -1,
-                       .write = -1,
-                       .fresh = true};
+        *p = (Process){.pid = e.th32ProcessID};
         copy(p->name, e.szExeFile);
         p->history = usageOf(p->name);
         p->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p->pid);
@@ -202,33 +178,20 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         }
         if (!p->start)
             p->start = birth;
-        p->key = procId(p->pid, p->start);
-        if (gen > 1 && highlights)
-            p->arrivedUntil = now + 3000;
         W path[768];
         DWORD cap = N(path);
-        if (p->pid <= 4 ||
-            (p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &cap) && begins(path, systemDir)))
-            p->group = 2;
+        bool systemImage = p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &cap) &&
+                           begins(path, systemDir);
+        first_sample((Sample_g *)p, procId(p->pid, p->start), now, gen, highlights, systemImage);
     }
-    if (stats && pr[j].start == birth && birth) {
-        pr[j].capturedAt = now;
-        pr[j].capturedTime = (U)stats->KernelTime.QuadPart + (U)stats->UserTime.QuadPart;
-        pr[j].capturedRead = stats->IoCounters.ReadTransferCount;
-        pr[j].capturedWrite = stats->IoCounters.WriteTransferCount;
+    Observation_g observation = {e.th32ParentProcessID, e.cntThreads, birth, physical};
+    if (stats) {
+        observation.captured_g = true;
+        observation.ticks_g = (U)stats->KernelTime.QuadPart + (U)stats->UserTime.QuadPart;
+        observation.read_g = stats->IoCounters.ReadTransferCount;
+        observation.write_g = stats->IoCounters.WriteTransferCount;
     }
-    pr[j].ppid = e.th32ParentProcessID;
-    pr[j].threads = e.cntThreads;
-    pr[j].active = gen;
-    pr[j].window = NULL;
-    pr[j].hung = false;
-
-    if (physical >= 0) {
-        if (highlights && pr[j].priv && load_jump(pr[j].mem, physical, 67108864.))
-            pr[j].burstUntil = now + 2000;
-        pr[j].priv = true;
-        pr[j].mem = (double)physical;
-    }
+    observe_process((Sample_g *)(pr + j), observation, now, gen, highlights);
 }
 static bool walkNative(void) {
     typedef LONG(NTAPI * InfoFn)(ULONG, PVOID, ULONG, PULONG);
