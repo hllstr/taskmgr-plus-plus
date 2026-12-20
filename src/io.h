@@ -16,10 +16,6 @@ typedef struct {
     int index;
 } Link;
 static Link threadMap[32768], pidMap[16384];
-typedef struct {
-    U key, net, io;
-    double netRate, diskRate;
-} Rates;
 static Rates rates[MAXR];
 static U lastIO;
 static void rememberId(Link *arr, int n, DWORD id, int index) {
@@ -98,13 +94,10 @@ static void updateIO(void) {
     HANDLE threads = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     THREADENTRY32 t = {sizeof(t)};
     AcquireSRWLockExclusive(&ioLock);
-    double dt = (now - lastIO) / 1000.;
+    roll_traffic(SAMPLES, SLICE(Traffic, rates, count), now, lastIO);
     memset(pidMap, 0, sizeof(pidMap));
     memset(threadMap, 0, sizeof(threadMap));
     each (i, count) {
-        Rates v = rates[i];
-        bool valid = lastIO && dt > 0 && v.key == pr[i].key;
-        rates[i] = (Rates){pr[i].key, 0, 0, valid ? v.net / dt : -1, valid ? v.io / dt : -1};
         rememberId(pidMap, N(pidMap), pr[i].pid, i);
     }
     if (threads != INVALID_HANDLE_VALUE) {

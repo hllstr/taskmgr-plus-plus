@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Win64 snapshots are borrowed only for the duration of a call.
+// The host checks the packed layouts against its native records in bridge.h.
+struct Sample {
+    pid: u32, ppid: u32, threads: u32, align_key: u32,
+    key: u64, start: u64, time: u64, arrivedUntil: u64, burstUntil: u64,
+    handle: u64, window: u64, group: i32, active: i32, history: i32,
+    name: u16[260], align_cpu: u32,
+    cpu: f64, mem: f64, gpu: f64, read: f64, write: f64, rb: u64, wb: u64,
+    capturedAt: u64, capturedTime: u64, capturedRead: u64, capturedWrite: u64,
+    engine: u16[24], hung: bool, fresh: bool, priv: bool, tail: u8[5]
+}
+struct Totals {
+    name: u16[260], ticks: u64, rd: f64, wr: f64, peak: f64, running: i32, tail: u32
+}
+struct Record {
+    key: u64, pid: u32, group: i32, family: i32, child: i32, ref: i32,
+    show: bool, pin: bool, flash: u8, valueTone: u8, text: i32[12], val: f64[12]
+}
+struct Departed { key: u64, until: u64, pid: u32, position: i32, name: u16[96] }
+struct Traffic { key: u64, net: u64, io: u64, netRate: f64, diskRate: f64 }
+
+export fn pulse(enabled: bool, tick: u64, arrived: u64, burst: u64) -> u8 {
+    if !enabled { 0 } else if arrived > tick { 1 } else if burst > tick { 2 } else { 0 }
+}
+export fn count_running(samples: const Sample[:], totals: Totals[:]) {
+    for i in totals.len { totals[i].running = 0; }
+    for i in samples.len {
+        let h = samples[i].history;
+        if h >= 0 { totals[h].running++; }
+    }
+}
+export fn roll_traffic(samples: const Sample[:], rates: Traffic[:], tick: u64, last: u64) {
+    let valid = last != 0 && tick > last;
+    for i in samples.len {
+        let prev = rates[i];
+        let key = samples[i].key;
+        var next = Traffic { key, 0, 0, -1.0, -1.0 };
+        if valid && prev.key == key {
+            let seconds = (tick - last) / 1000.0;
+            next.netRate = prev.net / seconds;
+            next.diskRate = prev.io / seconds;
+        }
+        rates[i] = next;
+    }
+}
+
+import monitor;
+
+// One fresh set of native counters. An unavailable I/O sample must not advance
+// the read/write baselines. A new process has no preceding interval.
+export fn account(p: Sample&, totals: Totals[:], ticks: u64, system: u64,
+                  tick: u64, last: u64, highlight: bool, io: bool, rd: u64, wr: u64) {
+    let h = p.history;
+    if !p.fresh && system != 0 && ticks >= p.time {
+        let delta = ticks - p.time;
+        let cpu = percent_ticks(delta, system);
+        if highlight && load_jump(p.cpu, cpu, 20.0) != 0 { p.burstUntil = tick + 2000; }
+        p.cpu = cpu;
+        if h >= 0 { totals[h].ticks += delta; }
+    }
+    p.time = ticks;
+    if h >= 0 && p.mem > totals[h].peak { totals[h].peak = p.mem; }
+    if io {
+        if !p.fresh && tick > last {
+            p.read = rate_bytes(rd, p.rb, tick - last);
+            p.write = rate_bytes(wr, p.wb, tick - last);
+            if h >= 0 && rd >= p.rb && wr >= p.wb {
+                totals[h].rd += rd - p.rb;
+                totals[h].wr += wr - p.wb;
+            }
+        }
+        p.rb = rd;
+        p.wb = wr;
+    }
+    p.fresh = false;
+}
+
+fn find_key(keys: const u64[:], key: u64) -> i32 {
+    for k, i in keys { if k == key { return i as i32; } }
+    -1
+}
+export fn prune_keys(keys: u64[:], samples: const Sample[:]) -> i32 {
+    var n = keys.len;
+    var i = n;
+    while i > 0 {
+        i--;
+        var live = false;
+        for j in samples.len {
+            if samples[j].key == keys[i] { live = true; break; }
+        }
+        if !live { n--; keys[i] = keys[n]; }
+    }
+    n as i32
+}
+
+// Keep lookup space proportional to the live inventory. The native table can
+// move a row when a process exits, so never retain a slot across snapshots.
+fn slot_count(n: i64) -> i64 {
+    var size = 16;
+    while size < n * 2 { size *= 2; }
+    size
+}
+fn pid_slot(pid: u32, mask: i64) -> i64 {
+    ((((pid as u64) * 2654435761) >> 12) as i64) & mask
+}
+extern fn same_image(left: i32, right: i32) -> bool;
+extern fn contains_text(offset: i32) -> bool;
+extern fn contains_pid(pid: u32) -> bool;
+
+fn matches_query(rows: const Record[:], i: i64, cols: i64) -> bool {
+    if rows[i].pid != 0 && contains_pid(rows[i].pid) { return true; }
+    for c in cols {
+        if contains_text(rows[i].text[c]) { return true; }
+    }
+    false
+}
+export fn filter_rows(rows: Record[:], cols: i64) {
+    for i in rows.len { rows[i].show = matches_query(rows, i, cols); }
+}
+struct Family { root: i32, size: i32, header: i32, opened: bool }
+export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:],
+                   expanded: const u64[:], groups: i32[:], tick: u64, highlight: bool,
+                   grouped: bool, searching: bool, cols: i64) -> i32 {
+    let n = samples.len;
+    let mask = slot_count(n) - 1;
+    var slots: i32[>..] = [];
+    var links: Family[>..] = [];
+    if grouped {
+        for i in (mask + 1) { slots.push(-1); }
+    }
+    for i in n {
+        rows[i].flash = pulse(highlight, tick, samples[i].arrivedUntil, samples[i].burstUntil);
+        rows[i].pin = find_key(pins, samples[i].key) >= 0;
+        rows[i].show = !searching || matches_query(rows, i, cols);
+        if grouped {
+            rows[i].group = if samples[i].window != 0 { 0 } else { samples[i].group };
+            links.push(Family { i as i32, 0, -1, false });
+            var slot = pid_slot(samples[i].pid, mask);
+            while slots[slot] >= 0 { slot = (slot + 1) & mask; }
+            slots[slot] = i as i32;
+        }
+    }
+    if !grouped { return n as i32; }
+    for i in n {
+        var root = i as i32;
+        for depth in 64 {
+            let pid = samples[root].ppid;
+            var slot = pid_slot(pid, mask);
+            while slots[slot] >= 0 && samples[slots[slot]].pid != pid { slot = (slot + 1) & mask; }
+            let parent = slots[slot];
+            if parent < 0 || parent == root || samples[parent].start > samples[root].start ||
+               !same_image(parent, i as i32) { break; }
+            root = parent;
+        }
+        links[i].root = root;
+        links[root].size++;
+    }
+    var size = n;
+    for i in n {
+        if links[i].size < 2 || size == rows.len { continue; }
+        let key = samples[i].key ^ 0x8000000000000000;
+        links[i].header = size as i32;
+        links[i].opened = searching || find_key(expanded, key) >= 0;
+        rows[size].key = key;
+        rows[size].pid = samples[i].pid;
+        rows[size].ref = i as i32;
+        rows[size].group = rows[i].group;
+        rows[size].family = size as i32;
+        rows[size].child = -1;
+        rows[size].show = false;
+        rows[size].pin = false;
+        rows[size].flash = 0;
+        rows[size].valueTone = 0;
+        rows[size].text = [0; 12];
+        rows[size].val = [0.0; 12];
+        rows[size].val[1] = links[i].size;
+        for c in 5 { rows[size].val[c + 2] = -1.0; }
+        size++;
+    }
+    // Accumulate each member once, regardless of the number of families.
+    for i in n {
+        let root = links[i].root;
+        let h = links[root].header;
+        if h < 0 { continue; }
+        rows[h].show = rows[h].show || rows[i].show;
+        rows[h].pin = rows[h].pin || rows[i].pin;
+        if !links[root].opened {
+            if rows[i].flash > rows[h].flash { rows[h].flash = rows[i].flash; }
+            rows[i].show = false;
+        }
+        if rows[i].group < rows[h].group { rows[h].group = rows[i].group; }
+        rows[i].child = 1;
+        rows[i].family = h;
+        for k in 4 {
+            let c = k + 2;
+            let v = rows[i].val[c];
+            if v >= 0.0 {
+                if rows[h].val[c] < 0.0 { rows[h].val[c] = 0.0; }
+                rows[h].val[c] += v;
+            }
+        }
+        if samples[i].gpu > rows[h].val[6] { rows[h].val[6] = samples[i].gpu; }
+    }
+    for i in groups.len { groups[i] = 0; }
+    for i in size {
+        if rows[i].child > 0 {
+            let h = rows[i].family;
+            rows[i].group = rows[h].group;
+            rows[i].pin = rows[h].pin;
+        } else if rows[i].show { groups[rows[i].group]++; }
+    }
+    size as i32
+}
+
+export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, highlight: bool) {
+    for i in rows.len {
+        if rows[i].child < 0 { rows[i].val[2] = -1.0; }
+    }
+    for i in samples.len {
+        rows[i].flash = pulse(highlight, tick, samples[i].arrivedUntil, samples[i].burstUntil);
+        let cpu = samples[i].cpu;
+        rows[i].val[2] = cpu;
+        if rows[i].child > 0 && cpu >= 0.0 {
+            let h = rows[i].family;
+            if rows[h].val[2] < 0.0 { rows[h].val[2] = 0.0; }
+            rows[h].val[2] += cpu;
+        }
+    }
+}

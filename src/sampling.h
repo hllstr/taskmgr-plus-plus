@@ -28,6 +28,11 @@ typedef struct {
     int position;
     W name[96];
 } ExitRow;
+typedef struct {
+    U key, net, io;
+    double netRate, diskRate;
+} Rates;
+#include "bridge.h"
 static ExitRow exits[64];
 static int exitCursor;
 static void clearExits(void) {
@@ -336,17 +341,9 @@ static void discover(void) {
         }
     EnumWindows(seeWindow, 0);
     MEMSTEP("discover / EnumWindows");
-    each (i, nu)
-        usage[i].running = 0;
-    each (i, count)
-        if (pr[i].history >= 0)
-            usage[pr[i].history].running++;
-    for (int i = nm - 1; i >= 0; i--)
-        if (!procByKey(marks[i]))
-            marks[i] = marks[--nm];
-    for (int i = np - 1; i >= 0; i--)
-        if (!procByKey(pins[i]))
-            pins[i] = pins[--np];
+    count_running(SAMPLES, SLICE(Totals, usage, nu));
+    nm = prune_keys(KEYS(marks, nm), SAMPLES);
+    np = prune_keys(KEYS(pins, np), SAMPLES);
 }
 static void measure(void) {
     FILETIME id, kt, ut, timestamp;
@@ -369,7 +366,6 @@ static void measure(void) {
     }
     if (page == 1 || page == 8)
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
-    double secs = (now - lastMeasure) / 1000.;
     each (i, count) {
         Process *p = &pr[i];
         if (!p->handle)
@@ -379,41 +375,19 @@ static void measure(void) {
         if (!cached && !GetProcessTimes(p->handle, &c, &e, &k, &u))
             continue;
         U tick = cached ? p->capturedTime : t64(k) + t64(u);
-        Usage *a = p->history >= 0 ? &usage[p->history] : NULL;
-        if (!p->fresh && total && tick >= p->time) {
-            double cpu = percent_ticks(tick - p->time, total);
-            if (highlights && load_jump(p->cpu, cpu, 20.))
-                p->burstUntil = now + 2000;
-            p->cpu = cpu;
-            if (a)
-                a->ticks += tick - p->time;
-        }
-        p->time = tick;
         if (!p->priv) {
             PROCESS_MEMORY_COUNTERS m = {sizeof(m)};
             if (GetProcessMemoryInfo(p->handle, &m, sizeof(m)))
                 p->mem = m.WorkingSetSize;
         }
-        if (a && p->mem > a->peak)
-            a->peak = p->mem;
-        IO_COUNTERS io;
+        IO_COUNTERS io = {0};
         if (cached) {
             io.ReadTransferCount = p->capturedRead;
             io.WriteTransferCount = p->capturedWrite;
         }
-        if (cached || GetProcessIoCounters(p->handle, &io)) {
-            if (!p->fresh && secs > 0) {
-                p->read = rate_bytes(io.ReadTransferCount, p->rb, now - lastMeasure);
-                p->write = rate_bytes(io.WriteTransferCount, p->wb, now - lastMeasure);
-                if (a && io.ReadTransferCount >= p->rb && io.WriteTransferCount >= p->wb) {
-                    a->rd += io.ReadTransferCount - p->rb;
-                    a->wr += io.WriteTransferCount - p->wb;
-                }
-            }
-            p->rb = io.ReadTransferCount;
-            p->wb = io.WriteTransferCount;
-        }
-        p->fresh = false;
+        bool valid = cached || GetProcessIoCounters(p->handle, &io);
+        account((Sample_g *)p, SLICE(Totals, usage, nu), tick, total, now, lastMeasure,
+                highlights, valid, io.ReadTransferCount, io.WriteTransferCount);
     }
     lastMeasure = now;
     MEMSTEP("measure / process metrics");

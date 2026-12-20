@@ -24,25 +24,25 @@ static void reveal(void) {
     Row *r = selected();
     keySel = r ? r->key : 0;
 }
-static bool matches(Row *r) {
-    if (!query[0])
-        return true;
-    if (r->pid) {
-        W pid[30];
-        fmt(pid, L"%lu", r->pid);
-        if (wcsstr(pid, query))
-            return true;
-    }
-    each (i, ncol)
-        if (FindStringOrdinal(FIND_FROMSTART, value(r, i), -1, query, -1, TRUE) >= 0)
-            return true;
-    return false;
+uint8_t same_image(gs_i32 a, gs_i32 b) {
+    return !_wcsicmp(pr[a].name, pr[b].name);
 }
+gs_i32 compare_text(gs_i32 a, gs_i32 b) {
+    return _wcsicmp(arena + a, arena + b);
+}
+uint8_t contains_text(gs_i32 offset) {
+    return FindStringOrdinal(FIND_FROMSTART, arena + offset, -1, query, -1, TRUE) >= 0;
+}
+uint8_t contains_pid(gs_u32 id) {
+    W pid[30];
+    fmt(pid, L"%u", id);
+    return wcsstr(pid, query) != NULL;
+}
+#ifdef QA
 static int pulseOf(Process *p) {
-    if (!highlights)
-        return 0;
-    return p->arrivedUntil > now ? 1 : p->burstUntil > now ? 2 : 0;
+    return pulse(highlights, now, p->arrivedUntil, p->burstUntil);
 }
+#endif
 static void processData(void) {
     if (!page)
         columns("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend", 31, 16,
@@ -50,31 +50,14 @@ static void processData(void) {
     else
         columns("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
                 32, 10, 9, 15, 17, 11, 15, 15, 15, 14, 10, 85);
-    bool grouped = page == 0 && sortcol == 0;
-    int root[MAXR] = {0}, members[MAXR] = {0}, family[MAXR];
+    bool grouped = !page && !sortcol;
     each (i, count) {
         Process *p = &pr[i];
-        int group = p->window ? 0 : p->group;
-        if (grouped) {
-            int j = i;
-            for (int l = 0; l < 64; l++) {
-                int k = findProc(pr[j].ppid);
-                if (k < 0 || k == j || pr[k].start > pr[j].start || _wcsicmp(pr[k].name, p->name))
-                    break;
-                j = k;
-            }
-            root[i] = j;
-            members[j]++;
-        }
-        family[i] = -1;
         Row *r = appendRow(p->key, p->name);
-        r->group = grouped ? group : 0;
         if (page == 0)
             r->val[2] = r->val[4] = r->val[5] = r->val[6] = -1;
         r->ref = i;
-        r->flash = pulseOf(p);
         r->pid = p->pid;
-        r->pin = has(pins, np, p->key) >= 0;
         if (page == 5)
             printcol(r, 1, p->pid, L"%lu", p->pid);
         else
@@ -132,75 +115,31 @@ static void processData(void) {
             DWORD z = N(path);
             cell(r, 11, p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &z) ? path : NA);
         }
-        r->show = matches(r);
     }
-    if (!grouped)
-        return;
-    each (i, count)
-        if (members[i] > 1 && nrows < MAXR) {
-            Process *p = &pr[i];
-            W s[300];
-            fmt(s, L"%ls (%d)", p->name, members[i]);
-            family[i] = nrows;
-            Row *r = appendRow(p->key ^ 0x8000000000000000ULL, s);
-            r->group = rows[i].group;
-            r->child = -1;
-            r->ref = i;
-            r->pid = p->pid;
-            double cpu = 0, ws = 0, gpu = 0, io = -1, net = -1;
-            bool cpuOK = false, memOK = false, gpuOK = false;
-            bool open = has(collapsed, ncollapsed, r->key) >= 0 || *query;
-            r->show = false;
-            each (j, count)
-                if (root[j] == i) {
-                    Row *c = &rows[j];
-                    r->show |= c->show;
-                    if (!open)
-                        r->flash = max(r->flash, c->flash);
-                    r->pin |= c->pin;
-                    r->group = min(r->group, c->group);
-                    if (pr[j].cpu >= 0) {
-                        cpu += pr[j].cpu;
-                        cpuOK = true;
-                    }
-                    if (pr[j].mem >= 0) {
-                        ws += pr[j].mem;
-                        memOK = true;
-                    }
-                    if (pr[j].gpu >= 0) {
-                        gpu = max(pr[j].gpu, gpu);
-                        gpuOK = true;
-                    }
-                    if (ownedSession && rates[j].key == pr[j].key && rates[j].diskRate >= 0) {
-                        io = max(io, 0.) + rates[j].diskRate;
-                        net = max(0., net) + rates[j].netRate;
-                    }
-                    c->child = 1;
-                    c->family = family[i];
-                    c->show &= open;
-                }
-            each (j, count)
-                if (root[j] == i) {
-                    rows[j].group = r->group;
-                    rows[j].pin = r->pin;
-                }
-            for (int c = 2; c <= 9; c++)
+    // Each header needs at least two members. Commit address space lazily.
+    int bound = grouped ? min(MAXR, count + count / 2) : count;
+    while (rowsHigh < bound) {
+        growTable(rows, rowsHigh, sizeof(*rows));
+        rowsHigh += 128;
+    }
+    nrows = assemble(SAMPLES, SLICE(Record, rows, bound), KEYS(pins, np), KEYS(collapsed, ncollapsed),
+                     INTS(ngroup, N(ngroup)), now, highlights, grouped, *query != 0, ncol);
+    for (int i = count; i < nrows; i++) {
+        Row *r = rows + i;
+        W s[300];
+        fmt(s, L"%ls (%d)", pr[r->ref].name, (int)r->val[1]);
+        r->val[1] = 0;
+        cell(r, 0, s);
+        for (int c = 2; c <= 9; c++) {
+            double v = r->val[c];
+            if (c > 6 || v < 0)
                 cell(r, c, NA);
-            if (io >= 0) {
-                bytescol(r, 4, io, true);
-                bytescol(r, 5, net, true);
-            }
-            if (cpuOK)
-                printcol(r, 2, cpu, L"%.1f%%", cpu);
-            if (memOK)
-                bytescol(r, 3, ws, false);
-            if (gpuOK)
-                printcol(r, 6, gpu, L"%.1f%%", gpu);
+            else if (c == 2 || c == 6)
+                printcol(r, c, v, L"%.1f%%", v);
+            else
+                bytescol(r, c, v, c != 3);
         }
-    memset(ngroup, 0, sizeof(ngroup));
-    each (i, nrows)
-        if (rows[i].show && rows[i].child < 1)
-            ngroup[rows[i].group]++;
+    }
 }
 // Read only known Win10 startup status records. Do not create/replace Run
 // commands. An unknown format is delegated to the Windows Settings UI.
@@ -588,9 +527,8 @@ static void tabdata(void) {
         settings();
         break;
     }
-    if (page != 0 && page != 5)
-        each (i, nrows)
-            rows[i].show = matches(rows + i);
+    if (page != 0 && page != 5 && query[0])
+        filter_rows(RECORDS, ncol);
 }
 gs_i64 prop(gs_i64 i, gs_i64 c) {
     if (i < 0)
@@ -605,33 +543,7 @@ gs_i64 prop(gs_i64 i, gs_i64 c) {
             return 0;
         return (I)(r->val[c - 20] * 1000.);
     }
-    Row *r = rows + i;
-    switch (c) {
-    case 0:
-        return r->show;
-    case 1:
-        return r->group;
-    case 2:
-        return r->pin;
-    case 3:
-        return r->family;
-    case 5:
-        // Keep unavailable readings below measured zero in either sort direction.
-        return sortcol >= 2 && sortcol <= 6 && r->val[sortcol] < 0;
-    default:
-        return r->child;
-    }
-}
-gs_i64 compare_field(gs_i64 a, gs_i64 b, gs_i64 c) {
-    if (page == 10 || page == 8)
-        return a - b;
-    if (rows[a].val[c] != rows[b].val[c])
-        return rows[a].val[c] < rows[b].val[c] ? -1 : 1;
-    return _wcsicmp(value(rows + a, c), value(rows + b, c));
-}
-void add_view(gs_i64 idx) {
-    if (nv < N(views))
-        views[nv++] = (int)idx;
+    return 0;
 }
 // Negative IDs -1..-3 describe headers, -100 is a frozen placeholder,
 // lower values are temporary, inert exits. None can resolve to a live Row.
@@ -640,17 +552,7 @@ static int exitIndex(int id) {
 }
 static void captureOrder(void) {
     frozenN = nv;
-    each (i, nv) {
-        int id = viewRow(i), dead = exitIndex(id);
-        if (at(i))
-            frozenKeys[i] = at(i)->key;
-        else if (dead >= 0)
-            frozenKeys[i] = exits[dead].key;
-        else if (id >= -3)
-            frozenKeys[i] = UINT64_MAX + 1 + (U)id;
-        else
-            frozenKeys[i] = 0;
-    }
+    snapshot_order(RECORDS, INTS(views, nv), DEPARTED, KEYS(frozenKeys, nv));
 }
 static void interact(U t) {
     if (!autoFreeze || freeze || !orderedPage() || mini || hidden || !nv)
@@ -678,66 +580,18 @@ static void retireOldRows(void) {
             needView = changed = true;
         }
 }
-static int lockedRow(U key, int mask) {
-    if (key >= UINT64_MAX - 2)
-        return -1 - (int)(UINT64_MAX - key);
-    int i = (int)((key ^ (key >> 32)) & mask);
-    while (orderMap[i]) {
-        int r = orderMap[i] - 1;
-        if (rows[r].key == key)
-            return r;
-        i = (i + 1) & mask;
-    }
-    if (key)
-        each (j, N(exits))
-            if (exits[j].key == key && exits[j].until > now)
-                return -101 - j;
-    return -100;
-}
 static void rebuildView(void) {
-    nv = 0;
-    if (orderLocked()) {
-        int slots = 16;
-        while (slots < 2 * nrows)
-            slots *= 2;
-        memset(orderMap, 0, slots * sizeof(orderMap[0]));
-        int mask = slots - 1;
-        each (r, nrows) {
-            U key = rows[r].key;
-            int i = (int)((key ^ (key >> 32)) & mask);
-            while (orderMap[i])
-                i = (i + 1) & mask;
-            orderMap[i] = r + 1;
-        }
-        each (i, frozenN)
-            add_view(lockedRow(frozenKeys[i], mask));
-    } else {
-        make_view(nrows, page, sortcol, desc, *query ? 0 : folds);
+    sl_i32 out = INTS(views, N(views));
+    if (orderLocked())
+        nv = frozen_view(RECORDS, out, DEPARTED, KEYS(frozenKeys, frozenN), now);
+    else {
+        nv = ordered_view(RECORDS, out, page, sortcol, desc, *query ? 0 : folds);
         if (orderedPage() && highlights)
-            each (j, N(exits)) {
-                ExitRow *x = &exits[j];
-                if (x->until <= now || nv >= N(views) || procByKey(x->key))
-                    continue;
-                int atIndex = min(nv, x->position);
-                memmove(&views[atIndex + 1], &views[atIndex], (nv - atIndex) * sizeof(views[0]));
-                views[atIndex] = -101 - j;
-                nv++;
-            }
+            nv = insert_exits(out, nv, DEPARTED, SAMPLES, now);
     }
-    bool lost = false;
-    if (keySel) {
-        bool found = false;
-        each (i, nv)
-            if (at(i) && at(i)->key == keySel) {
-                cur = i;
-                found = true;
-                break;
-            }
-        if (!found) {
-            lost = true;
-            cur = -1;
-        }
-    }
+    if (keySel)
+        cur = selected_index(RECORDS, INTS(views, nv), keySel);
+    bool lost = keySel && cur < 0;
     clampView();
     if (lost)
         cur = -1;
@@ -758,20 +612,7 @@ static void buildRows(void) {
 // Between discovery ticks, refresh only the CPU column. Leave cached names,
 // memory strings, GPU engine labels and the name-sorted index untouched.
 static void refreshProcessTimes(void) {
-    each (i, nrows) {
-        Row *r = rows + i;
-        if (r->child < 0)
-            r->val[2] = -1;
-    }
-    each (i, count) {
-        Row *r = rows + i;
-        r->flash = pulseOf(&pr[i]);
-        r->val[2] = pr[i].cpu;
-        if (r->child > 0 && pr[i].cpu >= 0) {
-            Row *parent = rows + r->family;
-            parent->val[2] = max(parent->val[2], 0.) + pr[i].cpu;
-        }
-    }
+    refresh_cpu(SAMPLES, RECORDS, now, highlights);
     each (i, nrows) {
         if (rows[i].val[2] >= 0)
             printcol(&rows[i], 2, rows[i].val[2], L"%.1f%%", rows[i].val[2]);

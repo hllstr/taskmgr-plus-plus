@@ -3,6 +3,8 @@
 // Host strings are converted to UTF-16 only at the drawing boundary.
 import std;
 import monitor;
+import model;
+import view;
 
 extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);
 extern fn box(x: i64, y: i64, w: i64, h: i64, c: i64);
@@ -12,43 +14,7 @@ extern fn datum(k: i64) -> i64;
 extern fn perf_cell(row: i64, side: i64) -> i64;
 extern fn self_metric(key: i64) -> i64;
 extern fn prop(row: i64, col: i64) -> i64;
-extern fn compare_field(a: i64, b: i64, col: i64) -> i64;
-extern fn add_view(idx: i64);
 extern fn metric(k: i64) -> i64;
-
-struct Entry { idx: i64, section: i64, pin: i64, family: i64, child: i64 }
-export fn make_view(n: i64, page: i64, col: i64, descending: i64, folded: i64) {
-    let flat = page == 0 && col != 0;
-    var rows: Entry[>..] = [];
-    for i in n {
-        if prop(i, 0) == 0 { continue; }
-        if flat {
-            // Rank individual processes by availability, then by the selected column.
-            rows.push(Entry { i, prop(i, 5), 0, i, 0 });
-        } else {
-            rows.push(Entry { i, prop(i, 1), prop(i, 2), prop(i, 3), prop(i, 4) });
-        }
-    }
-    sort(rows) { a, b =>
-        let av = if page == 0 { a.family } else { a.idx };
-        let bv = if page == 0 { b.family } else { b.idx };
-        let order = compare_field(av, bv, col);
-        if a.section != b.section { a.section < b.section }
-        else if a.pin != b.pin { a.pin > b.pin }
-        else if order != 0 { if descending != 0 { order > 0 } else { order < 0 } }
-        else if av != bv { av < bv }
-        else if a.child != b.child { a.child < b.child }
-        else { a.idx < b.idx }
-    };
-    var section = -1;
-    for item in rows {
-        if page == 0 && col == 0 {
-            if section != item.section { section = item.section; add_view(-1 - section); }
-            if (folded & (1 << section)) != 0 { continue; }
-        }
-        add_view(item.idx);
-    }
-}
 
 var history: i64[600][8] = [[-1; 600]; 8];
 var pos:     i64         = 0;

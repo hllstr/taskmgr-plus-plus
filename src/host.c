@@ -47,7 +47,7 @@ typedef wchar_t W;
 #define MAX_FIELDS 12
 #define MAXCOL 16
 #define ARR 12
-#define APP_VERSION L"1.0.0"
+#define APP_VERSION L"2.0.0-experimental"
 #define APP_DEVELOPER L"hllstr"
 enum { STATISTICS = 11, ABOUT, PAGE_COUNT };
 static bool onReport(void);
@@ -112,7 +112,6 @@ static Row *rows;
 static int rowsHigh;
 static int nrows, views[MAXR + 4], nv, ngroup[3];
 static U frozenKeys[MAXR + 4];
-static int orderMap[16384];
 static int frozenN;
 static int viewRow(int id) {
     return id >= 0 && id < nv ? views[id] : -100;
