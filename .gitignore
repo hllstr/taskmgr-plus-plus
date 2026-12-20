@@ -1,0 +1,37 @@
+# Build products, generated Goose code and local QA captures
+/build/
+/dist/
+/release/
+/out/
+/tools/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.o
+*.bmp
+*.log
+*.zip
+*.tmp
+*.dmp
+*.etl
+*.csv
+
+# Local preferences belong next to the built EXE.
+/config.ini
+/themes/
+
+# Editors, credentials and machine-local files
+.vs/
+.vscode/
+.idea/
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.user
+Thumbs.db
+Desktop.ini
+.DS_Store

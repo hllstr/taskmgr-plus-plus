@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-only
+101 ICON "taskmgr.ico"
+201 RCDATA "licenses/Goose-Apache-2.0.txt"
+202 RCDATA "licenses/LLVM.txt"
+203 RCDATA "LICENSE"
+204 RCDATA "licenses/MinGW-w64-runtime.txt"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "hllstr"
+   VALUE "Comments", "Designed and developed by hllstr"
+   VALUE "FileDescription", "Taskmgr++"
+   VALUE "FileVersion", "1.0.0"
+   VALUE "LegalCopyright", "Copyright (C) 2026 hllstr and contributors"
+   VALUE "OriginalFilename", "Taskmgr++.exe"
+   VALUE "ProductName", "Taskmgr++"
+   VALUE "ProductVersion", "1.0.0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

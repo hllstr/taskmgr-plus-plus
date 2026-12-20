@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download and verify the Windows toolchains
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Install-BuildTool($Name, $Url, $Hash, $Binary) {
+              $zip = Join-Path $env:RUNNER_TEMP "$Name.zip"
+              $dest = Join-Path $env:RUNNER_TEMP $Name
+              Invoke-WebRequest -Uri $Url -OutFile $zip
+              if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Hash) {
+                  throw "Invalid SHA-256 for $Name"
+              }
+              New-Item -ItemType Directory -Path $dest | Out-Null
+              tar.exe -xf $zip -C $dest
+              if ($LASTEXITCODE) { throw "Extraction failed for $Name" }
+              $files = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter $Binary)
+              if ($files.Count -ne 1) { throw "Expected one $Binary in $Name" }
+              $files[0].DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          Install-BuildTool 'goose' 'https://github.com/aardappel/goose/releases/download/v2026.4/goose-v2026.4-windows-x64.zip' '87ceb0ff2394e0ac4154b6c6b865c084cadbf236558cc956b114f37d6e619cdb' 'goose.exe'
+          Install-BuildTool 'llvm' 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip' '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797' 'clang.exe'
+      - name: Compile the app and test executables
+        run: .\build.ps1 -Tests
+      - name: Verify licenses and run the local smoke test
+        run: .\scripts\verify.ps1

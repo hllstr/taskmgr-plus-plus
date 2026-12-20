@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+# Preserve the exact upstream notices and original theme bytes.
+LICENSE -text
+licenses/*.txt -text -whitespace
+assets/**/*.ini -text whitespace=cr-at-eol
+assets/config.ini -text whitespace=cr-at-eol
+*.goose text eol=lf
