@@ -388,19 +388,14 @@ static void rawPublish(const RawFrame *a, const RawFrame *b, bool thermal) {
             }
             if (!prev)
                 continue;
-            const U *u = prev->value;
+            RatesResult_g result = counter_rates(KEYS(prev->value, 4), KEYS(v, 4),
+                                                 k == R_DISK, k == R_CPU, dt, seconds);
+            if (!result.valid_g)
+                continue;
+            sensorValue(k == R_DISK ? 7 : k == R_CPU ? 5 : 2, name, result.primary_g);
             if (k == R_DISK) {
-                if (v[1] <= u[1] || v[0] < u[0] || v[2] < u[2] || v[3] < u[3] || !seconds)
-                    continue;
-                sensorValue(7, name, 100. * (v[0] - u[0]) / (v[1] - u[1]));
-                sensorValue(8, name, (v[2] - u[2]) / seconds);
-                sensorValue(9, name, (v[3] - u[3]) / seconds);
-            } else if (dt && v[0] >= u[0]) {
-                double pct = 100. * (v[0] - u[0]) / dt;
-                if (k == R_CPU)
-                    sensorValue(5, name, 100. - pct);
-                else
-                    sensorValue(2, name, pct);
+                sensorValue(8, name, result.read_g);
+                sensorValue(9, name, result.write_g);
             }
         }
     }

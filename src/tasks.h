@@ -25,6 +25,12 @@ typedef struct {
     int state;
     W name[64];
 } TaskItem;
+ABI_SIZE(TaskItem, Target);
+ABI_FIELD(TaskItem, Target, state);
+_Static_assert(T_READY == 0 && T_CLOSING == 1 && T_PROMPT == 2 && T_HUNG == 3 &&
+               T_WINDOWLESS == 4 && T_CLOSED == 5 && T_OPEN == 6 && T_STOPPING == 7 &&
+               T_EXITED == 8 && T_DENIED == 9 && T_PROTECTED == 10 && T_MISSING == 11 &&
+               T_FAILED == 12 && T_STATES == 13, "actions.goose states");
 static struct {
     TaskItem *items;
     int count, kind;
@@ -103,13 +109,10 @@ static void addTask(TaskIdentity id) {
     t->state = t->handle ? verifyTaskHandle(id, t->handle) : taskError(GetLastError());
 }
 static bool actionable(int state) {
-    return state == T_READY || state == T_HUNG || state == T_WINDOWLESS;
+    return may_act(state);
 }
 static int taskCounts(int counts[T_STATES]) {
-    memset(counts, 0, T_STATES * sizeof(int));
-    each (i, task.count)
-        counts[task.items[i].state]++;
-    return counts[T_READY] + counts[T_WINDOWLESS] + counts[T_HUNG];
+    return task_counts(SLICE(Target, task.items, task.count), INTS(counts, T_STATES));
 }
 static bool showTaskRows(void) {
     int n = no + task.count;
@@ -140,8 +143,8 @@ static void taskResult(void) {
         c[T_DENIED], c[T_FAILED]);
     refresh = changed = true;
     task.watching = task.retry = false;
-    if (!task.force && (c[T_CLOSED] || c[T_OPEN] || c[T_WINDOWLESS]) && !c[T_DENIED] && !c[T_FAILED] &&
-        !c[T_PROTECTED] && !c[T_MISSING]) {
+    int result = task_result(INTS(c, T_STATES), task.count, task.force);
+    if (result == 1) {
         if (task.count > 1)
             toast(L"End task    /    %d exited    %d still running", c[T_EXITED], task.count - c[T_EXITED]);
         else if (c[T_CLOSED])
@@ -151,7 +154,7 @@ static void taskResult(void) {
         clearPopup();
         return;
     }
-    if (task.count && c[T_EXITED] == task.count) {
+    if (result == 2) {
         toast(L"%ls    /    %d of %d exited", task.force ? L"Force kill" : L"End task", c[T_EXITED],
               task.count);
         clearPopup();
@@ -219,9 +222,7 @@ static void reviewTask(void) {
     showTaskRows();
 }
 static bool watchingItem(const TaskItem *t) {
-    return t->handle &&
-           (t->state == T_CLOSING || t->state == T_HUNG || t->state == T_PROMPT || t->state == T_STOPPING ||
-            t->state == T_WINDOWLESS || t->state == T_CLOSED || t->state == T_OPEN);
+    return t->handle && is_pending(t->state);
 }
 static bool ownsWindow(const TaskItem *t, HWND window) {
     DWORD pid = 0;
@@ -241,17 +242,14 @@ static int observeTask(TaskItem *t) {
 
     // Follow the original window, even when enumeration now finds the save
     // prompt first. Do not use the dialog title or assume a particular app.
-    if (!ownsWindow(t, t->window) || (t->wasVisible && !IsWindowVisible(t->window)))
-        return WaitForSingleObject(t->handle, 0) == WAIT_OBJECT_0 ? T_EXITED : T_CLOSED;
-    if (!IsWindowEnabled(t->window))
-        return T_PROMPT;
-    if (t->state == T_PROMPT)
-        return T_OPEN;
+    bool valid = ownsWindow(t, t->window) && (!t->wasVisible || IsWindowVisible(t->window));
+    bool alive = valid || WaitForSingleObject(t->handle, 0) != WAIT_OBJECT_0;
+    bool enabled = valid && IsWindowEnabled(t->window);
+    bool stalled = enabled && t->state != T_PROMPT && IsHungAppWindow(t->window);
 #ifdef QA
-    if (testHungPid == t->id.pid)
-        return T_HUNG;
+    stalled |= testHungPid == t->id.pid;
 #endif
-    return IsHungAppWindow(t->window) ? T_HUNG : T_CLOSING;
+    return window_state(t->state, alive, valid, enabled, stalled);
 }
 static void pollTask(U tick) {
     if (!task.watching || tick < task.next)
@@ -271,17 +269,15 @@ static void pollTask(U tick) {
     taskCounts(c);
     // A windowless helper should not trigger a force prompt after its
     // application's window has closed. A windowless-only request may offer it.
-    bool windows = c[T_CLOSING] || c[T_HUNG] || c[T_PROMPT];
-    bool noWindow = c[T_WINDOWLESS] && !task.hadWindow;
-    if (!windows && !noWindow && !c[T_STOPPING]) {
+    int phase = task_progress(INTS(c, T_STATES), task.hadWindow, task.waitQuietly);
+    if (!phase) {
         taskResult();
         return;
     }
     // Process handles wake the UI on exit. This sampling interval is only
     // for window changes and selections larger than the Windows wait set.
     task.next = tick + 200;
-    bool offer = !task.waitQuietly && !c[T_PROMPT] && !c[T_CLOSING] && (c[T_HUNG] || noWindow);
-    if (offer) {
+    if (phase == 1) {
         if (!task.retry || update) {
             task.retry = true;
             reviewTask();
@@ -292,10 +288,10 @@ static void pollTask(U tick) {
         task.retry = false;
         dismissPanel();
     }
-    const W *state = c[T_PROMPT]               ? L"Waiting for your response"
-                     : c[T_STOPPING]           ? L"Checking process exit"
-                     : (c[T_HUNG] || noWindow) ? L"Still running"
-                                               : L"Close requested";
+    const W *state = phase == 2 ? L"Waiting for your response"
+                     : phase == 3 ? L"Checking process exit"
+                     : phase == 4 ? L"Still running"
+                                  : L"Close requested";
     W text[140];
     fmt(text, L"%.18ls  /  %ls    Esc  Stop waiting", task.items[0].name, state);
     if (wcscmp(text, task.progress)) {

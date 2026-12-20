@@ -122,9 +122,8 @@ static void metricsUI(void) {
                        temp,
                        -1};
     each (i, 8) {
-        counters[i] = (int)CLAMP(values[i] + .5, 0., 100.);
-        if (values[i] < 0) {
-            counters[i] = -1;
+        counters[i] = signal_percent(values[i]);
+        if (counters[i] < 0) {
             copy(metricval[i], NA);
         } else
             fmt(metricval[i], L"%.0f%%", values[i]);

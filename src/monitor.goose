@@ -78,3 +78,99 @@ export fn heat_level(col: i64, v: f64, ram: f64) -> i64 {
     }
     0
 }
+
+export fn update_mode(tick: u64, last_input: u64, adaptive: bool, hidden: bool, background: bool) -> i32 {
+    if !adaptive { return if hidden { 4 } else { 0 }; }
+    if hidden { 3 } else if background { 2 } else if tick >= last_input + 5000 { 1 } else { 0 }
+}
+fn earlier(tick: u64, wait: u64, active: bool, deadline: u64) -> u64 {
+    if !active { return wait; }
+    if deadline <= tick { return 0; }
+    if deadline - tick < wait { deadline - tick } else { wait }
+}
+export fn next_wakeup(tick: u64, next_sample: u64, watching: bool, task: u64,
+                      trimming: bool, trim: u64, hold: u64, interacting: bool) -> u32 {
+    let a = earlier(tick, next_sample, watching, task);
+    let b = earlier(tick, a, trimming, trim);
+    earlier(tick, b, hold != 0 && !interacting, hold) as u32
+}
+struct Refresh {
+    discover: bool, measure: bool, slow: bool, battery: bool, metrics: bool,
+    record: bool, redraw: i32, gaps: u64
+}
+var last_second: u64 = 0;
+export fn plan_refresh(tick: u64, mask: i32, initializing: bool, page: i32, refresh: bool,
+                       searching: bool, complete: bool, reorder: bool) -> Refresh {
+    let fast = (mask & 1) != 0;
+    let inventory = (mask & 2) != 0;
+    let slow = !initializing && (mask & 4) != 0;
+    let metrics = fast || slow || refresh;
+    let second = tick / 1000;
+    let record = metrics && (mask & 32) != 0 && second > last_second;
+    var gaps: u64 = 0;
+    if record {
+        if last_second != 0 { gaps = second - last_second - 1; }
+        last_second = second;
+    }
+    let processes = page == 0 || page == 5 || page == 2;
+    let system = page == 4 || page == 6 || page == 7 || page == 8;
+    var redraw: i32 = 0;
+    if fast && !inventory && !slow && page == 0 && !refresh && !searching && complete {
+        redraw = 1;
+    } else if ((fast || inventory || slow) && processes) || ((mask & 16) != 0 && system) || refresh {
+        redraw = 2;
+    } else if reorder { redraw = 3; }
+    Refresh { inventory, fast, slow, (mask & 8) != 0, metrics, record, redraw, gaps }
+}
+
+struct DiskSample {
+    time: u64, ops: u32, reads: u32, writes: u32, queue: u32, have: u32, tail: u32
+}
+struct Drive {
+    active: f64, read: f64, write: f64, latency: f64, iopsR: f64, iopsW: f64,
+    queue: i64, name: u16[96]
+}
+export fn disk_rates(out: Drive&, a: const DiskSample&, b: const DiskSample&,
+                     hz: u64, seconds: f64, same: bool) {
+    if (b.have & 1) != 0 { out.queue = b.queue; }
+    if !same || hz == 0 || seconds <= 0.0 { return; }
+    let both = a.have & b.have;
+    if (both & 6) == 6 && b.ops > a.ops && b.time >= a.time {
+        out.latency = (b.time - a.time) * 1000.0 / hz / (b.ops - a.ops);
+    }
+    if (both & 8) != 0 && b.reads >= a.reads { out.iopsR = (b.reads - a.reads) / seconds; }
+    if (both & 16) != 0 && b.writes >= a.writes { out.iopsW = (b.writes - a.writes) / seconds; }
+}
+struct RatesResult { valid: bool, primary: f64, read: f64, write: f64 }
+export fn counter_rates(a: const u64[:], b: const u64[:], disk: bool, cpu: bool,
+                        dt: f64, seconds: f64) -> RatesResult {
+    var result = RatesResult { false, -1.0, -1.0, -1.0 };
+    if b[0] < a[0] { return result; }
+    if disk {
+        if b[1] <= a[1] || b[2] < a[2] || b[3] < a[3] || seconds <= 0.0 { return result; }
+        result.primary = 100.0 * (b[0] - a[0]) / (b[1] - a[1]);
+        result.read = (b[2] - a[2]) / seconds;
+        result.write = (b[3] - a[3]) / seconds;
+    } else {
+        if dt <= 0.0 { return result; }
+        let pct = 100.0 * (b[0] - a[0]) / dt;
+        result.primary = if cpu { 100.0 - pct } else { pct };
+    }
+    result.valid = true;
+    result
+}
+struct Bandwidth { rx: f64, tx: f64, peak: f64 }
+export fn bandwidth(active: bool, tick: u64, last: u64, rx: u64, tx: u64,
+                    prior_rx: u64, prior_tx: u64, peak: f64) -> Bandwidth {
+    var result = Bandwidth { -1.0, -1.0, peak };
+    if active && last != 0 && tick > last && rx >= prior_rx && tx >= prior_tx {
+        result.rx = rate_bytes(rx, prior_rx, tick - last);
+        result.tx = rate_bytes(tx, prior_tx, tick - last);
+        if result.rx > result.peak { result.peak = result.rx; }
+        if result.tx > result.peak { result.peak = result.tx; }
+    }
+    result
+}
+export fn signal_percent(v: f64) -> i32 {
+    if v < 0.0 { -1 } else if v >= 100.0 { 100 } else { (v + 0.5) as i32 }
+}

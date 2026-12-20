@@ -5,6 +5,7 @@ import std;
 import monitor;
 import model;
 import view;
+import actions;
 
 extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);
 extern fn box(x: i64, y: i64, w: i64, h: i64, c: i64);

@@ -143,19 +143,12 @@ static int diskIndex(const W *name) {
     return n < ALL_DISKS && (!*tail || *tail == L' ') ? (int)n : -1;
 }
 static void diskCounters(int i, const DiskRaw *a, const DiskRaw *b, U hz, double secs, bool same) {
-    DiskDetail *d = &drives[i];
-    if (b->have & 1)
-        d->queue = b->queue;
-    if (!same || !hz || secs <= 0)
-        return;
-    unsigned both = a->have & b->have;
-    DWORD ops = b->ops - a->ops;
-    if ((both & 6) == 6 && ops && b->time >= a->time && b->ops >= a->ops)
-        d->latency = (double)(b->time - a->time) * 1000. / hz / ops;
-    if ((both & 8) && b->reads >= a->reads)
-        d->iopsR = (b->reads - a->reads) / secs;
-    if ((both & 16) && b->writes >= a->writes)
-        d->iopsW = (b->writes - a->writes) / secs;
+    ABI_SIZE(DiskRaw, DiskSample);
+    ABI_SIZE(DiskDetail, Drive);
+    ABI_FIELD(DiskRaw, DiskSample, have);
+    ABI_FIELD(DiskDetail, Drive, latency);
+    ABI_FIELD(DiskDetail, Drive, queue);
+    disk_rates((Drive_g *)&drives[i], (DiskSample_g *)a, (DiskSample_g *)b, hz, secs, same);
 }
 static U cpuCache[3];
 static int sockets;

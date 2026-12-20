@@ -433,12 +433,10 @@ static void measure(void) {
         each (i, N(netDetail))
             if (i >= na)
                 netDetail[i].stamp = 0;
-        if (na && startNet && now > startNet && rx >= netIn && tx >= netOut) {
-            netRx = rate_bytes(rx, netIn, now - startNet);
-            netTx = rate_bytes(tx, netOut, now - startNet);
-            netPeak = max(netPeak, max(netRx, netTx));
-        } else
-            netRx = netTx = -1;
+        Bandwidth_g link = bandwidth(na != 0, now, startNet, rx, tx, netIn, netOut, netPeak);
+        netRx = link.rx_g;
+        netTx = link.tx_g;
+        netPeak = link.peak_g;
         startNet = now;
         netIn = rx;
         netOut = tx;

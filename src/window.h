@@ -631,24 +631,12 @@ static void inputKey(int k) {
     reveal();
 }
 static int cadence(U t) {
-    if (!adaptive)
-        return hidden ? 4 : 0;
-    if (hidden)
-        return 3;
-    if (background)
-        return 2;
-    return t >= lastInput + 5000 ? 1 : 0;
+    return update_mode(t, lastInput, adaptive, hidden, background);
 }
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
-    U wait = next_delay(t);
-    if (task.watching)
-        wait = min(wait, task.next > t ? task.next - t : 0);
-    if (overlay == REDUCE_RUNNING)
-        wait = min(wait, reduction.next > t ? reduction.next - t : 0);
-    if (holdUntil && !pressed && !overlay && !dragscroll)
-        wait = min(wait, holdUntil > t ? holdUntil - t : 0);
-    return (DWORD)wait;
+    return next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
+                       reduction.next, holdUntil, pressed || overlay || dragscroll);
 }
 #endif
 static void housekeeping(void) {
@@ -664,7 +652,6 @@ static void housekeeping(void) {
     updateMode = cadence(now);
     refreshMs = (int)pace(updateMode);
     int mask = (int)schedule(now, updateMode);
-    bool tick = mask & 1, dis = mask & 2, sl = mask & 4;
     if (waitRestart && (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0 || now > restartTimeout)) {
         if (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0)
             shell(restartPath, NULL);
@@ -673,49 +660,47 @@ static void housekeeping(void) {
         CloseHandle(waitRestart);
         waitRestart = NULL;
     }
-    if (!q && now - firstStart > 350 && !pdReady) {
+    bool initializing = !q && now - firstStart > 350 && !pdReady;
+    if (initializing) {
         initCounters();
         MEMSTEP("initCounters");
         pdReady = true;
-        sl = false;
     }
-    if (dis)
+    Refresh_g plan = plan_refresh(now, mask, initializing, page, refresh, query[0] != 0,
+                                  nrows >= count, needView);
+    if (plan.discover_g)
         discover();
     MEMSTEP("discover");
-    if (tick)
+    if (plan.measure_g)
         measure();
     MEMSTEP("measure");
-    if (sl) {
+    if (plan.slow_g) {
         if (q || rawOn)
             slowCounters();
         if (ownedSession)
             updateIO();
         MEMSTEP("slowCounters");
     }
-    if (mask & 8)
+    if (plan.battery_g)
         batteries();
     MEMSTEP("batteries");
-    if (tick || sl || refresh) {
+    if (plan.metrics_g) {
         metricsUI();
         updatePropertyAge();
-        static U lastSecond;
-        U second = now / 1000;
-        if ((mask & 32) && second > lastSecond) {
-            if (lastSecond && second > lastSecond + 1)
-                history_gap(second - lastSecond - 1);
+        if (plan.record_g) {
+            if (plan.gaps_g)
+                history_gap(plan.gaps_g);
             remember();
-            lastSecond = second;
         }
         changed = true;
     }
     MEMSTEP("metricsUI");
-    if (tick && !dis && !sl && page == 0 && !refresh && !query[0] && nrows >= count) {
+    if (plan.redraw_g == 1)
         refreshProcessTimes();
-    } else if (((tick || dis || sl) && (page == 0 || page == 5 || page == 2)) ||
-               ((mask & 16) && (page == 4 || page == 6 || page == 7 || page == 8)) || refresh) {
+    else if (plan.redraw_g == 2) {
         buildRows();
         refresh = false;
-    } else if (needView)
+    } else if (plan.redraw_g == 3)
         rebuildView();
     if (changed && !hidden)
         paintGrid();

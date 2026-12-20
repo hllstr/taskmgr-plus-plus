@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import std;
+import model;
+
+// The host maps Windows observations to these states, then checks identity
+// again immediately before every native action. No time limit implies consent.
+struct Target {
+    pid: u32, spare: u32, birth: u64, handle: u64, window: u64,
+    visible: bool, gap: u8[3], state: i32, name: u16[64]
+}
+let ready_state: i32 = 0;
+let closing: i32 = 1;
+let prompt: i32 = 2;
+let hung: i32 = 3;
+let windowless: i32 = 4;
+let closed: i32 = 5;
+let reopened: i32 = 6;
+let stopping: i32 = 7;
+let exited: i32 = 8;
+let denied: i32 = 9;
+let protected_state: i32 = 10;
+let missing: i32 = 11;
+let failed: i32 = 12;
+
+export fn may_act(state: i32) -> bool {
+    state == ready_state || state == hung || state == windowless
+}
+export fn is_pending(state: i32) -> bool { state >= closing && state <= stopping }
+export fn task_counts(items: const Target[:], counts: i32[:]) -> i32 {
+    for i in counts.len { counts[i] = 0; }
+    for i in items.len { counts[items[i].state]++; }
+    counts[ready_state] + counts[windowless] + counts[hung]
+}
+export fn window_state(previous: i32, alive: bool, valid: bool, enabled: bool, stalled: bool) -> i32 {
+    if !alive { return exited; }
+    if previous == stopping || previous == closed || previous == reopened { return previous; }
+    if !valid { return closed; }
+    if !enabled { return prompt; }
+    if previous == prompt { return reopened; }
+    if stalled { hung } else { closing }
+}
+// 0 finish, 1 offer explicit review, 2 wait for input, 3 pending force,
+// 4 quiet wait, 5 waiting for normal close.
+export fn task_progress(c: const i32[:], had_window: bool, quiet: bool) -> i32 {
+    let no_window = c[windowless] != 0 && !had_window;
+    let trouble = c[hung] != 0 || no_window;
+    if c[prompt] != 0 { return 2; }
+    if !quiet && c[closing] == 0 && trouble { return 1; }
+    if c[stopping] != 0 { return 3; }
+    if trouble { return 4; }
+    if c[closing] != 0 { 5 } else { 0 }
+}
+export fn task_result(c: const i32[:], count: i32, force: bool) -> i32 {
+    let remaining = c[closed] != 0 || c[reopened] != 0 || c[windowless] != 0;
+    if !force && remaining && c[denied] == 0 && c[failed] == 0 &&
+       c[protected_state] == 0 && c[missing] == 0 { return 1; }
+    if count > 0 && c[exited] == count { 2 } else { 0 }
+}
+
+// A child cannot predate its parent. The bound also stops corrupt cycles.
+extern fn process_index(id: u32) -> i32;
+export fn in_tree(samples: const Sample[:], index: i32, root: i32) -> bool {
+    var i = index;
+    for depth in samples.len {
+        if i == root { return true; }
+        let parent = process_index(samples[i].ppid);
+        if parent < 0 || samples[parent].start == 0 || samples[parent].start > samples[i].start ||
+           samples[i].ppid == samples[i].pid { return false; }
+        i = parent;
+    }
+    false
+}
+struct Trim {
+    pid: u32, spare: u32, birth: u64, working: u64,
+    selected: bool, after: bool, tail: u8[6]
+}
+export fn rank_trim(items: Trim[:]) {
+    sort(items) { a, b =>
+        if a.working != b.working { a.working > b.working } else { a.pid < b.pid }
+    };
+}
+export fn choose_trim(items: Trim[:], option: i32, previous: i32) -> i32 {
+    var n: i32 = 0;
+    for i in items.len {
+        if option == 2 { items[i].selected = previous != items.len; }
+        else if option == i + 3 { items[i].selected = !items[i].selected; }
+        if items[i].selected { n++; }
+    }
+    n
+}

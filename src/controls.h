@@ -347,16 +347,11 @@ static bool endWindow(Process *p) {
     toast(L"Close requested for %ls. Unsaved work may require attention.", p->name);
     return true;
 }
+gs_i32 process_index(gs_u32 pid) {
+    return findProc(pid);
+}
 static bool inTree(Process *p, Process *root) {
-    for (int i = 0; i < count && p; i++) {
-        if (p == root)
-            return true;
-        int j = findProc(p->ppid);
-        if (j < 0 || !pr[j].start || pr[j].start > p->start || p->ppid == p->pid)
-            break;
-        p = &pr[j];
-    }
-    return false;
+    return in_tree(SAMPLES, (int)(p - pr), (int)(root - pr));
 }
 #include "tasks.h"
 typedef struct {

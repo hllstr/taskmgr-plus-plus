@@ -6,6 +6,11 @@ typedef struct {
     U start, working;
     bool selected, sampleAfter;
 } ReduceTarget;
+ABI_SIZE(ReduceTarget, Trim);
+ABI_FIELD(ReduceTarget, Trim, pid);
+ABI_FIELD(ReduceTarget, Trim, working);
+ABI_FIELD(ReduceTarget, Trim, selected);
+#define TRIM_ITEMS SLICE(Trim, reduction.list, reduction.count)
 typedef struct {
     DWORD session;
     BYTE sid[SECURITY_MAX_SID_SIZE];
@@ -85,21 +90,12 @@ static bool availableBytes(U *out) {
     *out = m.ullAvailPhys;
     return true;
 }
-static int largerWorkingSet(const void *a, const void *b) {
-    const ReduceTarget *x = a, *y = b;
-    if (x->working != y->working)
-        return x->working < y->working ? 1 : -1;
-    return (x->pid > y->pid) - (x->pid < y->pid);
-}
 enum { REDUCE_ROWS = 3 };
-static void updateReductionChoices(void) {
-    int selected = 0;
-    each (i, reduction.count) {
-        bool yes = reduction.list[i].selected;
-        opts[i + REDUCE_ROWS].text[1] = yes ? L'x' : L' ';
-        selected += yes;
-    }
+static void updateReductionChoices(int index) {
+    int selected = choose_trim(TRIM_ITEMS, index, reduction.result.selected);
     reduction.result.selected = selected;
+    each (i, reduction.count)
+        opts[i + REDUCE_ROWS].text[1] = reduction.list[i].selected ? L'x' : L' ';
     fmt(opts[1].text, L"Reduce memory     %d of %d selected", selected, reduction.count);
     copy(opts[2].text, selected == reduction.count ? L"Clear selection" : L"Select all");
     changed = true;
@@ -136,7 +132,7 @@ static void reviewReduction(int cmd, Process *one) {
                                   : L"No eligible processes in this selection. No changes.");
         return;
     }
-    qsort(reduction.list, reduction.count, sizeof(*reduction.list), largerWorkingSet);
+    rank_trim(TRIM_ITEMS);
     startPopup(REDUCE_REVIEW,
                cmd == A_GROUP_REDUCE    ? L"Reduce memory    /    Selected group"
                : cmd == A_REDUCE_ONE    ? L"Reduce memory    /    Selected process"
@@ -169,7 +165,7 @@ static void reviewReduction(int cmd, Process *one) {
             t->working / 1048576.);
         option(A_REDUCE_TOGGLE, label);
     }
-    updateReductionChoices();
+    updateReductionChoices(-1);
 }
 static void reduceOne(ReduceTarget *t) {
     ReduceResult *r = &reduction.result;
@@ -260,17 +256,8 @@ static void pickReduction(int index) {
         clearPopup();
         return;
     }
-    if (index == 2) {
-        bool select = reduction.result.selected != reduction.count;
-        each (i, reduction.count)
-            reduction.list[i].selected = select;
-        updateReductionChoices();
-        return;
-    }
-    if (index >= REDUCE_ROWS) {
-        ReduceTarget *t = reduction.list + index - REDUCE_ROWS;
-        t->selected = !t->selected;
-        updateReductionChoices();
+    if (index >= 2) {
+        updateReductionChoices(index);
         return;
     }
     if (!reduction.result.selected)
