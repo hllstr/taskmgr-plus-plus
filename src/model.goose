@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import monitor;
+
 // Win64 snapshots are borrowed only for the duration of a call.
 // The host checks the packed layouts against its native records in bridge.h.
 struct Sample {
@@ -45,7 +47,6 @@ export fn roll_traffic(samples: const Sample[:], rates: Traffic[:], tick: u64, l
     }
 }
 
-import monitor;
 
 // One fresh set of native counters. An unavailable I/O sample must not advance
 // the read/write baselines. A new process has no preceding interval.
@@ -101,8 +102,8 @@ fn slot_count(n: i64) -> i64 {
     while size < n * 2 { size *= 2; }
     size
 }
-fn pid_slot(pid: u32, mask: i64) -> i64 {
-    ((((pid as u64) * 2654435761) >> 12) as i64) & mask
+fn pid_bucket(pid: u32, n: i64) -> i64 {
+    ((((pid as u64) * 2654435761) >> 12) as i64) % n
 }
 extern fn same_image(left: i32, right: i32) -> bool;
 extern fn contains_text(offset: i32) -> bool;
@@ -118,17 +119,17 @@ fn matches_query(rows: const Record[:], i: i64, cols: i64) -> bool {
 export fn filter_rows(rows: Record[:], cols: i64) {
     for i in rows.len { rows[i].show = matches_query(rows, i, cols); }
 }
-struct Family { root: i32, size: i32, header: i32, opened: bool }
+// One scratch record per process. Each record doubles as a bucket head,
+// with collision chains linked by index. No second growable array is needed.
+struct Family { root: i32, size: i32, header: i32, head: i32, next: i32, opened: bool }
 export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:],
                    expanded: const u64[:], groups: i32[:], tick: u64, highlight: bool,
                    grouped: bool, searching: bool, cols: i64) -> i32 {
     let n = samples.len;
     let na = store_utf8("N/A");
-    let mask = slot_count(n) - 1;
-    var slots: i32[>..] = [];
     var links: Family[>..] = [];
     if grouped {
-        for i in (mask + 1) { slots.push(-1); }
+        for i in n { links.push(Family { i as i32, 0, -1, -1, -1, false }); }
     }
     for i in n {
         rows[i].flash = pulse(highlight, tick, samples[i].arrivedUntil, samples[i].burstUntil);
@@ -136,10 +137,9 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         rows[i].show = !searching || matches_query(rows, i, cols);
         if grouped {
             rows[i].group = if samples[i].window != 0 { 0 } else { samples[i].group };
-            links.push(Family { i as i32, 0, -1, false });
-            var slot = pid_slot(samples[i].pid, mask);
-            while slots[slot] >= 0 { slot = (slot + 1) & mask; }
-            slots[slot] = i as i32;
+            let bucket = pid_bucket(samples[i].pid, n);
+            links[i].next = links[bucket].head;
+            links[bucket].head = i as i32;
         }
     }
     if !grouped { return n as i32; }
@@ -147,9 +147,8 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         var root = i as i32;
         for depth in 64 {
             let pid = samples[root].ppid;
-            var slot = pid_slot(pid, mask);
-            while slots[slot] >= 0 && samples[slots[slot]].pid != pid { slot = (slot + 1) & mask; }
-            let parent = slots[slot];
+            var parent = links[pid_bucket(pid, n)].head;
+            while parent >= 0 && samples[parent].pid != pid { parent = links[parent].next; }
             if parent < 0 || parent == root || samples[parent].start > samples[root].start ||
                !same_image(parent, i as i32) { break; }
             root = parent;

@@ -701,6 +701,7 @@ static void memoryHeaderChecks(void) {
     metricsUI();
     paintGrid();
 }
+#include "core_checks.h"
 static int run_checks(void) {
     if (wcsstr(GetCommandLineW(), L" --performance"))
         return captureHardware();
@@ -712,6 +713,7 @@ static int run_checks(void) {
     fprintf(report, "First grid %llu ms. %d x %d. processes %d\n", GetTickCount64() - firstStart, Wd, Ht,
             count);
     fflush(report);
+    coreChecks();
     CHECK(rate_bytes(100, 50, 250) == 200.);
     CHECK(percent_ticks(2, 8) == 25.);
     CHECK(!quitting);
