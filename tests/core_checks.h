@@ -2,6 +2,40 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        CHECK(sample_thermal(true, 0, 5000, 5000, true));
+        CHECK(!sample_thermal(true, 0, 4000, 5000, true));
+        CHECK(sample_thermal(true, 8, 4000, 5000, true));
+        CHECK(valid_pack(1234, 0) && !valid_pack(0, 0));
+        CHECK(!valid_pack(UINT32_MAX, 100) && !valid_pack(100, UINT32_MAX));
+        CHECK(cpu_interval(150, 75, 100, 60, -1).usage_g == 70.);
+        CHECK(cpu_interval(99, 75, 100, 60, -1).elapsed_g == 0);
+        CHECK(cpu_interval(150, 59, 100, 60, -1).elapsed_g == 0);
+        CHECK(diskIndex(L"1abc") == -1 && diskIndex(L"42949672960 C:") == -1);
+        CHECK(diskIndex(L"_TOTAL") == ALL_DISKS && diskIndex(L"17") == 17);
+        double cpu[2] = {-1, -1};
+        core_reading((sl_f64){cpu, 2}, wideSpan(L"0,1"), 110);
+        core_reading((sl_f64){cpu, 2}, wideSpan(L"0,_Total"), 5);
+        CHECK(cpu[0] == -1 && cpu[1] == 100);
+        Sample_g sample = {.pid_g = 777, .gpu_g = -1};
+        double load[3] = {0};
+        EngineName_g labels[3] = {0};
+        sl_Sample_g samples = {&sample, 1};
+        const W *id = L"pid_777_luid_0x1234_phys_0_eng_2_engtype_VideoDecodeExtraLong";
+        double v = gpu_reading(samples, (sl_f64){load, 3}, SLICE(EngineName, labels, 3), -1, wideSpan(id), 80);
+        CHECK(sample.gpu_g == 80 && v == 80 && load[2] == 80);
+        CHECK(!wcscmp((const W *)sample.engine_g.e, L"GPU 0 - VideoDecodeE"));
+        CHECK(!wcscmp((const W *)labels[2].units_g.e, L"VideoDecodeExtraLong"));
+        v = gpu_reading(samples, (sl_f64){load, 3}, SLICE(EngineName, labels, 3), v, wideSpan(id), 40);
+        CHECK(sample.gpu_g == 80 && v == 100 && load[2] == 120);
+        gpu_reading(samples, (sl_f64){load, 3}, SLICE(EngineName, labels, 3), v,
+                    wideSpan(L"pid_4294968073_eng_-1"), 95);
+        CHECK(sample.gpu_g == 80 && load[0] == 0);
+        legacy_private(samples, 777, 67108864., true, 700);
+        CHECK(sample.priv_g && sample.burstUntil_g == 2700);
+        legacy_private(samples, 777, -1, false, 900);
+        CHECK(sample.mem_g == 67108864.);
+    }
+    {
         CommandContext_g c = {.process_g = true, .confirmed_g = A_RESTART};
         CHECK(command_request(A_FORCE, c).kind_g.tag == Operation_g_End_g_k);
         CHECK(command_request(A_ADMIN, c).kind_g.tag == Operation_g_ConfirmAdmin_g_k);

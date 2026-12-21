@@ -131,7 +131,6 @@ static void coreLayout(void) {
     free(set);
 }
 static int numDisks;
-static W batteryText[12][180];
 static int nb;
 static SYSTEM_POWER_STATUS power;
 static int na;
@@ -346,10 +345,9 @@ static void measure(void) {
     U total = 0;
     if (GetSystemTimes(&id, &kt, &ut)) {
         U clock = t64(kt) + t64(ut), idle = t64(id);
-        if (clock > cpuClock && cpuClock) {
-            total = clock - cpuClock;
-            busy = 100. - percent_ticks(idle - cpuIdle, total);
-        }
+        CpuInterval_g interval = cpu_interval(clock, idle, cpuClock, cpuIdle, busy);
+        total = interval.elapsed_g;
+        busy = interval.usage_g;
         cpuClock = clock;
         cpuIdle = idle;
     }
@@ -480,55 +478,31 @@ static PDH_FMT_COUNTERVALUE_ITEM_W *allValues(int i, DWORD *size) {
     return items;
 }
 static void sensorValue(int k, const W *s, double v) {
-    if (k == 2) {
-        const W *e = wcsstr(s, L"_eng_"), *t = wcsstr(s, L"_engtype_");
-        int engine = e ? _wtoi(e + 5) : 0;
-        if (engine >= 0 && engine < 256) {
-            engineLoad[engine] += v;
-            if (t)
-                copy(engineName[engine], t + 9);
-            sysGpu = min(100., max(sysGpu, engineLoad[engine]));
+    if (!s || !isfinite(v))
+        return;
+    _Static_assert(sizeof(engineName[0]) == sizeof(EngineName_g), "GPU engine label");
+    switch (k) {
+    case 2:
+        sysGpu = gpu_reading(SAMPLES, (sl_f64){engineLoad, N(engineLoad)},
+                             SLICE(EngineName, engineName, N(engineName)), sysGpu, wideSpan(s), v);
+        break;
+    case 3: shared = max(0., shared) + v; break;
+    case 4: dedicated = max(0., dedicated) + v; break;
+    case 5: core_reading((sl_f64){cores, N(cores)}, wideSpan(s), v); break;
+    case 7: case 8: case 9: {
+        int i = diskIndex(s);
+        disk_reading(SLICE(Drive, drives, N(drives)), i, wideSpan(s), k, v);
+        if (i == ALL_DISKS) {
+            diskPct = drives[i].active;
+            drate = drives[i].read;
+            dwrite = drives[i].write;
         }
-        int j = begins(s, L"pid_") ? findProc(_wtoi(s + 4)) : -1;
-        if (j >= 0 && v > pr[j].gpu) {
-            pr[j].gpu = min(v, 100.);
-            fmt(pr[j].engine, L"GPU 0 - %.12ls", t ? t + 9 : L"Engine");
-        }
-    } else if (k == 3)
-        shared = max(0., shared) + v;
-    else if (k == 4)
-        dedicated = max(0., dedicated) + v;
-    else if (k == 5) {
-        const W *p = wcsrchr(s, L',');
-        if (p && iswdigit(p[1])) {
-            int c = _wtoi(p + 1);
-            if (c >= 0 && c < 256)
-                cores[c] = CLAMP(v, 0., 100.);
-        }
-    } else if (k == 10) {
-        if (v > 180 && v < 500) {
+        break;
+    }
+    case 10:
+        if (v > 180 && v < 500)
             observeZone(s, v - 273.15);
-        }
-    } else if (k >= 7 && k <= 9) {
-        int diskNo = diskIndex(s);
-        if (diskNo >= 0) {
-            DiskDetail *d = drives + diskNo;
-            copy(d->name, s);
-            if (k == 7)
-                d->active = CLAMP(100. - v, 0., 100.);
-            if (k == 8)
-                d->read = v;
-            if (k == 9)
-                d->write = v;
-        }
-        if (!_wcsicmp(s, L"_Total")) {
-            if (k == 7)
-                diskPct = CLAMP(100. - v, 0., 100.);
-            if (k == 8)
-                drate = v;
-            if (k == 9)
-                dwrite = v;
-        }
+        break;
     }
 }
 #include "raw.h"
@@ -538,9 +512,7 @@ static void initCounters(void) {
 }
 static void slowCounters(void) {
     static U nextThermal;
-    bool sampleTemp = !adaptive || page == 1 || page == 8 || now >= nextThermal;
-    if (!rawOn && !thermalQ)
-        sampleTemp = true;
+    bool sampleTemp = sample_thermal(adaptive, page, now, nextThermal, rawOn || thermalQ);
     if (sampleTemp)
         beginThermalSample();
     if (rawOn && v2Active && nativeInventory) {
@@ -581,13 +553,8 @@ static void slowCounters(void) {
             if (!ids || !ws || ids[i].FmtValue.CStatus > 1 || ws[i].FmtValue.CStatus > 1 ||
                 wcscmp(ids[i].szName, ws[i].szName))
                 continue;
-            int j = findProc((DWORD)ids[i].FmtValue.doubleValue);
-            if (j >= 0) {
-                if (highlights && load_jump(pr[j].mem, ws[i].FmtValue.doubleValue, 67108864.))
-                    pr[j].burstUntil = now + 2000;
-                pr[j].mem = ws[i].FmtValue.doubleValue;
-                pr[j].priv = true;
-            }
+            legacy_private(SAMPLES, (DWORD)ids[i].FmtValue.doubleValue, ws[i].FmtValue.doubleValue,
+                           highlights, now);
         }
         free(ws);
         free(ids);
@@ -639,17 +606,8 @@ static void observeBattery(const W *path) {
                             &got, NULL) &&
             DeviceIoControl(h, IOCTL_BATTERY_QUERY_STATUS, &req, sizeof(req), &st, sizeof(st), &got,
                             NULL) &&
-            data.FullChargedCapacity > 0 && data.FullChargedCapacity != BATTERY_UNKNOWN_CAPACITY &&
-            st.Capacity != BATTERY_UNKNOWN_CAPACITY) {
-            packs[nb] = (Pack){data, st};
-            fmt(batteryText[nb], L"Battery %d    %.0f%%    %lu / %lu %ls    %ls", nb + 1,
-                100. * st.Capacity / data.FullChargedCapacity, st.Capacity, data.FullChargedCapacity,
-                (data.Capabilities & BATTERY_CAPACITY_RELATIVE) ? L"units" : L"mWh",
-                (st.PowerState & BATTERY_CHARGING)      ? L"Charging"
-                : (st.PowerState & BATTERY_DISCHARGING) ? L"Discharging"
-                                                        : L"Idle");
-            nb++;
-        }
+            valid_pack(data.FullChargedCapacity, st.Capacity) && nb < N(packs))
+            packs[nb++] = (Pack){data, st};
     }
     CloseHandle(h);
 }
@@ -661,7 +619,7 @@ static void setupBatteries(GUID *battery) {
     if (dev == INVALID_HANDLE_VALUE)
         return;
     SP_DEVICE_INTERFACE_DATA d = {sizeof(d)};
-    for (DWORD i = 0; nb < N(batteryText) && api_SetupDiEnumDeviceInterfaces(dev, NULL, battery, i, &d); i++) {
+    for (DWORD i = 0; nb < N(packs) && api_SetupDiEnumDeviceInterfaces(dev, NULL, battery, i, &d); i++) {
         DWORD len = 0;
         api_SetupDiGetDeviceInterfaceDetailW(dev, &d, NULL, 0, &len, NULL);
         if (len < sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W))

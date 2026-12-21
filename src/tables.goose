@@ -145,7 +145,15 @@ export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degr
         system_line("CPU temp (estimate)", temp, thermal_tone(degrees));
     } else { system_line("ACPI thermal zone", system_value(6), 0); }
     system_line("GPU temperature", system_value(7), 0);
-    for i in packs { system_name(i, str("Battery pack ", i + 1)); }
+    for i in packs {
+        let b = battery_data(i);
+        let state = if b.charging { "Charging" } else if b.discharging { "Discharging" } else { "Idle" };
+        let charge = if b.full > 0 { percent(100.0 * b.remaining / b.full) } else { unavailable() };
+        let title = join_text(suffix(indexed("Battery ", i + 1), "    "), charge);
+        let quantity = join_text(suffix(digits(b.remaining), " / "), capacity_text(b.full, b.relative));
+        let label = join_text(suffix(title, "    "), quantity);
+        system_line(str("Battery pack ", i + 1), suffix(suffix(label, "    "), state), 0);
+    }
     for i in 26 {
         let letter = 'A' + i as i32;
         let disk = system_space(letter);

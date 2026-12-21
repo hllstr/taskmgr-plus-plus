@@ -1,5 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
+static void batteryProviderChecks(void) {
+    if (!configManager() || !setupApi())
+        return;
+    GUID battery = {0x72631e54, 0x78a4, 0x11d0, {0xbc, 0xf7, 0, 0xaa, 0, 0xb7, 0xb3, 0x2a}};
+    Pack saved[N(packs)];
+    memcpy(saved, packs, sizeof(packs));
+    int before = nb;
+    nb = 0;
+    if (presentBatteries(&battery)) {
+        int countCM = nb;
+        U full = 0, design = 0;
+        each (i, nb) {
+            full += packs[i].info.FullChargedCapacity;
+            design += packs[i].info.DesignedCapacity;
+        }
+        nb = 0;
+        setupBatteries(&battery);
+        fprintf(report, "Battery providers CM=%d SetupAPI=%d\n", countCM, nb);
+        each (i, nb) {
+            full -= packs[i].info.FullChargedCapacity;
+            design -= packs[i].info.DesignedCapacity;
+        }
+        CHECK(countCM == nb);
+        CHECK(!full && !design);
+    }
+    nb = before;
+    memcpy(packs, saved, sizeof(packs));
+}
 static void thermalChecks(void) {
+    batteryProviderChecks();
     CHECK(isX270(L"LENOVO", L"ThinkPad X270 W10DG"));
     CHECK(!isX270(L"LENOVO", L"ThinkPad X2700") && !isX270(L"Other", L"ThinkPad X270"));
     CHECK(cpuCandidate(L"\\_TZ.THM0", true) && !cpuCandidate(L"\\_TZ.THM0", false));

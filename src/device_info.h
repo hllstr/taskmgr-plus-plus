@@ -153,9 +153,11 @@ static bool primaryDisplay(DISPLAY_DEVICEW *d) {
             return true;
     return false;
 }
+#ifdef QA
 static bool validGpuReading(UINT version, bool success, ULONG tenths) {
-    return version >= 2400 && success && tenths > 0 && tenths <= 1500;
+    return gpu_delay(version, success, tenths) == 2000;
 }
+#endif
 static U nextGpuTemp;
 static const W *gpuTemperature(void) {
     // Only requested on the GPU, Thermal or System info screens. No persistent
@@ -163,7 +165,7 @@ static const W *gpuTemperature(void) {
     static W value[24] = NA;
     if (now < nextGpuTemp)
         return value;
-    nextGpuTemp = now + 60000;
+    nextGpuTemp = now + gpu_delay(0, false, 0);
     copy(value, NA);
     DISPLAY_DEVICEW d = {sizeof(d)};
     UINT version = 0;
@@ -171,12 +173,10 @@ static const W *gpuTemperature(void) {
         return value; // KMTQAITYPE_DRIVERVERSION
     AdapterPerf p = {0};
     bool ok = displayQuery(d.DeviceName, 62, &p, sizeof(p)); // KMTQAITYPE_ADAPTERPERFDATA
-    if (validGpuReading(version, ok, p.temperature)) {
+    U retry = gpu_delay(version, ok, p.temperature);
+    if (retry == 2000)
         fmt(value, L"%.1f °C", p.temperature / 10.);
-        nextGpuTemp = now + 2000;
-    } else if (ok) {
-        nextGpuTemp = now + 10000;
-    }
+    nextGpuTemp = now + retry;
     return value;
 }
 static void readGraphics(void) {

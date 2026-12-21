@@ -45,9 +45,7 @@ static Zone zonesACPI[32];
 static int knownZones, graphZone = -1, cpuZone = -1;
 static bool x270;
 static bool isX270(const W *vendor, const W *family) {
-    static const W model[] = L"ThinkPad X270";
-    return !_wcsicmp(vendor, L"LENOVO") && !_wcsnicmp(family, model, N(model) - 1) &&
-           (!family[N(model) - 1] || family[N(model) - 1] == L' ');
+    return thinkpad_x270(wideSpan(vendor), wideSpan(family));
 }
 static void identifyThermals(void) {
     const W *key = L"HARDWARE\\DESCRIPTION\\System\\BIOS";
@@ -61,21 +59,28 @@ static const W *zoneLeaf(const W *id) {
     const W *dot = wcsrchr(id, L'.');
     return dot ? dot + 1 : id;
 }
+#ifdef QA
 static bool cpuCandidate(const W *id, bool thinkpad) {
-    const W *leaf = zoneLeaf(id);
-    if (thinkpad)
-        return !_wcsicmp(id, L"\\_TZ.THM0") || !_wcsicmp(id, L"\\_TZ_.THM0") || !_wcsicmp(id, L"THM0") ||
-               !_wcsicmp(id, L"_TZ.THM0");
-    // These are still ACPI zone labels, not CPU digital thermal sensors.
-    return !_wcsicmp(leaf, L"CPU") || !_wcsicmp(leaf, L"CPUZ") || !_wcsicmp(leaf, L"TCPU") ||
-           !_wcsicmp(leaf, L"CPU0");
+    return cpu_candidate(wideSpan(id), thinkpad);
+}
+#endif
+ABI_SIZE(Zone, ThermalSample);
+ABI_FIELD(Zone, ThermalSample, name);
+ABI_FIELD(Zone, ThermalSample, current);
+ABI_FIELD(Zone, ThermalSample, low);
+ABI_FIELD(Zone, ThermalSample, high);
+#define ZONES SLICE(ThermalSample, zonesACPI, N(zonesACPI))
+static Zones_g thermalState(void) {
+    return (Zones_g){knownZones, cpuZone, graphZone, temp};
+}
+static void applyThermal(Zones_g s) {
+    knownZones = s.known_g;
+    cpuZone = s.cpu_g;
+    graphZone = s.graph_g;
+    temp = s.temp_g;
 }
 static void beginThermalSample(void) {
-    temp = -1;
-    // Once associated, never fill a gap in this trace with a different zone.
-    graphZone = cpuZone;
-    each (i, knownZones)
-        zonesACPI[i].current = -1000;
+    applyThermal(reset_zones(ZONES, thermalState()));
 }
 static int temperatureTone(double c) {
     return c >= 0 ? (int)temperature_level((int)(c + .5)) : 0;
@@ -89,33 +94,12 @@ static const W *cpuEstimate(void) {
 }
 static const W *gpuTemperature(void);
 static void observeZone(const W *name, double c) {
-    W id[68];
-    if (!name || !*name || wcslen(name) >= N(id))
+    if (!name)
         return;
-    copy(id, name);
     int i = 0;
-    while (i < knownZones && _wcsicmp(zonesACPI[i].name, id))
+    while (i < knownZones && _wcsicmp(zonesACPI[i].name, name))
         i++;
-    if (i == N(zonesACPI))
-        return;
-    bool candidate = cpuCandidate(id, x270);
-    if (candidate && !(c > 0 && c <= 125))
-        return;
-    Zone *z = zonesACPI + i;
-    if (i == knownZones) {
-        copy(z->name, id);
-        z->low = z->high = c;
-        knownZones++;
-    }
-    z->current = c;
-    z->low = min(z->low, c);
-    z->high = max(z->high, c);
-    if (cpuZone < 0 && candidate)
-        cpuZone = i;
-    if (i == cpuZone || graphZone < 0) {
-        graphZone = i;
-        temp = c;
-    }
+    applyThermal(observe_zone(ZONES, thermalState(), i, wideSpan(name), c, x270));
 }
 typedef struct {
     U time;
@@ -134,13 +118,7 @@ static void clearDiskDetails(void) {
         drives[i] = (DiskDetail){-1, -1, -1, -1, -1, -1, -1};
 }
 static int diskIndex(const W *name) {
-    if (!_wcsicmp(name, L"_Total"))
-        return ALL_DISKS;
-    if (!iswdigit(*name))
-        return -1;
-    W *tail;
-    unsigned long n = wcstoul(name, &tail, 10);
-    return n < ALL_DISKS && (!*tail || *tail == L' ') ? (int)n : -1;
+    return disk_index(wideSpan(name), ALL_DISKS);
 }
 static void diskCounters(int i, const DiskRaw *a, const DiskRaw *b, U hz, double secs, bool same) {
     ABI_SIZE(DiskRaw, DiskSample);

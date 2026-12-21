@@ -399,8 +399,6 @@ void system_name(gs_i32 index, sl_u8 name) {
         info(label, cpuName);
     else if (index == -1)
         info(label, display);
-    else if ((unsigned)index < (unsigned)nb)
-        info(label, batteryText[index]);
 }
 DiskSpace_g system_space(gs_i32 letter) {
     W root[] = {(W)letter, L':', L'\\', 0};

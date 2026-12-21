@@ -3,6 +3,7 @@
 // Host strings are converted to UTF-16 only at the drawing boundary.
 import std;
 import monitor;
+import sensors;
 import model;
 import view;
 import actions;
