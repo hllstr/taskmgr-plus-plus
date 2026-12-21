@@ -85,15 +85,8 @@ static void removeProcess(int index) {
         pr[index].longSlot = storeName(pr[index].name, processNames, index, processName(pr + count));
 }
 static void lifetime(W *buf, int len, I seconds) {
-    if (seconds < 0) {
-        lstrcpynW(buf, NA, len);
-        return;
-    }
-    if (seconds >= 86400)
-        swprintf(buf, len, L"%lldd %02lld:%02lld:%02lld", seconds / 86400, seconds / 3600 % 24,
-                 seconds / 60 % 60, seconds % 60);
-    else
-        swprintf(buf, len, L"%02lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    Words_g text = duration_label(seconds);
+    lstrcpynW(buf, (const W *)text.units_g.e, len);
 }
 static Usage *usage;
 static int nu;
@@ -510,29 +503,28 @@ static void initCounters(void) {
     if (!nativeInventory || !rawInit())
         initPdh();
 }
+uint8_t read_perflib(uint8_t thermal) {
+    return v2Read(&rawFrame[1 - rawLast], thermal);
+}
+uint8_t read_registry(uint8_t thermal, uint8_t firstSample) {
+    return rawRead(&rawFrame[firstSample ? rawLast : 1 - rawLast], thermal);
+}
+uint8_t read_pdh(void) {
+    return q && !api_PdhCollectQueryData(q);
+}
+void leave_perflib(void) {
+    v2Stop();
+}
+void switch_to_pdh(void) {
+    rawClose();
+    initPdh();
+}
 static void slowCounters(void) {
     static U nextThermal;
     bool sampleTemp = sample_thermal(adaptive, page, now, nextThermal, rawOn || thermalQ);
     if (sampleTemp)
         beginThermalSample();
-    if (rawOn && v2Active && nativeInventory) {
-        if (!v2Read(&rawFrame[1 - rawLast], sampleTemp)) {
-            // Keep the previous UI reading until we have two legacy samples.
-            // Never calculate a rate across two different collection paths.
-            v2Stop();
-            if (rawRead(&rawFrame[rawLast], true))
-                return;
-            rawClose();
-            initPdh();
-            return;
-        }
-    } else if (rawOn && (!nativeInventory || !rawRead(&rawFrame[1 - rawLast], sampleTemp))) {
-        // Keep the previous UI sample while PDH collects its initial baseline.
-        rawClose();
-        initPdh();
-        return;
-    }
-    if (!rawOn && (!q || api_PdhCollectQueryData(q)))
+    if (!collect_counters(rawOn, v2Active, nativeInventory, sampleTemp))
         return;
     begin_gpu(SAMPLES, nativeInventory, highlights);
 
@@ -678,8 +670,8 @@ static void initSources(void) {
     rows = tableMemory(MAXR * sizeof(*rows));
     processNames = tableMemory(MAXR * sizeof(LongName));
     historyNames = tableMemory(MAXR * sizeof(LongName));
-    capacity = 4096;
-    arena = calloc(capacity, sizeof(W));
+    if (!initText())
+        ExitProcess(8);
     MEMSTEP("initSources / arena");
     if (!pr || !usage || !rows || !arena || !processNames || !historyNames)
         ExitProcess(8);

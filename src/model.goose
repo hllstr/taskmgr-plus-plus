@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import monitor;
+import details;
 
 // Win64 snapshots are borrowed only for the duration of a call.
 // The host checks the packed layouts against its native records in bridge.h.
@@ -124,6 +125,18 @@ export fn account(p: Sample&, totals: Totals[:], ticks: u64, system: u64,
 fn find_key(keys: const u64[:], key: u64) -> i32 {
     for k, i in keys { if k == key { return i as i32; } }
     -1
+}
+export fn key_index(keys: const u64[:], key: u64) -> i32 { find_key(keys, key) }
+export fn toggle_key(keys: u64[:], count: i32, key: u64) -> i32 {
+    if count < 0 || count > keys.len { return 0; }
+    let i = find_key(keys[..count], key);
+    if i >= 0 {
+        keys[i] = keys[count - 1];
+        return count - 1;
+    }
+    if count >= keys.len { return count; }
+    keys[count] = key;
+    count + 1
 }
 export fn prune_keys(keys: u64[:], samples: const Sample[:]) -> i32 {
     var n = keys.len;
@@ -289,14 +302,22 @@ export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, high
     }
 }
 
-// The ABI returns arena offsets, never addresses into a reallocating buffer.
-extern fn format_number(value: u32) -> i32;
-extern fn format_percent(value: f64) -> i32;
-extern fn format_bytes(value: f64, rate: bool) -> i32;
-extern fn format_time(value: i64) -> i32;
+// The ABI returns offsets into the active page and borrows each input synchronously.
+extern fn store_words(value: Words) -> i32;
+fn format_number(value: u32) -> i32 { store_words(digits(value)) }
+fn format_percent(value: f64) -> i32 { store_words(percent(value)) }
+fn format_bytes(value: f64, rate: bool) -> i32 { store_words(human_size(value, rate)) }
+fn format_time(value: i64) -> i32 { store_words(elapsed_text(value)) }
 extern fn process_name(index: i32, members: i32) -> i32;
 extern fn working_set(index: i32, fallback: f64) -> f64;
-extern fn priority_name(index: i32) -> i32;
+extern fn priority_class(index: i32) -> u32;
+fn priority_name(index: i32) -> i32 {
+    let label = match priority_class(index) {
+        32 => "Normal", 64 => "Low", 32768 => "Above normal", 16384 => "Below normal",
+        128 => "High", 256 => "Realtime", _ => "N/A"
+    };
+    store_utf8(label)
+}
 extern fn process_path(index: i32) -> i32;
 extern fn engine_name(index: i32) -> i32;
 extern fn store_utf8(value: const u8[:]) -> i32;

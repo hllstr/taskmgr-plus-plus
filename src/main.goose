@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Goose owns the view order, grouping, graph history, layout and hit regions.
-// Host strings are converted to UTF-16 only at the drawing boundary.
+// Goose application entry points. Native snapshots and Windows text are
+// borrowed synchronously. All OS resources stay with the platform layer.
 import std;
 import monitor;
 import sensors;
@@ -15,6 +15,7 @@ import details;
 import statistics;
 import application;
 import session;
+import text;
 import paint;
 import popups;
 import dashboard;

@@ -103,6 +103,29 @@ export fn force_command(kind: i32) -> bool {
 export fn requires_review(kind: i32, force: bool) -> bool { force || kind == A_MARKED_END }
 
 struct Identity { pid: u32, spare: u32, birth: u64 }
+struct Marked { count: i32, matched: i32, skipped: i32 }
+export fn mark_members(samples: const Sample[:], members: const Identity[:], keys: u64[:], count: i32) -> Marked {
+    var n = count;
+    var matched: i32 = 0;
+    for id in members {
+        let i = lookup_pid(samples, id.pid);
+        if i < 0 || id.birth == 0 || samples[i].start != id.birth { continue; }
+        let key = samples[i].key;
+        if find_key(keys[..n], key) < 0 {
+            if n >= keys.len { continue; }
+            keys[n] = key;
+            n++;
+        }
+        matched++;
+    }
+    Marked { n, matched, (members.len as i32) - matched }
+}
+export fn locate_process(rows: const Record[:], order: const i32[:], pid: u32) -> i32 {
+    for index, i in order {
+        if index >= 0 && index < rows.len && rows[index].pid == pid { return i as i32; }
+    }
+    -1
+}
 export fn group_size(rows: const Record[:], header: i32) -> i32 {
     var count: i32 = 0;
     for i in rows.len {
@@ -155,7 +178,10 @@ export fn review_choice(command: i32, reviewing: bool, results: bool, retry: boo
 }
 
 extern fn dialog_title(title: const u8[:]);
-extern fn review_question(force: bool, ready: i32, total: i32);
+fn review_question(force: bool, ready: i32, total: i32) {
+    let verb = if force { "Force kill" } else { "Request close for" };
+    help_line(str(verb, " ", ready, " of ", total, " processes?"));
+}
 export fn review_dialog(kind: i32, retry: bool, force: bool, admin: bool, stalled: bool,
                         ready: i32, total: i32) {
     let destructive = force || retry;

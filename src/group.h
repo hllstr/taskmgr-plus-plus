@@ -60,17 +60,9 @@ static bool groupIncludes(Process *p) {
     return group_includes(SLICE(Identity, groupSelection.members, groupSelection.count), p->pid, p->start);
 }
 static void markGroup(void) {
-    int marked = 0, skipped = 0;
-    each (i, groupSelection.count) {
-        Process *p = resolveIdentity(groupSelection.members[i]);
-        if (!p || (nm == MAXR && has(marks, nm, p->key) < 0)) {
-            skipped++;
-            continue;
-        }
-        if (has(marks, nm, p->key) < 0)
-            marks[nm++] = p->key;
-        marked++;
-    }
-    toast(L"Group    %d marked    %d skipped", marked, skipped);
+    Marked_g result = mark_members(SAMPLES, SLICE(Identity, groupSelection.members, groupSelection.count),
+                                   KEYS(marks, N(marks)), nm);
+    nm = result.count_g;
+    toast(L"Group    %d marked    %d skipped", result.matched_g, result.skipped_g);
     changed = true;
 }

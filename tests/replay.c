@@ -139,8 +139,13 @@ int main(int argc, char **argv) {
     QueryPerformanceFrequency(&freq);
     pr = calloc(MAXR, sizeof(*pr));
     rows = tableMemory(MAXR * sizeof(*rows));
+#ifdef TEXT_UNITS
+    if (!initText())
+        return 2;
+#else
     capacity = 65536;
     arena = calloc(capacity, sizeof(W));
+#endif
     if (!pr || !rows || !arena)
         return 2;
     Ht = 30;
@@ -170,7 +175,11 @@ int main(int argc, char **argv) {
     printf("churn=10000 mean_ms=%.6f digest=%016llx\n", (ms() - start) / 10000., digest);
     free(pr);
     VirtualFree(rows, 0, MEM_RELEASE);
+#ifdef TEXT_UNITS
+    VirtualFree(arena, 0, MEM_RELEASE);
+#else
     free(arena);
+#endif
     goose_exit();
     return 0;
 }

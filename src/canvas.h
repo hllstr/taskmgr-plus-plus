@@ -90,7 +90,7 @@ gs_i64 datum(gs_i64 k) {
     }
 }
 gs_i64 metric(gs_i64 k) {
-    return k < 8 ? counters[k] : 0;
+    return (U)k < N(counters) ? counters[k] : 0;
 }
 static W memoryUsed[32];
 void publish_metric(gs_i32 k, gs_i32 value, Words_g title, Words_g description) {
@@ -170,30 +170,12 @@ void field(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 style, gs_i64 row, gs_i64 col) {
         t = tmp;
     } else if (row >= 0) {
         int i = viewRow(row);
-        if (i <= -100) { /* exits never resolve to a live Record */
-            int dead = exitIndex(i);
-            if (!col) {
-                if (dead >= 0 && exits[dead].until > now) {
-                    fmt(tmp, L"- %ls", exits[dead].name);
-                    t = tmp;
-                    style = 62;
-                } else
-                    t = L"  Exited";
-            } else if (col == 1 && dead >= 0) {
-                if (!page)
-                    t = L"Exited";
-                else {
-                    fmt(tmp, L"%lu", exits[dead].pid);
-                    t = tmp;
-                }
-                style = 62;
-            }
-        } else if (i < 0) {
-            int g = -1 - i;
-            const W *s[] = {L"Apps", L"Background processes", L"Windows processes"};
-            fmt(tmp, L"%lc %ls (%d)", (folds & (1 << g)) && !query[0] ? L'›' : L'⌄', s[g], ngroup[g]);
-            t = tmp;
-        } else {
+        if (i < 0) {
+            Decorated_g cell = special_row(i, col, page, style, now, DEPARTED, INTS(ngroup, N(ngroup)),
+                                           folds, *query != 0);
+            label(x, y, w, cell.style_g, (const W *)cell.label_g.units_g.e);
+            return;
+        } else if (i < nrows && (unsigned)col < MAX_FIELDS) {
             Row *r = rows + i;
             t = value(r, (int)col);
             if (col && (style == 0 || style == 4 || style == 12)) {
@@ -202,13 +184,10 @@ void field(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 style, gs_i64 row, gs_i64 col) {
                 style = cell_tint(style, level, false);
             }
             if (!col && (page == 0 || page == 5)) {
-                bool marked = has(marks, nm, r->key) >= 0;
-                bool expanded = r->child < 0 && (*query || has(collapsed, ncollapsed, r->key) >= 0);
-                int flash = highlights && !marked ? r->flash : 0;
-                if (flash)
-                    style = cell_tint(style, flash, true);
-                Words_g prefix = row_prefix(marked, r->child, expanded, flash);
-                fmt(tmp, L"%ls%ls%.400ls", (W *)prefix.units_g.e, r->pin ? L"* " : L"", t);
+                Decorated_g prefix = process_prefix((Record_g *)r, KEYS(marks, nm), KEYS(collapsed, ncollapsed),
+                                                    *query != 0, highlights, style);
+                style = prefix.style_g;
+                fmt(tmp, L"%ls%.400ls", (const W *)prefix.label_g.units_g.e, t);
                 t = tmp;
             }
         }
@@ -224,8 +203,7 @@ static void findOptions(void) {
             mapOpts[shownOpts++] = i;
     choice = CLAMP(choice, 0, max(0, shownOpts - 1));
 }
-// Wrap license prose at word boundaries. Process paths and command lines
-// keep their exact character positions, including spaces.
+// Borrow native strings for one frame. Goose selects the visible spans.
 gs_i32 note_size(gs_i32 i) {
     return (int)wcslen(noteText[i]);
 }

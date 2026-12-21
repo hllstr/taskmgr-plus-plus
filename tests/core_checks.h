@@ -2,6 +2,81 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        Sample_g list[2] = {{.pid_g = 12, .start_g = 50, .key_g = 120}, {.pid_g = 13, .start_g = 51, .key_g = 130}};
+        Identity_g ids[3] = {{12, 0, 49}, {12, 0, 50}, {13, 0, 51}};
+        U marked[2] = {130};
+        Marked_g result = mark_members(SLICE(Sample, list, 2), SLICE(Identity, ids, 3), KEYS(marked, 2), 1);
+        CHECK(result.count_g == 2 && result.matched_g == 2 && result.skipped_g == 1);
+        CHECK(marked[0] == 130 && marked[1] == 120);
+        result = mark_members(SLICE(Sample, list, 2), SLICE(Identity, ids, 3), KEYS(marked, 1), 1);
+        CHECK(result.count_g == 1 && result.matched_g == 1 && result.skipped_g == 2);
+        Record_g table[2] = {{.pid_g = 12}, {.pid_g = 13}};
+        int order[5] = {-101, -1, 2, 1, 0};
+        CHECK(locate_process(SLICE(Record, table, 2), INTS(order, 5), 12) == 4);
+        CHECK(locate_process(SLICE(Record, table, 2), INTS(order, 5), 14) == -1);
+        int sizes[] = {7, 8, 9};
+        Decorated_g cell = special_row(-2, 0, 0, 0, 0, (sl_Departed_g){0}, INTS(sizes, 3), 2, false);
+        CHECK(!wcscmp((const W *)cell.label_g.units_g.e, L"› Background processes (8)"));
+    }
+    {
+        int differences = 0;
+        sl_u8 suffix = {(uint8_t *)" MB", 3};
+        each (places, 3) {
+            double scale = places == 2 ? 100 : places == 1 ? 10 : 1;
+            each (i, 1024) {
+                double middle = (i + .5) / scale;
+                double cases[] = {i / scale, middle, nextafter(middle, 0), nextafter(middle, INFINITY),
+                                  i * 123456.6789 + .989, i * .000013, 999999999999.999};
+                each (j, N(cases)) {
+                    Words_g ref = native_decimal(cases[j], places, false, suffix);
+                    Words_g test = display_number(cases[j], places, suffix);
+                    differences += wcscmp((const W *)ref.units_g.e, (const W *)test.units_g.e) != 0;
+                }
+            }
+        }
+        fprintf(report, "Numeric comparisons=21504 differences=%d\n", differences);
+        CHECK(differences == 0);
+    }
+    {
+        U keys[2] = {0};
+        int n = toggle_key(KEYS(keys, 2), 0, 123);
+        n = toggle_key(KEYS(keys, 2), n, 456);
+        CHECK(toggle_key(KEYS(keys, 2), n, 789) == 2 && keys[1] == 456);
+        CHECK(toggle_key(KEYS(keys, 2), n, 123) == 1 && keys[0] == 456);
+        W input[4] = {0};
+        sl_u16 dst = {(gs_u16 *)input, N(input)};
+        CHECK(!type_unit(dst, SEARCH, '/') && !type_unit(dst, PROPERTIES, 'x'));
+        CHECK(type_unit(dst, RUN, 'x') && type_unit(dst, RUN, 0xd83d) && type_unit(dst, RUN, 0xde80));
+        CHECK(!type_unit(dst, RUN, 'y'));
+        erase_entry(dst);
+        CHECK(!wcscmp(input, L"x"));
+        paste_entry(dst, wideSpan(L"ab\r\ncd"));
+        CHECK(!wcscmp(input, L"ab"));
+        paste_entry(dst, wideSpan(L"ab\U0001f680"));
+        CHECK(!wcscmp(input, L"ab"));
+        CHECK(text_append(dst, 3, wideSpan(L"x")) == -1 && input[0] == 'a');
+        CHECK(text_append(dst, 1, wideSpan(L"cd")) == 4 && !wcscmp(input, L"acd"));
+        CHECK(text_capacity(4090, 10, TEXT_UNITS) == 8192);
+        CHECK(text_capacity(TEXT_UNITS, 1, TEXT_UNITS) == 0);
+        CHECK(text_retained(3000, 32768) == 4096 && text_retained(11000, 16384) == 16384);
+        W time[64];
+        lifetime(time, N(time), 86399);
+        CHECK(!wcscmp(time, L"23:59:59"));
+        lifetime(time, N(time), 86401);
+        CHECK(!wcscmp(time, L"1d 00:00:01"));
+        int saved = used;
+        W block[1024];
+        each (i, N(block)) block[i] = 'Z';
+        block[N(block) - 1] = 0;
+        W *base = arena;
+        each (i, 48) { if (put(block) != saved + 1024 * i) break; }
+        CHECK(base == arena && used == saved + 48 * 1024);
+        int high = capacity;
+        used = saved;
+        trimText();
+        CHECK(capacity < high && capacity >= used && !arena[0]);
+    }
+    {
         CHECK(sample_thermal(true, 0, 5000, 5000, true));
         CHECK(!sample_thermal(true, 0, 4000, 5000, true));
         CHECK(sample_thermal(true, 8, 4000, 5000, true));

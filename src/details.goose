@@ -12,8 +12,79 @@ struct Details {
     count: i32, offset: i32, plot: i32, visible: i32, narrow: bool, tail: u8[3]
 }
 extern fn literal_text(s: const u8[:]) -> Words;
-extern fn decimal_text(value: f64, places: i32, sign: bool, suffix: const u8[:]) -> Words;
-extern fn integer_text(value: u64, digits: i32) -> Words;
+extern fn native_decimal(value: f64, places: i32, sign: bool, suffix: const u8[:]) -> Words;
+
+// Most cells have a short ASCII unit and at most two decimal places. Retain
+// the Windows formatter at halfway cases, where scaling could hide a tie,
+// and for signed values, non-ASCII units and exceptional magnitudes.
+fn decimal_text(value: f64, places: i32, sign: bool, unit: const u8[:]) -> Words {
+    if sign || places < 0 || places > 2 || unit.len >= 24 ||
+       !(value >= 0.0 && value < 1000000000000.0) {
+        return native_decimal(value, places, sign, unit);
+    }
+    for c in unit { if c > 127 { return native_decimal(value, places, sign, unit); } }
+    let scale: f64 = if places == 2 { 100.0 } else if places == 1 { 10.0 } else { 1.0 };
+    let scaled = value * scale;
+    var n = scaled as u64;
+    let fraction = scaled - n;
+    if fraction == 0.5 { return native_decimal(value, places, sign, unit); }
+    if fraction > 0.5 { n++; }
+    var result = Words { [0; 144] };
+    var at: i32 = 24;
+    for i in places {
+        at--;
+        result.units[at] = (n % 10) as u16 + 48;
+        n /= 10;
+    }
+    if places > 0 { at--; result.units[at] = 46; }
+    while true {
+        at--;
+        result.units[at] = (n % 10) as u16 + 48;
+        n /= 10;
+        if n == 0 { break; }
+    }
+    let width = 24 - at;
+    result.units[..width].move_from(result.units[at..24]);
+    for b, i in unit { result.units[width + i] = b; }
+    result.units[width + unit.len] = 0;
+    result
+}
+export fn display_number(value: f64, places: i32, unit: const u8[:]) -> Words {
+    decimal_text(value, places, false, unit)
+}
+fn integer_text(value: u64, digits: i32) -> Words {
+    var result = Words { [0; 144] };
+    var n = value;
+    var i: i32 = 20;
+    let min_width = within(digits, 1, 20);
+    while n > 0 || 20 - i < min_width {
+        i--;
+        result.units[i] = (n % 10) as u16 + 48;
+        n /= 10;
+    }
+    result.units[..20 - i].move_from(result.units[i..20]);
+    result.units[20 - i] = 0;
+    result
+}
+fn human_size(value: f64, rate: bool) -> Words {
+    if value < 0.0 { return unavailable(); }
+    var n = value;
+    var unit = 0;
+    while n >= 1024.0 && unit < 4 { n /= 1024.0; unit++; }
+    let label = match unit { 0 => " B", 1 => " KB", 2 => " MB", 3 => " GB", _ => " TB" };
+    let text = decimal_text(n, if n >= 100.0 || unit == 0 { 0 } else { 1 }, false, label);
+    if rate { suffix(text, "/s") } else { text }
+}
+export fn byte_label(value: f64, rate: bool) -> Words { human_size(value, rate) }
+fn elapsed_text(seconds: i64) -> Words {
+    if seconds < 0 { return unavailable(); }
+    let t = seconds as u64;
+    let hours = suffix(integer_text(t / 3600 % 24, 2), ":");
+    let minutes = suffix(integer_text(t / 60 % 60, 2), ":");
+    let clock = join_text(join_text(hours, minutes), integer_text(t % 60, 2));
+    if t < 86400 { clock } else { join_text(suffix(digits(t / 86400), "d "), clock) }
+}
+export fn duration_label(seconds: i64) -> Words { elapsed_text(seconds) }
 
 fn unavailable() -> Words { literal_text("N/A") }
 fn digits(n: u64) -> Words { integer_text(n, 1) }

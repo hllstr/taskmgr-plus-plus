@@ -50,7 +50,7 @@ fn number_cell(row: Record&, column: i32, number: u32) {
     row.val[column] = number;
     row.text[column] = format_number(number);
 }
-extern fn format_seconds(seconds: f64) -> i32;
+fn format_seconds(seconds: f64) -> i32 { store_words(decimal_text(seconds, 2, false, " s")) }
 export fn history_rows(rows: Record[:], history: const Totals[:]) {
     assert(rows.len <= history.len);
     for i in rows.len {

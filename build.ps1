@@ -23,10 +23,10 @@ $header = "static const W *const roleNames[] = {$labels};" + [Environment]::NewL
     'static const struct { const W *name; DWORD rgb[N(roleNames)]; } presets[] = {' +
     ($tables -join [Environment]::NewLine) + '};'
 Set-Content -LiteralPath 'build/palettes.h' -Value $header -Encoding ASCII
-# One action ID table for native dispatch and Goose menus.
+# One dialog and action ID table for native dispatch and Goose menus.
 $actions = foreach ($line in Get-Content -LiteralPath 'src/commands.goose') {
-    if ($line -match '^let (A_[A-Z_]+): i32 = ([0-9]+);$') {
-        '    ' + $Matches[1] + ' = ' + $Matches[2] + ','
+    if ($line -match '^let ([AD]_[A-Z_]+): i32 = ([0-9]+);$') {
+        '    ' + ($Matches[1] -replace '^D_', '') + ' = ' + $Matches[2] + ','
     }
 }
 if (!$actions) { throw 'Missing Goose action IDs.' }

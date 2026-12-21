@@ -120,10 +120,10 @@ export fn hold_expired(deadline: u64, tick: u64, busy: bool) -> bool {
 }
 enum PopupChoice { Ignore, Search, Run, Reduction, Task, Group, Command }
 export fn popup_choice(mode: i32, options: i32, group: bool) -> PopupChoice {
-    if mode == 3 { return PopupChoice.Search; }
-    if mode == 4 { return PopupChoice.Run; }
+    if mode == D_SEARCH { return PopupChoice.Search; }
+    if mode == D_RUN { return PopupChoice.Run; }
     if options == 0 { return PopupChoice.Ignore; }
-    if mode == 8 { return PopupChoice.Reduction; }
-    if mode == 11 || mode == 12 { return PopupChoice.Task; }
+    if mode == D_REDUCE_REVIEW { return PopupChoice.Reduction; }
+    if mode == D_TASK_REVIEW || mode == D_TASK_RESULT { return PopupChoice.Task; }
     if group { PopupChoice.Group } else { PopupChoice.Command }
 }

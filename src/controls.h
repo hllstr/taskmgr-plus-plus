@@ -1,20 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Process actions are bound to an identity, never to a row number.
 #include "actions.h"
-enum {
-    MENU = 1,
-    PALETTE,
-    SEARCH,
-    RUN,
-    CONFIRM,
-    PROPERTIES,
-    HELP,
-    REDUCE_REVIEW,
-    REDUCE_RUNNING,
-    REDUCE_RESULT,
-    TASK_REVIEW,
-    TASK_RESULT
-};
 typedef struct {
     int id;
     W text[140];
@@ -358,48 +344,42 @@ static void updatePropertyAge(void) {
     lifetime(age, N(age), age_seconds(inspectedSince, wallClock));
     fmt(body[uptimeLine], L"Uptime    %ls", age);
 }
+void property_text(Words_g value) {
+    explain((const W *)value.units_g.e);
+}
+void property_source(gs_i32 field) {
+    if (!field) {
+        uptimeLine = nbod;
+        explain(L"Uptime    N/A");
+        updatePropertyAge();
+    } else
+        explain(field == 1 ? targetPath : cmdline);
+}
 static void properties(Process *p) {
     W text[512];
     startPopup(PROPERTIES, L"Process properties", -1, -1);
     fmt(text, L"%.220ls   /   PID %lu   /   Parent %lu", processName(p), p->pid, p->ppid);
     explain(text);
-    fmt(text, L"%lu threads    CPU time %.2f seconds", p->threads, p->time / 1e7);
-    explain(text);
     inspectedSince = p->start;
-    uptimeLine = nbod;
-    explain(L"Uptime    N/A");
-    updatePropertyAge();
     FILETIME ft, local;
     SYSTEMTIME tm;
+    LocalStart_g start = {0};
     memcpy(&ft, &p->start, 8);
-    if (p->start && FileTimeToLocalFileTime(&ft, &local) && FileTimeToSystemTime(&local, &tm)) {
-        fmt(text, L"Started   %04d-%02d-%02d   %02d:%02d:%02d", tm.wYear, tm.wMonth, tm.wDay, tm.wHour,
-            tm.wMinute, tm.wSecond);
-        explain(text);
-    }
-    explain(L"Path");
-    if (pathOf(p, targetPath, N(targetPath)))
-        explain(targetPath);
-    else
-        explain(L"Access denied");
+    if (p->start && FileTimeToLocalFileTime(&ft, &local) && FileTimeToSystemTime(&local, &tm))
+        start = (LocalStart_g){tm.wYear, tm.wMonth, tm.wDay, tm.wHour, tm.wMinute, tm.wSecond};
+    bool path = pathOf(p, targetPath, N(targetPath));
     getCommand(p);
-    explain(L"Command line");
-    explain(cmdline[0] ? cmdline : NA);
-    option(A_DISMISS, L"Close");
-    option(A_PID, L"Copy PID");
-    option(A_PATH, L"Copy path");
-    if (cmdline[0])
-        option(A_CMDLINE, L"Copy command line");
+    property_lines(p->threads, p->time, start, path, cmdline[0] != 0);
 }
 static void jump(DWORD pid) {
     pageTo(5);
-    each (i, nv)
-        if (at(i) && at(i)->pid == pid) {
-            cur = i;
-            reveal();
-            return;
-        }
-    toast(L"Process has exited.");
+    int index = locate_process(RECORDS, INTS(views, nv), pid);
+    if (index < 0)
+        toast(L"Process has exited.");
+    else {
+        cur = index;
+        reveal();
+    }
 }
 static void changeService(int cmd) {
     ServicePlan_g plan = service_plan(cmd);
@@ -555,11 +535,7 @@ static void changeStartup(void) {
 void dialog_title(sl_u8 title) {
     decodeText(menuTitle, N(menuTitle), title);
 }
-void review_question(uint8_t force, gs_i32 ready, gs_i32 total) {
-    W line[100];
-    fmt(line, L"%ls %d of %d processes?", force ? L"Force kill" : L"Request close for", ready, total);
-    explain(line);
-}
+
 void menu(gs_i32 id, sl_u8 text) {
     W s[140];
     decodeText(s, N(s), text);

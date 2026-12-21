@@ -11,15 +11,6 @@ struct Dashboard {
     estimated: bool
 }
 extern fn publish_metric(index: i32, value: i32, label: Words, summary: Words);
-fn human_size(value: f64, rate: bool) -> Words {
-    if value < 0.0 { return unavailable(); }
-    var n = value;
-    var unit = 0;
-    while n >= 1024.0 && unit < 4 { n /= 1024.0; unit++; }
-    let label = match unit { 0 => " B", 1 => " KB", 2 => " MB", 3 => " GB", _ => " TB" };
-    let text = decimal_text(n, if n >= 100.0 || unit == 0 { 0 } else { 1 }, false, label);
-    if rate { suffix(text, "/s") } else { text }
-}
 fn uptime(seconds: u64) -> Words {
     let day = suffix(digits(seconds / 86400), "d ");
     let hour = integer_text(seconds / 3600 % 24, 2);

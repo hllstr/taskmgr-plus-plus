@@ -8,9 +8,6 @@
 #define SLICE(T, ptr, n) ((sl_##T##_g){(T##_g *)(ptr), (n)})
 #define INTS(ptr, n) ((sl_i32){(gs_i32 *)(ptr), (n)})
 #define KEYS(ptr, n) ((sl_u64){(gs_u64 *)(ptr), (n)})
-static sl_u16 wideSpan(const W *s) {
-    return (sl_u16){(gs_u16 *)s, s ? wcslen(s) : 0};
-}
 #define SAMPLES SLICE(Sample, pr, count)
 #define RECORDS SLICE(Record, rows, nrows)
 #define DEPARTED SLICE(Departed, exits, N(exits))

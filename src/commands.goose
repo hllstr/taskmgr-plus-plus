@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Action IDs are shared with the Windows adapter. Existing IDs are stable.
+let D_MENU: i32 = 1;
+let D_PALETTE: i32 = 2;
+let D_SEARCH: i32 = 3;
+let D_RUN: i32 = 4;
+let D_CONFIRM: i32 = 5;
+let D_PROPERTIES: i32 = 6;
+let D_HELP: i32 = 7;
+let D_REDUCE_REVIEW: i32 = 8;
+let D_REDUCE_RUNNING: i32 = 9;
+let D_REDUCE_RESULT: i32 = 10;
+let D_TASK_REVIEW: i32 = 11;
+let D_TASK_RESULT: i32 = 12;
+
 let A_SWITCH: i32 = 200;
 let A_CLOSE: i32 = 201;
 let A_FORCE: i32 = 202;

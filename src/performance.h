@@ -80,12 +80,8 @@ Words_g literal_text(sl_u8 input) {
         decodeText((W *)out.units_g.e, N(out.units_g.e), input);
     return out;
 }
-Words_g integer_text(gs_u64 value, gs_i32 digits) {
-    Words_g out = {0};
-    swprintf((W *)out.units_g.e, N(out.units_g.e), L"%0*llu", CLAMP(digits, 1, 20), value);
-    return out;
-}
-Words_g decimal_text(gs_f64 value, gs_i32 places, uint8_t sign, sl_u8 suffix) {
+
+Words_g native_decimal(gs_f64 value, gs_i32 places, uint8_t sign, sl_u8 suffix) {
     W unit[24];
     decodeText(unit, N(unit), suffix);
     Words_g out = {0};

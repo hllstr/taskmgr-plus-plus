@@ -3,6 +3,7 @@ import navigation;
 import commands;
 import details;
 import monitor;
+import model;
 
 let BG: i64 = 0;
 let SIDE: i64 = 1;
@@ -121,4 +122,39 @@ export fn row_prefix(marked: bool, child: i32, expanded: bool, flash: i32) -> Wo
     }
     if child < 0 { return literal_text(if expanded { "⌄ " } else { "› " }); }
     literal_text(if child != 0 { "   └ " } else { "  " })
+}
+
+struct Decorated { label: Words, style: i32 }
+export fn process_prefix(row: const Record&, marked: const u64[:], opened: const u64[:],
+                         query: bool, pulses: bool, style: i32) -> Decorated {
+    let selected = find_key(marked, row.key) >= 0;
+    let expanded = row.child < 0 && (query || find_key(opened, row.key) >= 0);
+    let flash: i32 = if pulses && !selected { row.flash } else { 0 };
+    let ink = if flash != 0 { cell_tint(style, flash, true) } else { style };
+    let prefix = row_prefix(selected, row.child, expanded, flash);
+    Decorated { if row.pin { suffix(prefix, "* ") } else { prefix }, ink }
+}
+export fn special_row(view: i32, column: i32, page: i32, style: i32, tick: u64,
+                      dead: const Departed[:], counts: const i32[:], folds: i32, query: bool) -> Decorated {
+    let blank = Decorated { Words { [0; 144] }, style };
+    if view <= -100 {
+        let i = -101 - view;
+        let valid = i >= 0 && i < dead.len;
+        if column == 0 {
+            if !valid || dead[i].until <= tick { return Decorated { literal_text("  Exited"), style }; }
+            var name = literal_text("- ");
+            name.units[2..98].move_from(dead[i].name[..]);
+            return Decorated { name, 62 };
+        }
+        if column == 1 && valid {
+            return Decorated { if page == 0 { literal_text("Exited") } else { digits(dead[i].pid) }, 62 };
+        }
+        return blank;
+    }
+    let g = -1 - view;
+    if g < 0 || g >= counts.len || g >= 3 { return blank; }
+    let folded = (folds & (1 << g)) != 0 && !query;
+    let title = match g { 0 => "Apps", 1 => "Background processes", _ => "Windows processes" };
+    let prefix = if folded { "› " } else { "⌄ " };
+    Decorated { literal_text(str(prefix, title, " (", counts[g], ")")), style }
 }

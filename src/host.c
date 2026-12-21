@@ -139,43 +139,21 @@ static void failure(const W *what, DWORD err) {
     msg[wcscspn(msg, L"\r\n")] = 0;
     toast(L"%ls  /  %lu  %ls", what, err, msg);
 }
+static sl_u16 wideSpan(const W *s) {
+    return (sl_u16){(gs_u16 *)s, s ? wcslen(s) : 0};
+}
 static int has(U *a, int n, U key) {
-    each (i, n)
-        if (a[i] == key)
-            return i;
-    return -1;
+    return key_index((sl_u64){(gs_u64 *)a, n}, key);
 }
 static void toggle(U *a, int *n, U key) {
-    int i = has(a, *n, key);
-    if (i >= 0) {
-        a[i] = a[--*n];
-    } else if (*n < MAXR)
-        a[(*n)++] = key;
+    *n = toggle_key((sl_u64){(gs_u64 *)a, MAXR}, *n, key);
 }
 static U uid(const W *s, U seed) {
-    U v = seed + 1469598103934665603ULL;
-    while (*s)
-        v = (v ^ *s++) * 1099511628211ULL;
-    return v | 1;
+    return row_identity(wideSpan(s), seed);
 }
 static U t64(FILETIME ft) {
     return (U)ft.dwHighDateTime << 32 | ft.dwLowDateTime;
 }
-static void human(W *dst, int len, double bytes, bool rate) {
-    if (bytes < 0) {
-        lstrcpynW(dst, NA, len);
-        return;
-    }
-    int u = 0;
-    const W *units[] = {L"B", L"KB", L"MB", L"GB", L"TB"};
-    while (bytes >= 1024 && u < 4) {
-        bytes /= 1024;
-        u++;
-    }
-    swprintf(dst, len, L"%.*f %ls%ls", bytes >= 100 || !u ? 0 : 1, bytes, units[u], rate ? L"/s" : L"");
-}
-#define HR(d, b) human(d, N(d), b, false)
-#define RATE(d, b) human(d, N(d), b, true)
 static void schema(const W *labels, const int *sz, int count) {
     static W tmp[600];
     copy(tmp, labels);
@@ -193,22 +171,37 @@ static void schema(const W *labels, const int *sz, int count) {
 }
 #define columns(labels, ...)                                                                               \
     schema(L##labels, (int[]){__VA_ARGS__}, (int)(sizeof((int[]){__VA_ARGS__}) / sizeof(int)))
+// Reserve addresses once. Commit only the required UTF-16 pages and release
+// surplus pages after a large table is replaced by a much smaller one.
+#define TEXT_UNITS (MAXR * 4096)
+static bool initText(void) {
+    arena = tableMemory((size_t)TEXT_UNITS * sizeof(W));
+    if (!arena || !VirtualAlloc(arena, 4096 * sizeof(W), MEM_COMMIT, PAGE_READWRITE))
+        return false;
+    capacity = 4096;
+    return true;
+}
+static void trimText(void) {
+    int keep = text_retained(used, capacity);
+    if (keep > 0 && keep < capacity &&
+        VirtualFree(arena + keep, (capacity - keep) * sizeof(W), MEM_DECOMMIT))
+        capacity = keep;
+}
 static int put(const W *s) {
-    int len = (int)wcslen(s) + 1;
-    if (used + len > capacity) {
-        int cap = capacity;
-        while (cap < used + len)
-            cap *= 2;
-        W *p = realloc(arena, cap * sizeof(W));
-        if (!p)
+    sl_u16 source = wideSpan(s);
+    if (source.len >= capacity - used) {
+        int cap = text_capacity(used, source.len + 1, TEXT_UNITS);
+        if (cap <= capacity || !VirtualAlloc(arena + capacity, (cap - capacity) * sizeof(W),
+                                             MEM_COMMIT, PAGE_READWRITE))
             return 0;
-        arena = p;
         capacity = cap;
     }
-    int j = used;
-    memcpy(arena + used, s, len * sizeof(W));
-    used += len;
-    return j;
+    int pos = used;
+    int end = text_append((sl_u16){(gs_u16 *)arena, capacity}, pos, source);
+    if (end < 0)
+        return 0;
+    used = end;
+    return pos;
 }
 static Row *appendRow(U key, const W *s) {
     static Row discard;
@@ -239,9 +232,8 @@ static void printcol(Row *r, int col, double val, const W *pattern, ...) {
 }
 #ifdef QA
 static void bytescol(Row *r, int c, double b, bool rate) {
-    W tmp[48];
-    human(tmp, 48, b, rate);
-    cell(r, c, tmp);
+    Words_g text = byte_label(b, rate);
+    cell(r, c, (const W *)text.units_g.e);
     r->val[c] = b;
 }
 #endif

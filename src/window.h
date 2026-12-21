@@ -271,7 +271,7 @@ static void inputKey(int k) {
         case DialogKey_g_Note_g_k: noteOffset = key.u.v_Note_g.offset_g; return;
         case DialogKey_g_Select_g_k: choice = key.u.v_Select_g.index_g; break;
         case DialogKey_g_Edit_g_k:
-            entry[wcslen(entry) - 1] = 0;
+            erase_entry((sl_u16){(gs_u16 *)entry, N(entry)});
             choice = baseopt = 0;
             break;
         case DialogKey_g_Paste_g_k:
@@ -279,8 +279,9 @@ static void inputKey(int k) {
                 HANDLE m = GetClipboardData(CF_UNICODETEXT);
                 W *s = m ? GlobalLock(m) : NULL;
                 if (s) {
-                    copy(entry, s);
-                    entry[wcscspn(entry, L"\n\r")] = 0;
+                    paste_entry((sl_u16){(gs_u16 *)entry, N(entry)},
+                                (sl_u16){(gs_u16 *)s, GlobalSize(m) / sizeof(W)});
+                    choice = baseopt = 0;
                     GlobalUnlock(m);
                 }
                 CloseClipboard();
@@ -516,13 +517,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             inputKey((int)wp);
         return 0;
     case WM_CHAR:
-        if ((overlay == SEARCH || overlay == PALETTE || overlay == RUN) && wp >= 32 && wp != 127 &&
-            wcslen(entry) < N(entry) - 1) {
-            if (wp == '/' && overlay == SEARCH && !entry[0])
-                return 0;
-            int i = (int)wcslen(entry);
-            entry[i] = (W)wp;
-            entry[i + 1] = 0;
+        if (type_unit((sl_u16){(gs_u16 *)entry, N(entry)}, overlay, (W)wp)) {
             choice = baseopt = 0;
             changed = true;
         }
@@ -748,7 +743,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     VirtualFree(processNames, 0, MEM_RELEASE);
     VirtualFree(historyNames, 0, MEM_RELEASE);
     VirtualFree(rows, 0, MEM_RELEASE);
-    free(arena);
+    VirtualFree(arena, 0, MEM_RELEASE);
     free(front);
     free(back);
     return rc;

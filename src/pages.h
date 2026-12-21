@@ -56,25 +56,8 @@ gs_i32 store_utf8(sl_u8 input) {
     decodeText(buf, N(buf), input);
     return put(buf);
 }
-gs_i32 format_number(gs_u32 value) {
-    W buf[30];
-    fmt(buf, L"%u", value);
-    return put(buf);
-}
-gs_i32 format_percent(gs_f64 value) {
-    W buf[48];
-    fmt(buf, L"%.1f%%", value);
-    return put(buf);
-}
-gs_i32 format_bytes(gs_f64 value, uint8_t rate) {
-    W buf[48];
-    human(buf, N(buf), value, rate);
-    return put(buf);
-}
-gs_i32 format_time(gs_i64 age) {
-    W buf[42];
-    lifetime(buf, N(buf), age);
-    return put(buf);
+gs_i32 store_words(Words_g value) {
+    return put((const W *)value.units_g.e);
 }
 gs_i32 process_name(gs_i32 index, gs_i32 members) {
     if (!members)
@@ -91,16 +74,9 @@ gs_f64 working_set(gs_i32 index, gs_f64 fallback) {
     PROCESS_MEMORY_COUNTERS stats = {sizeof(stats)};
     return h && GetProcessMemoryInfo(h, &stats, sizeof(stats)) ? stats.WorkingSetSize : fallback;
 }
-gs_i32 priority_name(gs_i32 index) {
+gs_u32 priority_class(gs_i32 index) {
     HANDLE h = pr[index].handle;
-    DWORD c = h ? GetPriorityClass(h) : 0;
-    return put(c == NORMAL_PRIORITY_CLASS         ? L"Normal"
-               : c == IDLE_PRIORITY_CLASS         ? L"Low"
-               : c == ABOVE_NORMAL_PRIORITY_CLASS ? L"Above normal"
-               : c == BELOW_NORMAL_PRIORITY_CLASS ? L"Below normal"
-               : c == HIGH_PRIORITY_CLASS         ? L"High"
-               : c == REALTIME_PRIORITY_CLASS     ? L"Realtime"
-                                                  : NA);
+    return h ? GetPriorityClass(h) : 0;
 }
 gs_i32 process_path(gs_i32 index) {
     HANDLE h = pr[index].handle;
@@ -354,11 +330,7 @@ void table_schema(sl_u8 labels, sl_i32 sizes) {
     if (sizes.len > 0 && sizes.len <= N(((Row *)0)->text))
         schema(names, sizes.data, (int)sizes.len);
 }
-gs_i32 format_seconds(gs_f64 seconds) {
-    W value[48];
-    fmt(value, L"%.2f s", seconds);
-    return put(value);
-}
+
 static Preferences_g currentPreferences(void) {
     return (Preferences_g){graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
 }
@@ -471,9 +443,11 @@ gs_i64 prop(gs_i64 i, gs_i64 c) {
 }
 // Negative IDs -1..-3 describe headers, -100 is a frozen placeholder,
 // lower values are temporary, inert exits. None can resolve to a live Row.
+#ifdef QA
 static int exitIndex(int id) {
     return id <= -101 && id >= -100 - N(exits) ? -101 - id : -1;
 }
+#endif
 static void captureOrder(void) {
     frozenN = nv;
     snapshot_order(RECORDS, INTS(views, nv), DEPARTED, KEYS(frozenKeys, nv));
@@ -514,6 +488,7 @@ static void rebuildView(void) {
 }
 static void buildRows(void) {
     tabdata();
+    trimText();
 #ifdef HEAP_DIAG
     static const char *const mark[PAGE_COUNT] = {
         "Processes",   "Performance", "App history", "startupData", "users",      "Details", "services",

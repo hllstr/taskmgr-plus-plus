@@ -165,3 +165,21 @@ export fn legacy_private(samples: Sample[:], pid: u32, value: f64, highlights: b
     samples[index].mem = value;
     samples[index].priv = true;
 }
+
+// Collect a complete pair from one provider. A fallback starts with a fresh
+// baseline and never publishes a rate using different providers at each end.
+extern fn read_perflib(thermal: bool) -> bool;
+extern fn read_registry(thermal: bool, first: bool) -> bool;
+extern fn read_pdh() -> bool;
+extern fn leave_perflib();
+extern fn switch_to_pdh();
+export fn collect_counters(raw: bool, v2: bool, inventory: bool, thermal: bool) -> bool {
+    if !raw { return read_pdh(); }
+    if inventory && v2 {
+        if read_perflib(thermal) { return true; }
+        leave_perflib();
+        if read_registry(true, true) { return false; }
+    } else if inventory && read_registry(thermal, false) { return true; }
+    switch_to_pdh();
+    false
+}
