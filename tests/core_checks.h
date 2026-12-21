@@ -20,6 +20,25 @@ static void coreChecks(void) {
         CHECK(sensor_interval(100, 20, 3, 4, 0, 0).seconds_g == 0);
         CHECK(sensor_interval(100, 150, 3, 4, 10, 50).seconds_g == 0);
         CHECK(sensor_interval(100, 150, 3, 8, 10, 10).seconds_g == 0.5);
+        BufferSpan_g spans[] = {{4097, 8191, MEM_ROWS}, {0, 4096, MEM_CELLS}};
+        PageOwner_g slots[5] = {{0}, {0}, {0}, {MEM_OTHER, true}, {0}};
+        U addresses[5] = {4096, 8192, 16384, 8192, UINT64_MAX};
+        classify_pages(SLICE(PageOwner, slots, 5), KEYS(addresses, 5), SLICE(BufferSpan, spans, 2),
+                       4096, 16384, 20480, false);
+        CHECK(slots[0].index_g == 255 && slots[1].index_g == MEM_ROWS);
+        CHECK(slots[2].index_g == MEM_STACK && slots[3].index_g == MEM_OTHER && slots[4].index_g == 255);
+        classify_pages(SLICE(PageOwner, slots, 5), KEYS(addresses, 5), SLICE(BufferSpan, spans, 2),
+                       4096, 16384, 20480, true);
+        CHECK(slots[3].index_g == MEM_ROWS && slots[3].shared_g);
+        CHECK(memory_usage(0, 0).percent_g < 0 && memory_usage(100, 101).used_g < 0);
+        CHECK(memory_usage(1024, 256).percent_g == 75.0);
+        LinkSample_g packet = {5, 2000, 250, 325, 1, 2, 4, 8, 1, 1, 2, 2};
+        LinkRates_g link = link_rates(packet, 5, 1000, 125, 25);
+        CHECK(link.rx_g == 125 && link.tx_g == 300 && link.errors_g == 3);
+        CHECK(link.drops_g == 12 && link.packets_g == 6);
+        CHECK(link_rates(packet, 4, 1000, 125, 25).rx_g == -1);
+        CHECK(link_rates(packet, 5, 1000, 251, 25).rx_g == -1);
+        CHECK(report_offset(20, 17, 7, 9) == 8 && report_offset(20, 17, 7, -9) == 0);
         Sample_g a[2] = {{.pid_g = 50, .start_g = 30}, {.pid_g = 51, .start_g = 40, .ppid_g = 50}};
         Target_g out[2] = {{0}};
         sl_Sample_g input = SLICE(Sample, a, 2);

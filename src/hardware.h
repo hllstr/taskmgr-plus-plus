@@ -11,9 +11,12 @@ typedef struct {
 static NetDetail netDetail[16];
 static void observeLink(int slot, const MIB_IF_ROW2 *m) {
     NetDetail *d = &netDetail[slot];
-    bool adjacent = d->luid.Value == m->InterfaceLuid.Value && d->stamp && now > d->stamp;
-    d->rx = adjacent && m->InOctets >= d->in ? rate_bytes(m->InOctets, d->in, now - d->stamp) : -1;
-    d->tx = adjacent && m->OutOctets >= d->out ? rate_bytes(m->OutOctets, d->out, now - d->stamp) : -1;
+    LinkSample_g sample = {m->InterfaceLuid.Value, now, m->InOctets, m->OutOctets, m->InErrors, m->OutErrors,
+                           m->InDiscards, m->OutDiscards, m->InUcastPkts, m->OutUcastPkts, m->InNUcastPkts,
+                           m->OutNUcastPkts};
+    LinkRates_g ratesNow = link_rates(sample, d->luid.Value, d->stamp, d->in, d->out);
+    d->rx = ratesNow.rx_g;
+    d->tx = ratesNow.tx_g;
     d->stamp = now;
     d->luid = m->InterfaceLuid;
     d->index = m->InterfaceIndex;
@@ -23,9 +26,9 @@ static void observeLink(int slot, const MIB_IF_ROW2 *m) {
     d->out = m->OutOctets;
     d->rxLink = m->ReceiveLinkSpeed;
     d->txLink = m->TransmitLinkSpeed;
-    d->errors = m->InErrors + m->OutErrors;
-    d->drops = m->InDiscards + m->OutDiscards;
-    d->packets = m->InUcastPkts + m->OutUcastPkts + m->InNUcastPkts + m->OutNUcastPkts;
+    d->errors = ratesNow.errors_g;
+    d->drops = ratesNow.drops_g;
+    d->packets = ratesNow.packets_g;
     copy(d->name, m->Alias);
     copy(d->model, m->Description);
 }

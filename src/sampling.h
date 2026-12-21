@@ -65,14 +65,8 @@ static void clearExits(void) {
     exitCursor = 0;
 }
 static void retire(Process *p) {
-    if (highlights && orderedPage() && ready && !hidden && !mini) {
-        int i = retired_slot(RECORDS, INTS(views, nv), p->key);
-        if (i >= 0) {
-            ExitRow *x = &exits[exitCursor++ % N(exits)];
-            *x = (ExitRow){.key = p->key, .until = now + 3000, .pid = p->pid, .position = i};
-            copy(x->name, processName(p));
-        }
-    }
+    exitCursor = record_departure(DEPARTED, exitCursor, RECORDS, INTS(views, nv), p->key, p->pid,
+                                  wideSpan(processName(p)), now, page, highlights, ready && !hidden && !mini);
     if (p->handle)
         CloseHandle(p->handle);
 }
@@ -346,8 +340,9 @@ static void measure(void) {
     }
     if (GlobalMemoryStatusEx(&mem)) {
         ramTotal = mem.ullTotalPhys;
-        ramUsed = ramTotal - mem.ullAvailPhys;
-        ramPct = 100. * ramUsed / ramTotal;
+        MemoryUse_g sample = memory_usage(mem.ullTotalPhys, mem.ullAvailPhys);
+        ramUsed = sample.used_g;
+        ramPct = sample.percent_g;
     }
     if (page == 1 || page == 8)
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
@@ -378,22 +373,21 @@ static void measure(void) {
     MEMSTEP("measure / process metrics");
     // The interface inventory changes far less often than its byte counters.
     static U nextScan;
-    static NET_LUID adapters[32];
+    static U adapters[32];
     static int adapterCount;
     if (now >= nextScan) {
         MIB_IF_TABLE2 *tab = NULL;
         if (GetIfTable2Ex(MibIfTableNormal, &tab) == NO_ERROR && tab) {
             int n = 0;
+            U found[N(adapters)];
             each (i, tab->NumEntries) {
                 MIB_IF_ROW2 *a = &tab->Table[i];
                 if (n < N(adapters) && a->Type != IF_TYPE_SOFTWARE_LOOPBACK &&
                     a->OperStatus == IfOperStatusUp && a->InterfaceAndOperStatusFlags.HardwareInterface) {
-                    if (n >= adapterCount || adapters[n].Value != a->InterfaceLuid.Value)
-                        startNet = 0;
-                    adapters[n++] = a->InterfaceLuid;
+                    found[n++] = a->InterfaceLuid.Value;
                 }
             }
-            if (n != adapterCount)
+            if (!adapter_inventory(KEYS(adapters, N(adapters)), adapterCount, KEYS(found, n)))
                 startNet = 0;
             adapterCount = n;
             FreeMibTable(tab);
@@ -407,7 +401,7 @@ static void measure(void) {
         each (i, adapterCount) {
             MIB_IF_ROW2 entry = {0};
             MIB_IF_ROW2 *a = &entry;
-            a->InterfaceLuid = adapters[i];
+            a->InterfaceLuid.Value = adapters[i];
             if (GetIfEntry2(a) != NO_ERROR || a->OperStatus != IfOperStatusUp)
                 continue;
             rx += a->InOctets;

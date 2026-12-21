@@ -77,3 +77,32 @@ export fn account_other(out: HeapBreakdown&, page: const HeapPage&, flags: Owner
     out.bytes[group] += size;
     out.total += size;
 }
+
+// Numeric ranges carry no dereferenceable pointers. Whole pages alone are
+// attributable. The host queries the region type for unresolved pages.
+struct BufferSpan { base: u64, bytes: u64, owner: u8 }
+export fn classify_pages(pages: PageOwner[:], addresses: const u64[:], spans: const BufferSpan[:],
+                         page_size: u32, stack_lo: u64, stack_hi: u64, include_shared: bool) {
+    assert(addresses.len == pages.len && page_size != 0);
+    for address, i in addresses {
+        if !include_shared && pages[i].shared { continue; }
+        var owner: u8 = 255;
+        for buffer in spans {
+            if buffer.base != 0 && buffer.bytes >= page_size && address >= buffer.base &&
+               address - buffer.base <= buffer.bytes - page_size {
+                owner = buffer.owner;
+                break;
+            }
+        }
+        if owner == 255 && address >= stack_lo && address < stack_hi { owner = 7; }
+        pages[i].index = owner;
+    }
+}
+export fn report_rows(stats: bool, map: bool, other: bool, modules: i32) -> i32 {
+    if stats && map { modules + 3 } else if stats && other { 21 } else { 20 }
+}
+export fn report_offset(total: i32, height: i32, offset: i32, step: i32) -> i32 {
+    let visible = if height > 5 { height - 5 } else { 1 };
+    let n = (offset as i64) + step;
+    if total <= visible || n < 0 { 0 } else if n > total - visible { total - visible } else { n as i32 }
+}

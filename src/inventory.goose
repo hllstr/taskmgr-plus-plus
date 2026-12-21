@@ -71,7 +71,7 @@ export fn clear_pulses(samples: Sample[:]) {
         samples[i].burstUntil = 0;
     }
 }
-export fn retired_slot(rows: const Record[:], view: const i32[:], key: u64) -> i32 {
+fn retired_slot(rows: const Record[:], view: const i32[:], key: u64) -> i32 {
     for j, i in view {
         if j >= 0 && j < rows.len && rows[j].child >= 0 && rows[j].key == key { return i as i32; }
     }
@@ -87,4 +87,47 @@ export fn expire_rows(dead: Departed[:], tick: u64) -> bool {
         }
     }
     changed
+}
+
+export fn record_departure(dead: Departed[:], next: i32, rows: const Record[:], view: const i32[:],
+                           key: u64, pid: u32, name: const u16[:], tick: u64, page: i32,
+                           enabled: bool, visible: bool) -> i32 {
+    if !enabled || !visible || (page != 0 && page != 5) || next < 0 || next >= dead.len { return next; }
+    let slot = retired_slot(rows, view, key);
+    if slot < 0 { return next; }
+    let n = if name.len < 96 { name.len } else { 95 };
+    dead[next] = Departed { key, tick + 3000, pid, slot, [0; 96] };
+    dead[next].name[..n].move_from(name[..n]);
+    if next + 1 == dead.len { 0 } else { next + 1 }
+}
+struct MemoryUse { used: f64, percent: f64 }
+export fn memory_usage(total: u64, available: u64) -> MemoryUse {
+    if total == 0 || available > total { return MemoryUse { -1.0, -1.0 }; }
+    let used = (total - available) as f64;
+    MemoryUse { used, 100.0 * used / total }
+}
+struct LinkSample {
+    id: u64, tick: u64, incoming: u64, outgoing: u64,
+    in_errors: u64, out_errors: u64, in_drops: u64, out_drops: u64,
+    in_packets: u64, out_packets: u64, in_other: u64, out_other: u64
+}
+struct LinkRates { rx: f64, tx: f64, errors: u64, drops: u64, packets: u64 }
+export fn link_rates(current: LinkSample, id: u64, tick: u64, rx: u64, tx: u64) -> LinkRates {
+    let adjacent = current.id == id && tick != 0 && current.tick > tick;
+    let incoming = if adjacent && current.incoming >= rx { rate_bytes(current.incoming, rx, current.tick - tick) }
+                   else { -1.0 };
+    let outgoing = if adjacent && current.outgoing >= tx { rate_bytes(current.outgoing, tx, current.tick - tick) }
+                   else { -1.0 };
+    LinkRates { incoming, outgoing, current.in_errors + current.out_errors, current.in_drops + current.out_drops,
+                current.in_packets + current.out_packets + current.in_other + current.out_other }
+}
+// Preserve the current baseline until the entire adapter scan has succeeded.
+export fn adapter_inventory(active: u64[:], count: i32, found: const u64[:]) -> bool {
+    assert(found.len <= active.len);
+    var same = count == found.len;
+    for id, i in found {
+        if active[i] != id { same = false; }
+        active[i] = id;
+    }
+    same
 }

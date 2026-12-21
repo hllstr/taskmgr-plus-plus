@@ -102,21 +102,37 @@ static void enterReport(void) {
     requestSample = true;
 }
 static int reportRows(void) {
-    // Last populated line in each Goose report, including its row zero.
-    if (page == STATISTICS && mapOpen)
-        return mapCount + 3;
-    return page == STATISTICS && otherOpen ? 21 : 20;
+    return report_rows(page == STATISTICS, mapOpen, otherOpen, mapCount);
 }
 static int reportMax(void) {
-    return max(0, reportRows() - max(1, Ht - 5));
+    return report_offset(reportRows(), Ht, 0, INT_MAX);
 }
 static void reportScroll(int delta) {
-    reportOffset = CLAMP(reportOffset + delta, 0, reportMax());
+    reportOffset = report_offset(reportRows(), Ht, reportOffset, delta);
     changed = true;
 }
-static bool fullPage(uintptr_t addr, const void *ptr, size_t bytes) {
-    uintptr_t start = (uintptr_t)ptr;
-    return ptr && bytes >= sys.dwPageSize && addr >= start && addr - start <= bytes - sys.dwPageSize;
+enum { SPAN_LIMIT = 8 + N(rawFrame) * (1 + R_SETS) };
+static int bufferSpans(BufferSpan_g *out) {
+    size_t bytes = (size_t)Wd * Ht * sizeof(Glyph);
+    int n = 0;
+#define SPAN(ptr, len, owner) out[n++] = (BufferSpan_g){(uintptr_t)(ptr), (len), (owner)}
+    SPAN(pr, MAXR * sizeof(*pr), MEM_PROCESSES);
+    SPAN(processNames, MAXR * sizeof(LongName), MEM_PROCESSES);
+    SPAN(rows, MAXR * sizeof(*rows), MEM_ROWS);
+    SPAN(arena, capacity * sizeof(W), MEM_ROWS);
+    SPAN(usage, MAXR * sizeof(*usage), MEM_HISTORY);
+    SPAN(historyNames, MAXR * sizeof(LongName), MEM_HISTORY);
+    SPAN(front, bytes, MEM_CELLS);
+    SPAN(back, bytes, MEM_CELLS);
+    if (rawOn)
+        each (i, N(rawFrame)) {
+            RawFrame *f = rawFrame + i;
+            SPAN(f->bytes, f->capacity, MEM_SENSORS);
+            each (k, R_SETS)
+                SPAN(f->table[k].rows, f->table[k].capacity * sizeof(RawRow), MEM_SENSORS);
+        }
+#undef SPAN
+    return n;
 }
 typedef struct {
     uintptr_t low, high;
@@ -129,28 +145,7 @@ typedef struct {
     unsigned cursor;
 } PageClassifier;
 
-static int pageOwner(PageClassifier *c, uintptr_t addr) {
-    // The process, history and row arrays each have a dedicated reservation.
-    if (fullPage(addr, pr, MAXR * sizeof(*pr)) || fullPage(addr, processNames, MAXR * sizeof(LongName)))
-        return MEM_PROCESSES;
-    if (fullPage(addr, rows, MAXR * sizeof(*rows)) || fullPage(addr, arena, capacity * sizeof(W)))
-        return MEM_ROWS;
-    if (fullPage(addr, usage, MAXR * sizeof(*usage)) || fullPage(addr, historyNames, MAXR * sizeof(LongName)))
-        return MEM_HISTORY;
-    size_t bytes = (size_t)Wd * Ht * sizeof(Glyph);
-    if (fullPage(addr, front, bytes) || fullPage(addr, back, bytes))
-        return MEM_CELLS;
-    if (rawOn)
-        each (i, 2) {
-            RawFrame *f = &rawFrame[i];
-            if (fullPage(addr, f->bytes, f->capacity))
-                return MEM_SENSORS;
-            each (k, R_SETS)
-                if (fullPage(addr, f->table[k].rows, f->table[k].capacity * sizeof(RawRow)))
-                    return MEM_SENSORS;
-        }
-    if (addr >= c->stackLo && addr < c->stackHi)
-        return MEM_STACK;
+static int regionOwner(PageClassifier *c, uintptr_t addr) {
     // Distinguish private executable image pages from unknown heap/other
     // pages. Only use the region type AFTER the working-set Shared bit.
     each (i, N(c->cache)) {
@@ -196,26 +191,35 @@ static bool residentSnapshot(Resident *out) {
         }
         // Allocate scratch after the snapshot so this pass cannot count
         // its own analysis buffer. Release it before any display formatting.
-        OtherPage *detailPages = otherOpen ? VirtualAlloc(NULL, ws->NumberOfEntries * sizeof(OtherPage),
+        size_t privateCount = 0;
+        if (otherOpen)
+            for (ULONG_PTR i = 0; i < ws->NumberOfEntries; i++)
+                privateCount += !ws->WorkingSetInfo[i].Shared;
+        OtherPage *detailPages = otherOpen ? VirtualAlloc(NULL, max(privateCount, 1) * sizeof(OtherPage),
                                                           MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
                                            : NULL;
         int numOther = 0;
         PageClassifier c = {0};
         GetCurrentThreadStackLimits(&c.stackLo, &c.stackHi);
         c.image = GetModuleHandleW(NULL);
+        BufferSpan_g spans[SPAN_LIMIT];
+        int spanCount = bufferSpans(spans);
         PageOwner_g batch[256];
+        U addresses[N(batch)];
         int filled = 0;
         for (ULONG_PTR i = 0; i < ws->NumberOfEntries; i++) {
             PSAPI_WORKING_SET_BLOCK p = ws->WorkingSetInfo[i];
-            int owner = MEM_OTHER;
-            if (!p.Shared || mapOpen) {
-                uintptr_t addr = (uintptr_t)p.VirtualPage * sys.dwPageSize;
-                owner = pageOwner(&c, addr);
-            }
-            if (!p.Shared && detailPages && owner == MEM_OTHER)
-                detailPages[numOther++].addr = (uintptr_t)p.VirtualPage * sys.dwPageSize;
-            batch[filled++] = (PageOwner_g){(uint8_t)owner, p.Shared != 0};
+            addresses[filled] = (U)p.VirtualPage * sys.dwPageSize;
+            batch[filled++] = (PageOwner_g){MEM_OTHER, p.Shared != 0};
             if (filled == N(batch) || i + 1 == ws->NumberOfEntries) {
+                classify_pages(SLICE(PageOwner, batch, filled), KEYS(addresses, filled),
+                               SLICE(BufferSpan, spans, spanCount), sys.dwPageSize, c.stackLo, c.stackHi, mapOpen);
+                each (j, filled) {
+                    if (batch[j].index_g == 255)
+                        batch[j].index_g = (uint8_t)regionOwner(&c, addresses[j]);
+                    if (detailPages && !batch[j].shared_g && batch[j].index_g == MEM_OTHER)
+                        detailPages[numOther++].addr = addresses[j];
+                }
                 count_pages((ResidentBytes_g *)out, SLICE(ModuleBytes, memoryMap, mapOpen ? mapCount : 0),
                             SLICE(PageOwner, batch, filled), sys.dwPageSize);
                 filled = 0;
