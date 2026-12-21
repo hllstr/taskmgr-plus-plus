@@ -41,10 +41,14 @@ struct HitContext {
 enum Route {
     Ignore, Pick, Dismiss, Minimize, Maximize, Close, Command, Licenses, Map, Other, SortMap,
     Refresh, CopyReport, RejectFreeze, Capture, Frozen, Live, Mini, Palette, SelectTile,
-    Search, HardwareThumb, HardwareScroll, Help, Page, Tile, Sort, Regroup, Row, Open
+    Search, HardwareThumb, HardwareScroll, Help, Page, Tile, Sort, Regroup, Row, Open,
+    Theme, Zoom, StopWaiting, Release, ClearSearch, Menu, ReportScroll, Panel, Reveal, End, Mark, Remember
 }
 struct Dispatch { state: Screen, route: Route, value: i32 }
 export fn route_hit(screen: Screen, id: i32, c: HitContext) -> Dispatch {
+    hit_event(screen, id, c)
+}
+fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
     var s = screen;
     let p = s.page;
     let report = report_page(p);
@@ -126,4 +130,89 @@ export fn popup_choice(mode: i32, options: i32, group: bool) -> PopupChoice {
     if mode == D_REDUCE_REVIEW { return PopupChoice.Reduction; }
     if mode == D_TASK_REVIEW || mode == D_TASK_RESULT { return PopupChoice.Task; }
     if group { PopupChoice.Group } else { PopupChoice.Command }
+}
+
+// Keyboard and pointer input share a single dispatch contract. Apply the
+// state once, before effects which may synchronously send window messages.
+export fn route_key(screen: Screen, k: i32, ctrl: bool, shift: bool, n: Navigation, c: HitContext) -> Dispatch {
+    var s = screen;
+    if k == f8_key || (k == escape_key && n.mini) { return Dispatch { s, Route.Mini, 0 }; }
+    if k == f10_key && !shift { return Dispatch { s, Route.Close, 0 }; }
+    if n.mini { return Dispatch { s, Route.Ignore, 0 }; }
+    if ctrl {
+        if k == 'T' { return Dispatch { s, Route.Theme, 0 }; }
+        if k == 187 || k == 107 { return Dispatch { s, Route.Zoom, 1 }; }
+        if k == 189 || k == 109 { return Dispatch { s, Route.Zoom, -1 }; }
+        if k == '0' || k == 96 { return Dispatch { s, Route.Zoom, 0 }; }
+    }
+    if k == escape_key {
+        if n.waiting { return Dispatch { s, Route.StopWaiting, 0 }; }
+        if n.page == 11 && n.other { return Dispatch { s, Route.Other, 0 }; }
+        if n.page == 11 && n.map { return Dispatch { s, Route.Map, 0 }; }
+        if n.holding { return Dispatch { s, Route.Release, 0 }; }
+        if n.searching { s.selected = 0; s.frozen = false; s.hold = 0; s.top = 0; s.refresh = true;
+            return Dispatch { s, Route.ClearSearch, 0 }; }
+        if n.page == 1 && n.detail { s.detail = -1; return Dispatch { s, Route.Ignore, 0 }; }
+        return Dispatch { s, Route.Ignore, 0 };
+    }
+    if k == f1_key { return Dispatch { s, Route.Help, 0 }; }
+    if k == tab_key {
+        let step: i32 = if shift { n.pages - 1 } else { 1 };
+        return Dispatch { s, Route.Page, (n.page + step) % n.pages };
+    }
+    if k == f3_key || k == 191 { return hit_event(s, 7, c); }
+    if k == f5_key { return hit_event(s, 14, c); }
+    if k == f6_key { return hit_event(s, 5, c); }
+    if k == f10_key || k == menu_key { return Dispatch { s, Route.Menu, 0 }; }
+    if ctrl {
+        if !shift && k == 'R' { return Dispatch { s, Route.Command, A_REDUCE }; }
+        if k == 'K' { return hit_event(s, 12, c); }
+        if k == 'N' { return Dispatch { s, Route.Command, A_RUN }; }
+        if k == 'B' { return hit_event(s, 4, c); }
+    }
+    if n.page == 11 || n.page == 12 {
+        if !ctrl && k == 'L' && n.page == 12 { return hit_event(s, 19, c); }
+        if !ctrl && k == 'O' { return Dispatch { s, Route.Other, 0 }; }
+        if !ctrl && k == 'M' { return Dispatch { s, Route.Map, 0 }; }
+        if !ctrl && k == 'S' { return Dispatch { s, Route.SortMap, 0 }; }
+        if ctrl && k == 'C' { return Dispatch { s, Route.CopyReport, 0 }; }
+        if k == enter_key { return Dispatch { s, Route.Page, if n.page == 12 { 11 } else { 12 } }; }
+        let delta = movement(k, n.height, n.count);
+        if delta != 0 { return Dispatch { s, Route.ReportScroll, delta }; }
+        return Dispatch { s, Route.Ignore, 0 };
+    }
+    if k == enter_key { return Dispatch { s, Route.Open, 0 }; }
+    if n.page == 9 && (k == 219 || k == 221) { return Dispatch { s, Route.Command, if k == 221 { A_NEXT } else { A_PREV } }; }
+    let horizontal = k == left_key || k == right_key;
+    let delta = movement(k, n.height, n.count);
+    if n.page == 1 {
+        if n.detail && movement(k, 1, 1) != 0 { return Dispatch { s, Route.HardwareScroll, delta }; }
+        let step: i32 = if k == left_key { -1 } else if k == right_key { 1 }
+                        else if k == up_key { -2 } else if k == down_key { 2 } else { 0 };
+        s.panel = (n.panel + step + 8) % 8;
+        if n.detail { s.detail = s.panel; }
+        return Dispatch { s, Route.Panel, if n.detail && horizontal { 1 } else { 0 } };
+    }
+    if horizontal { return hit_event(s, if k == left_key { 8 } else { 9 }, c); }
+    if k == home_key { s.cursor = 0; return Dispatch { s, Route.Reveal, 0 }; }
+    if k == end_key { s.cursor = n.count - 1; return Dispatch { s, Route.Reveal, 0 }; }
+    if delta != 0 { s.cursor = n.cursor + delta; return Dispatch { s, Route.Reveal, 0 }; }
+    if n.page == 0 || n.page == 5 {
+        if k == f9_key || k == delete_key { return Dispatch { s, Route.End, if shift { 1 } else { 0 } }; }
+        if k == space_key { return Dispatch { s, Route.Mark, 0 }; }
+        return Dispatch { s, Route.Remember, 0 };
+    }
+    Dispatch { s, Route.Reveal, 0 }
+}
+export fn search_changed(screen: Screen) -> Screen {
+    var s = screen;
+    reset_view(s);
+    s.refresh = true;
+    s
+}
+export fn panel_scroll(offset: i32, count: i32, visible: i32, plot: i32, value: i32, thumb: bool) -> i32 {
+    let last = if count > visible { count - visible } else { 0 };
+    if !thumb { return within(offset + value, 0, last); }
+    let track = if visible > 1 { visible - 1 } else { 1 };
+    last * within(value - plot - 7, 0, track) / track
 }

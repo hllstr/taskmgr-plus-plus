@@ -29,13 +29,6 @@ struct Navigation {
     detail: bool, mini: bool, waiting: bool, other: bool, map: bool,
     holding: bool, searching: bool
 }
-enum Intent {
-    Ignore, Mini, Quit, ChangeTheme, Zoom { delta: i32 }, StopWaiting, Other, Map, SortMap,
-    CopyReport, Release, ClearSearch, CloseDetail, Help, Page { index: i32 },
-    Hit { id: i32 }, Menu, Reduce, Run, Sidebar, ReportScroll { delta: i32 },
-    Open, LogStep { forward: bool }, HardwareScroll { delta: i32 },
-    Panel { index: i32, reset: bool }, Select { index: i32 }, EndTask, Mark, Remember
-}
 fn within(value: i32, low: i32, high: i32) -> i32 {
     if value < low { low } else if value > high { high } else { value }
 }
@@ -51,72 +44,6 @@ export fn interacting_key(k: i32, shift: bool) -> bool {
 export fn repeatable(k: i32) -> bool {
     k == up_key || k == down_key || k == left_key || k == right_key ||
     k == backspace_key || k == prior_key || k == next_key
-}
-export fn key_intent(k: i32, ctrl: bool, shift: bool, n: Navigation) -> Intent {
-    if k == f8_key || (k == escape_key && n.mini) { return Intent.Mini; }
-    if k == f10_key && !shift { return Intent.Quit; }
-    if n.mini { return Intent.Ignore; }
-    if ctrl {
-        if k == 'T' { return Intent.ChangeTheme; }
-        if k == 187 || k == 107 { return Intent.Zoom { 1 }; }
-        if k == 189 || k == 109 { return Intent.Zoom { -1 }; }
-        if k == '0' || k == 96 { return Intent.Zoom { 0 }; }
-    }
-    if k == escape_key {
-        if n.waiting { return Intent.StopWaiting; }
-        if n.page == 11 && n.other { return Intent.Other; }
-        if n.page == 11 && n.map { return Intent.Map; }
-        if n.holding { return Intent.Release; }
-        if n.searching { return Intent.ClearSearch; }
-        if n.page == 1 && n.detail { return Intent.CloseDetail; }
-        return Intent.Ignore;
-    }
-    if k == f1_key { return Intent.Help; }
-    if k == tab_key {
-        let step: i32 = if shift { n.pages - 1 } else { 1 };
-        return Intent.Page { (n.page + step) % n.pages };
-    }
-    if k == f3_key || k == 191 { return Intent.Hit { 7 }; }
-    if k == f5_key { return Intent.Hit { 14 }; }
-    if k == f6_key { return Intent.Hit { 5 }; }
-    if k == f10_key || k == menu_key { return Intent.Menu; }
-    if ctrl {
-        if !shift && k == 'R' { return Intent.Reduce; }
-        if k == 'K' { return Intent.Hit { 12 }; }
-        if k == 'N' { return Intent.Run; }
-        if k == 'B' { return Intent.Sidebar; }
-    }
-    if n.page == 11 || n.page == 12 {
-        if !ctrl && k == 'L' && n.page == 12 { return Intent.Hit { 19 }; }
-        if !ctrl && k == 'O' { return Intent.Other; }
-        if !ctrl && k == 'M' { return Intent.Map; }
-        if !ctrl && k == 'S' { return Intent.SortMap; }
-        if ctrl && k == 'C' { return Intent.CopyReport; }
-        if k == enter_key { return Intent.Page { if n.page == 12 { 11 } else { 12 } }; }
-        let delta = movement(k, n.height, n.count);
-        if delta != 0 { return Intent.ReportScroll { delta }; }
-        return Intent.Ignore;
-    }
-    if k == enter_key { return Intent.Open; }
-    if n.page == 9 && (k == 219 || k == 221) { return Intent.LogStep { k == 221 }; }
-    let horizontal = k == left_key || k == right_key;
-    let delta = movement(k, n.height, n.count);
-    if n.page == 1 {
-        if n.detail && movement(k, 1, 1) != 0 { return Intent.HardwareScroll { delta }; }
-        let step: i32 = if k == left_key { -1 } else if k == right_key { 1 }
-                        else if k == up_key { -2 } else if k == down_key { 2 } else { 0 };
-        return Intent.Panel { (n.panel + step + 8) % 8, n.detail && horizontal };
-    }
-    if horizontal { return Intent.Hit { if k == left_key { 8 } else { 9 } }; }
-    if k == home_key { return Intent.Select { 0 }; }
-    if k == end_key { return Intent.Select { n.count - 1 }; }
-    if delta != 0 { return Intent.Select { n.cursor + delta }; }
-    if n.page == 0 || n.page == 5 {
-        if k == f9_key || k == delete_key { return Intent.EndTask; }
-        if k == space_key { return Intent.Mark; }
-        return Intent.Remember;
-    }
-    Intent.Select { n.cursor }
 }
 struct Viewport { cursor: i32, top: i32 }
 export fn viewport(cursor: i32, top: i32, count: i32, height: i32, reveal: bool) -> Viewport {
@@ -134,7 +61,7 @@ export fn sort_choice(page: i32, prev: i32, desc: bool, col: i32) -> SortChoice 
 struct Preferences {
     style: i32, seconds: i32, font: i32, heat: bool, freeze: bool, highlights: bool, adaptive: bool
 }
-export fn preferences(p: Preferences, option: i32) -> Preferences {
+fn preferences(p: Preferences, option: i32) -> Preferences {
     var next = p;
     next.font = within(p.font, 12, 22);
     next.style = within(p.style, 0, 2);
@@ -153,4 +80,39 @@ export fn preferences(p: Preferences, option: i32) -> Preferences {
 }
 export fn zoom(size: i32, step: i32) -> i32 {
     if step == 0 { 14 } else { within(size + step, 12, 22) }
+}
+
+enum SettingEffect { None, Theme, Release, Pulses, Font, Resize, Save, Reset, Folder, Trace }
+struct SettingChange { state: Preferences, effect: SettingEffect }
+export fn change_setting(p: Preferences, id: i32) -> SettingChange {
+    let effect = match id {
+        0 => SettingEffect.Theme, 3 => SettingEffect.Resize, 5 => SettingEffect.Save,
+        6 => SettingEffect.Reset, 7 => SettingEffect.Folder, 8 => SettingEffect.Trace,
+        9 => SettingEffect.Font, 10 => SettingEffect.Release, 11 => SettingEffect.Pulses,
+        _ => SettingEffect.None
+    };
+    SettingChange { preferences(p, id), effect }
+}
+
+// Preserve the profile key names and Windows integer parsing behavior.
+extern fn profile_number(section: const u8[:], key: const u8[:], fallback: i32) -> i32;
+extern fn save_number(path: const u16[:], section: const u8[:], key: const u8[:], value: i32) -> bool;
+export fn load_settings() -> Preferences {
+    let raw = Preferences {
+        profile_number("Graphs", "Style", 0), profile_number("Graphs", "Seconds", 60),
+        profile_number("Appearance", "Font", 14), profile_number("Appearance", "Heatmap", 1) != 0,
+        profile_number("Monitoring", "AutoFreeze", 1) != 0, profile_number("Monitoring", "Highlights", 1) != 0,
+        profile_number("Monitoring", "Adaptive", 1) != 0
+    };
+    preferences(raw, -1)
+}
+fn flag_number(on: bool) -> i32 { if on { 1 } else { 0 } }
+export fn save_settings(path: const u16[:], p: Preferences) -> bool {
+    save_number(path, "Appearance", "Font", p.font) &&
+    save_number(path, "Appearance", "Heatmap", flag_number(p.heat)) &&
+    save_number(path, "Graphs", "Style", p.style) &&
+    save_number(path, "Graphs", "Seconds", p.seconds) &&
+    save_number(path, "Monitoring", "AutoFreeze", flag_number(p.freeze)) &&
+    save_number(path, "Monitoring", "Highlights", flag_number(p.highlights)) &&
+    save_number(path, "Monitoring", "Adaptive", flag_number(p.adaptive))
 }

@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
 static int cx = 0, cy = 0;
+gs_i32 profile_number(sl_u8 group, sl_u8 name, gs_i32 fallback) {
+    W section[32], key[32];
+    decodeText(section, N(section), group);
+    decodeText(key, N(key), name);
+    return (int)GetPrivateProfileIntW(section, key, fallback, cfg);
+}
+uint8_t save_number(sl_u16 path, sl_u8 group, sl_u8 name, gs_i32 value) {
+    if (path.len < 2 || path.data[path.len - 1])
+        return false;
+    W section[32], key[32], number[24];
+    decodeText(section, N(section), group);
+    decodeText(key, N(key), name);
+    fmt(number, L"%d", value);
+    return WritePrivateProfileStringW(section, key, number, (const W *)path.data) != 0;
+}
 static void config(bool write) {
     if (write) {
-        W tmp[680], s[50];
+        W tmp[680];
         fmt(tmp, L"%ls.%lu.tmp", cfg, GetCurrentProcessId());
         if (GetFileAttributesW(cfg) != INVALID_FILE_ATTRIBUTES && !CopyFileW(cfg, tmp, FALSE)) {
             failure(L"Save", GetLastError());
             return;
         }
         bool ok = WritePrivateProfileStringW(L"Appearance", L"Theme", iniName, tmp);
-        fmt(s, L"%d", fontSize);
-        ok &= WritePrivateProfileStringW(L"Appearance", L"Font", s, tmp);
         ok &= WritePrivateProfileStringW(L"Appearance", L"Typeface", faces[faceIndex], tmp);
-        fmt(s, L"%d", heat ? 1 : 0);
-        ok &= WritePrivateProfileStringW(L"Appearance", L"Heatmap", s, tmp);
-        fmt(s, L"%d", graphmode);
-        ok &= WritePrivateProfileStringW(L"Graphs", L"Style", s, tmp);
-        fmt(s, L"%d", span);
-        ok &= WritePrivateProfileStringW(L"Graphs", L"Seconds", s, tmp);
-        ok &= WritePrivateProfileStringW(L"Monitoring", L"AutoFreeze", autoFreeze ? L"1" : L"0", tmp);
-        ok &= WritePrivateProfileStringW(L"Monitoring", L"Highlights", highlights ? L"1" : L"0", tmp);
-        ok &= WritePrivateProfileStringW(L"Monitoring", L"Adaptive", adaptive ? L"1" : L"0", tmp);
+        ok &= save_settings((sl_u16){(gs_u16 *)tmp, wcslen(tmp) + 1}, currentPreferences());
         WritePrivateProfileStringW(NULL, NULL, NULL, tmp);
         if (ok && MoveFileExW(tmp, cfg, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             toast(L"Settings saved.");
@@ -35,14 +40,7 @@ static void config(bool write) {
     each (i, N(faces))
         if (!_wcsicmp(faces[i], chosen))
             faceIndex = i;
-    fontSize = GetPrivateProfileIntW(L"Appearance", L"Font", 14, cfg);
-    autoFreeze = GetPrivateProfileIntW(L"Monitoring", L"AutoFreeze", 1, cfg) != 0;
-    highlights = GetPrivateProfileIntW(L"Monitoring", L"Highlights", 1, cfg) != 0;
-    adaptive = GetPrivateProfileIntW(L"Monitoring", L"Adaptive", 1, cfg) != 0;
-    heat = GetPrivateProfileIntW(L"Appearance", L"Heatmap", 1, cfg) != 0;
-    graphmode = GetPrivateProfileIntW(L"Graphs", L"Style", 0, cfg);
-    span = GetPrivateProfileIntW(L"Graphs", L"Seconds", 60, cfg);
-    updatePreferences(-1);
+    applyPreferences(load_settings());
     colors();
 }
 static void syncLayout(void) {
@@ -106,12 +104,9 @@ static void choose(void) {
     case PopupChoice_g_Ignore_g_k: return;
     case PopupChoice_g_Search_g_k:
         copy(query, entry);
-        top = cur = 0;
-        keySel = 0;
-        unlockOrder();
+        applyScreen(search_changed(screenState()));
         clearExits();
         clearPopup();
-        refresh = true;
         return;
     case PopupChoice_g_Run_g_k: {
         W path[2048];
@@ -140,13 +135,39 @@ static void help(void) {
     startPopup(HELP, L"Help    /    Keyboard shortcuts", -1, -1);
     shortcut_help();
 }
-static void hit(int id, bool twice) {
+static HitContext_g hitContext(void) {
+    return (HitContext_g){overlay != 0, nv, ncol, PAGE_COUNT, pageRows(), cy, hwVisible};
+}
+static void dispatchInput(Dispatch_g d, bool twice) {
     changed = true;
-    HitContext_g ctx = {overlay != 0, nv, ncol, PAGE_COUNT, pageRows(), cy, hwVisible};
-    Dispatch_g d = route_hit(screenState(), id, ctx);
     int v = d.value_g;
     applyScreen(d.state_g);
     switch (d.route_g.tag) {
+    case Route_g_Ignore_g_k: return;
+    case Route_g_Theme_g_k: setOption(0); return;
+    case Route_g_Zoom_g_k: zoomFont(v); return;
+    case Route_g_StopWaiting_g_k: releaseTask(); return;
+    case Route_g_Release_g_k: releaseHold(); return;
+    case Route_g_ClearSearch_g_k: query[0] = 0; clearExits(); return;
+    case Route_g_Menu_g_k: menuOpen(MENU, -1, -1); return;
+    case Route_g_ReportScroll_g_k: reportScroll(v); return;
+    case Route_g_Panel_g_k:
+        if (v) hwOffset = 0;
+        metricsUI();
+        return;
+    case Route_g_Reveal_g_k: reveal(); return;
+    case Route_g_End_g_k:
+    case Route_g_Mark_g_k:
+    case Route_g_Remember_g_k: {
+        Row *r = selected();
+        if (!r) { reveal(); return; }
+        targetKey = r->key;
+        if (d.route_g.tag == Route_g_End_g_k)
+            endSelection(v != 0);
+        else if (d.route_g.tag == Route_g_Mark_g_k && r->child >= 0)
+            action(A_MARK);
+        return;
+    }
     case Route_g_Pick_g_k: choice = v; choose(); return;
     case Route_g_Dismiss_g_k: clearPopup(); return;
     case Route_g_Minimize_g_k: ShowWindow(win, SW_MINIMIZE); return;
@@ -256,6 +277,9 @@ static void hit(int id, bool twice) {
     }
     }
 }
+static void hit(int id, bool twice) {
+    dispatchInput(route_hit(screenState(), id, hitContext()), twice);
+}
 static void inputKey(int k) {
     changed = true;
     bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
@@ -297,66 +321,7 @@ static void inputKey(int k) {
     Navigation_g nav = {page, PAGE_COUNT, hardware ? hwVisible : pageRows(), cur,
                         hardware ? hwCount : onReport() ? reportRows() : nv, panel,
                         detail >= 0, mini, task.watching, otherOpen, mapOpen, holdUntil != 0, *query != 0};
-    Intent_g request = key_intent(k, ctrl, shift, nav);
-    switch (request.tag) {
-    case Intent_g_Mini_g_k: changeMini(); break;
-    case Intent_g_Quit_g_k: PostMessageW(win, WM_CLOSE, 0, 0); break;
-    case Intent_g_ChangeTheme_g_k: setOption(0); break;
-    case Intent_g_Zoom_g_k: zoomFont(request.u.v_Zoom_g.delta_g); break;
-    case Intent_g_StopWaiting_g_k: releaseTask(); break;
-    case Intent_g_Other_g_k: toggleOther(); break;
-    case Intent_g_Map_g_k: toggleMap(); break;
-    case Intent_g_SortMap_g_k: sortMap(); break;
-    case Intent_g_CopyReport_g_k: copyReport(); break;
-    case Intent_g_Release_g_k: releaseHold(); break;
-    case Intent_g_ClearSearch_g_k:
-        query[0] = 0;
-        keySel = 0;
-        unlockOrder();
-        clearExits();
-        top = 0;
-        refresh = true;
-        break;
-    case Intent_g_CloseDetail_g_k: detail = -1; break;
-    case Intent_g_Help_g_k: help(); break;
-    case Intent_g_Page_g_k: pageTo(request.u.v_Page_g.index_g); break;
-    case Intent_g_Hit_g_k: hit(request.u.v_Hit_g.id_g, false); break;
-    case Intent_g_Menu_g_k: menuOpen(MENU, -1, -1); break;
-    case Intent_g_Reduce_g_k: action(A_REDUCE); break;
-    case Intent_g_Run_g_k: action(A_RUN); break;
-    case Intent_g_Sidebar_g_k: collapse = !collapse; break;
-    case Intent_g_ReportScroll_g_k: reportScroll(request.u.v_ReportScroll_g.delta_g); break;
-    case Intent_g_Open_g_k: hit(11, true); break;
-    case Intent_g_LogStep_g_k: action(request.u.v_LogStep_g.forward_g ? A_NEXT : A_PREV); break;
-    case Intent_g_HardwareScroll_g_k: hwScroll(request.u.v_HardwareScroll_g.delta_g); break;
-    case Intent_g_Panel_g_k:
-        if (request.u.v_Panel_g.reset_g)
-            hwOffset = 0;
-        panel = request.u.v_Panel_g.index_g;
-        if (detail >= 0)
-            detail = panel;
-        metricsUI();
-        break;
-    case Intent_g_Select_g_k:
-        cur = request.u.v_Select_g.index_g;
-        reveal();
-        break;
-    case Intent_g_EndTask_g_k:
-    case Intent_g_Mark_g_k:
-    case Intent_g_Remember_g_k: {
-        Row *r = selected();
-        if (!r) {
-            reveal();
-            break;
-        }
-        targetKey = r->key;
-        if (request.tag == Intent_g_EndTask_g_k)
-            endSelection(shift);
-        else if (request.tag == Intent_g_Mark_g_k && r->child >= 0)
-            action(A_MARK);
-        break;
-    }
-    }
+    dispatchInput(route_key(screenState(), k, ctrl, shift, nav, hitContext()), false);
 }
 #ifdef QA
 static int cadence(U t) {

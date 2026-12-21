@@ -37,16 +37,17 @@ static HardwareView detailView;
 #define hwOffset (detailView.offset)
 #define hwPlot (detailView.plot)
 #define hwVisible (detailView.visible)
+#ifdef QA
 static int hwMax(void) {
     return max(0, hwCount - hwVisible);
 }
+#endif
 static void hwScroll(int amount) {
-    hwOffset = CLAMP(hwOffset + amount, 0, hwMax());
+    hwOffset = panel_scroll(hwOffset, hwCount, hwVisible, hwPlot, amount, false);
     changed = true;
 }
 static void hwScrollTo(int y) {
-    int track = max(1, hwVisible - 1), start = hwPlot + 7;
-    hwOffset = hwMax() * CLAMP(y - start, 0, track) / track;
+    hwOffset = panel_scroll(hwOffset, hwCount, hwVisible, hwPlot, y, true);
     changed = true;
 }
 

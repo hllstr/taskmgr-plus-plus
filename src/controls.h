@@ -412,8 +412,7 @@ static void changeService(int cmd) {
         toast(L"Request sent to %ls.", svcTarget);
     refresh = true;
 }
-static void updatePreferences(int id) {
-    Preferences_g next = preferences(currentPreferences(), id);
+static void applyPreferences(Preferences_g next) {
     graphmode = next.style_g;
     span = next.seconds_g;
     fontSize = next.font_g;
@@ -423,41 +422,43 @@ static void updatePreferences(int id) {
     adaptive = next.adaptive_g;
 }
 static void setOption(int id) {
-    updatePreferences(id);
-    switch (id) {
-    case 0:
+    SettingChange_g effect = change_setting(currentPreferences(), id);
+    applyPreferences(effect.state_g);
+    switch (effect.effect_g.tag) {
+    case SettingEffect_g_None_g_k: break;
+    case SettingEffect_g_Theme_g_k:
         nextTheme();
         colors();
         toast(L"Theme    %ls", iniName);
         break;
-    case 10:
+    case SettingEffect_g_Release_g_k:
         releaseHold();
         break;
-    case 11:
+    case SettingEffect_g_Pulses_g_k:
         clearExits();
         clear_pulses(SAMPLES);
         break;
-    case 9:
+    case SettingEffect_g_Font_g_k:
         nextFont();
         break;
-    case 3:
+    case SettingEffect_g_Resize_g_k:
         setFont();
         syncLayout();
         break;
-    case 5:
+    case SettingEffect_g_Save_g_k:
         config(true);
         break;
-    case 6:
+    case SettingEffect_g_Reset_g_k:
         copy(iniName, L"Carbon");
         faceIndex = 0;
         colors();
         setFont();
         syncLayout();
         break;
-    case 7:
+    case SettingEffect_g_Folder_g_k:
         shell(folder, NULL);
         break;
-    case 8:
+    case SettingEffect_g_Trace_g_k:
         if (ownedSession) {
             stopIO();
             toast(L"Per-process I/O monitoring off.");
