@@ -73,18 +73,16 @@ gs_i32 read_path(gs_i32 index, sl_u16 out) {
     DWORD size = (DWORD)out.len;
     return h && QueryFullProcessImageNameW(h, 0, (W *)out.data, &size) ? (int)size : 0;
 }
-static void processData(void) {
-    bool grouped = !page && !sortcol;
-    // Each header needs at least two members. Commit address space lazily.
-    int bound = grouped ? min(MAXR, count + count / 2) : count;
+static void processData(PagePlan_g plan) {
+    int bound = plan.capacity_g;
     while (rowsHigh < bound) {
         growTable(rows, rowsHigh, sizeof(*rows));
         rowsHigh += 128;
     }
     process_rows(SAMPLES, SLICE(Record, rows, count), SLICE(Traffic, rates, ownedSession ? count : 0),
-                 page == 5, wallClock);
+                 plan.details_g, wallClock);
     nrows = assemble(SAMPLES, SLICE(Record, rows, bound), KEYS(pins, np), KEYS(collapsed, ncollapsed),
-                     INTS(ngroup, N(ngroup)), now, highlights, grouped, *query != 0, ncol);
+                     INTS(ngroup, N(ngroup)), now, highlights, plan.grouped_g, *query != 0, ncol);
 }
 // Read only known Win10 startup status records. Do not create/replace Run
 // commands. An unknown format is delegated to the Windows Settings UI.
@@ -121,9 +119,7 @@ static void startupData(void) {
             if (res != ERROR_SUCCESS || !x || (ty != REG_SZ && ty != REG_EXPAND_SZ))
                 continue;
             cmd[b / 2] = 0;
-            Row *r = appendRow(uid(name, 3 + k), name);
-            startup_row((Record_g *)r, k, readStatus(k, name));
-            cell(r, 3, cmd);
+            startup_entry(k, readStatus(k, name), wideSpan(name), wideSpan(cmd));
         }
         RegCloseKey(h);
     }
@@ -142,9 +138,9 @@ static void startupData(void) {
                 if ((data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) ||
                     !_wcsicmp(data.cFileName, L"desktop.ini"))
                     continue;
-                Row *r = appendRow(uid(data.cFileName, 20 + k), data.cFileName);
-                startup_row((Record_g *)r, 3 + k, readStatus(3 + k, data.cFileName));
-                printcol(r, 3, 0, L"%ls\\%ls", path2, data.cFileName);
+                W command[MAX_PATH * 2 + 2];
+                fmt(command, L"%ls\\%ls", path2, data.cFileName);
+                startup_entry(3 + k, readStatus(3 + k, data.cFileName), wideSpan(data.cFileName), wideSpan(command));
             } while (FindNextFileW(h, &data));
             FindClose(h);
         }
@@ -202,18 +198,12 @@ static void connections(void) {
                 lp = a->dwLocalPort;
                 l = a->ucLocalAddr;
             }
-            int a = findProc(pid);
-            W local[96] = {0}, remote[96] = {0}, addr[64] = {0};
-            InetNtopW(af, l, addr, N(addr));
-            fmt(local, v6 ? L"[%ls]:%u" : L"%ls:%u", addr, ntohs((USHORT)lp));
-            if (tcp && state != 2) {
-                InetNtopW(af, r, addr, N(addr));
-                fmt(remote, v6 ? L"[%ls]:%u" : L"%ls:%u", addr, ntohs((USHORT)rp));
-            }
-            Row *row = appendRow(uid(remote, uid(local, pid * 4 + t)), a >= 0 ? processName(pr + a) : L"System");
-            connection_row((Record_g *)row, pid, t, state);
-            cell(row, 3, local);
-            cell(row, 4, remote);
+            W local[64] = {0}, remote[64] = {0};
+            InetNtopW(af, l, local, N(local));
+            if (r)
+                InetNtopW(af, r, remote, N(remote));
+            network_entry(SAMPLES, pid, t, state, nativeText(local), nativeText(remote),
+                          ntohs((USHORT)lp), ntohs((USHORT)rp));
         }
         free(buf);
     }
@@ -234,10 +224,8 @@ static void services(void) {
                 break;
             each (i, n) {
                 ENUM_SERVICE_STATUS_PROCESSW *z = data + i;
-                Row *r = appendRow(uid(z->lpServiceName, 9), z->lpServiceName);
-                service_row((Record_g *)r, z->ServiceStatusProcess.dwCurrentState,
-                            z->ServiceStatusProcess.dwProcessId);
-                cell(r, 3, z->lpDisplayName);
+                service_entry(wideSpan(z->lpServiceName), wideSpan(z->lpDisplayName),
+                              z->ServiceStatusProcess.dwCurrentState, z->ServiceStatusProcess.dwProcessId);
             }
             if (ok || !n)
                 break;
@@ -258,27 +246,18 @@ static void users(void) {
         W *name = NULL;
         DWORD b = 0, s = sessions[i].SessionId;
         api_WTSQuerySessionInformationW(NULL, s, WTSUserName, &name, &b);
-        Row *r = appendRow((U)s + 1, name && *name ? name : L"System");
+        session_entry(wideSpan(name), wideSpan(sessions[i].pWinStationName), s,
+                      sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected);
         if (name)
             api_WTSFreeMemory(name);
-        session_row((Record_g *)r, s, sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected);
-        cell(r, 6, sessions[i].pWinStationName);
     }
     api_WTSFreeMemory(sessions);
     session_totals(RECORDS, SAMPLES);
 }
 static int eventLevel, eventHours;
 static void events(void) {
-    W filter[200];
-    fmt(filter, L"*[System[%ls%ls%ls]]",
-        eventLevel == 1   ? L"Level<=2"
-        : eventLevel == 2 ? L"Level=3"
-                          : L"Level>=0",
-        eventHours ? L" and TimeCreated[timediff(@SystemTime) <= " : L"",
-        eventHours == 1 ? L"3600000]"
-        : eventHours    ? L"86400000]"
-                        : L"");
-    EVT_HANDLE result = eventApi() ? api_EvtQuery(NULL, logNames[eventKind], filter,
+    Words_g filter = log_query(eventLevel, eventHours);
+    EVT_HANDLE result = eventApi() ? api_EvtQuery(NULL, logNames[eventKind], (W *)filter.units_g.e,
                                                    EvtQueryChannelPath | EvtQueryReverseDirection) : NULL;
     if (!result) {
         copy(emptymessage, L"Event log unavailable.");
@@ -301,10 +280,9 @@ static void events(void) {
                 W date[48];
                 fmt(date, L"%04d-%02d-%02d  %02d:%02d:%02d", ts.wYear, ts.wMonth, ts.wDay, ts.wHour,
                     ts.wMinute, ts.wSecond);
-                Row *r = appendRow(data[EvtSystemEventRecordId].UInt64Val, date);
-                event_row((Record_g *)r, data[EvtSystemLevel].ByteVal, data[EvtSystemEventID].UInt16Val);
-                cell(r, 3, data[EvtSystemProviderName].StringVal);
-                cell(r, 4, logNames[eventKind]);
+                log_entry(data[EvtSystemEventRecordId].UInt64Val, wideSpan(date), data[EvtSystemLevel].ByteVal,
+                          data[EvtSystemEventID].UInt16Val, wideSpan(data[EvtSystemProviderName].StringVal),
+                          wideSpan(logNames[eventKind]));
             }
             api_EvtClose(ev[i]);
         }
@@ -361,47 +339,31 @@ static void tabdata(void) {
     used = 1;
     copy(emptymessage, L"No matches");
     table_layout(page);
-    switch (page) {
-    case 0:
-    case 5:
-        processData();
+    PagePlan_g plan = table_plan(page, sortcol, count, MAXR, *query != 0);
+    switch (plan.source_g.tag) {
+    case Source_g_Processes_g_k:
+        processData(plan);
         MEMSTEP("processData");
         break;
-    case 1:
-        break;
-    case 2:
+    case Source_g_History_g_k:
         each (i, nu)
-            appendRow(i + 1, historyName(usage + i));
+            history_entry(i, wideSpan(historyName(usage + i)));
         history_rows(RECORDS, SLICE(Totals, usage, nu));
         break;
-    case 3:
-        startupData();
-        break;
-    case 4:
-        users();
-        break;
-    case 6:
-        services();
-        break;
-    case 7:
-        connections();
-        break;
-    case 8:
+    case Source_g_Startup_g_k: startupData(); break;
+    case Source_g_Sessions_g_k: users(); break;
+    case Source_g_Services_g_k: services(); break;
+    case Source_g_Network_g_k: connections(); break;
+    case Source_g_System_g_k:
         gpuTemperature();
         system_rows(sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
                     cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
         break;
-    case 9:
-        events();
-        break;
-    case STATISTICS:
-    case ABOUT:
-        break;
-    case 10:
-        settings_rows(currentPreferences(), faceIndex == 0, ownedSession);
-        break;
+    case Source_g_Events_g_k: events(); break;
+    case Source_g_Settings_g_k: settings_rows(currentPreferences(), faceIndex == 0, ownedSession); break;
+    default: break;
     }
-    if (page != 0 && page != 5 && query[0])
+    if (plan.filter_g)
         filter_rows(RECORDS, ncol);
 }
 
@@ -453,6 +415,15 @@ static void rebuildView(void) {
 static void buildRows(void) {
     tabdata();
     trimText();
+    int retained = retained_rows(nrows, count, rowsHigh);
+    if (retained < rowsHigh && sys.dwPageSize) {
+        // VirtualFree rounds its start down. Align upward past any live record.
+        size_t pageBytes = sys.dwPageSize;
+        size_t begin = ((size_t)retained * sizeof(Row) + pageBytes - 1) / pageBytes * pageBytes;
+        size_t end = (size_t)rowsHigh * sizeof(Row);
+        if (begin < end && VirtualFree((BYTE *)rows + begin, end - begin, MEM_DECOMMIT))
+            rowsHigh = retained;
+    }
 #ifdef HEAP_DIAG
     static const char *const mark[PAGE_COUNT] = {
         "Processes",   "Performance", "App history", "startupData", "users",      "Details", "services",

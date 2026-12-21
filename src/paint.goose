@@ -36,6 +36,50 @@ fn put_style(ink: u32[:], paper: u32[:], slot: i64, fg: u32, bg: u32) {
     ink[slot] = fg;
     paper[slot] = bg;
 }
+// Themes are file names relative to the themes directory.
+export fn usable_theme(name: const u16[:]) -> bool {
+    if name.len == 0 { return false; }
+    for c in name {
+        if c == 92 || c == 47 || c == 58 || c == 42 || c == 63 { return false; }
+    }
+    true
+}
+
+// FindFirstFile can match short names. Require a non-empty stem that
+// fits the preference buffer, including the terminating zero.
+export fn theme_stem(file: const u16[:], capacity: i32) -> i32 {
+    var end: i64 = 0;
+    for c, i in file { if c == 46 { end = i; } }
+    if end == 0 || end >= capacity { return 0; }
+    end as i32
+}
+struct ThemeSource { preset: i32, reset: bool }
+export fn theme_source(index: i32, exists: bool) -> ThemeSource {
+    if index >= 0 { return ThemeSource { index, false }; }
+    // Custom palettes inherit missing fields from the second built-in.
+    if exists { ThemeSource { 1, false } } else { ThemeSource { 0, true } }
+}
+
+// The preset format is RRGGBB. GDI expects 00BBGGRR. Missing optional
+// colors keep their sentinel until build_palette resolves the defaults.
+fn theme_rgb(input: const u16[:], fallback: u32) -> u32 {
+    if input.len != 6 { return fallback; }
+    var color: u32 = 0;
+    for c in input {
+        let digit = if c >= 48 && c <= 57 { c - 48 }
+                    else if c >= 65 && c <= 70 { c - 55 }
+                    else if c >= 97 && c <= 102 { c - 87 }
+                    else { return fallback; };
+        color = (color << 4) | digit;
+    }
+    color
+}
+export fn theme_color(input: const u16[:], fallback: u32) -> u32 {
+    let rgb = theme_rgb(input, fallback);
+    if rgb == 0xffffffff { return rgb; }
+    ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255)
+}
+
 export fn build_palette(c: u32[:], ink: u32[:], paper: u32[:]) -> bool {
     let classic = c[GOOD] == 0xffffffff;
     let thermal = !classic && c[WARN] != 0xffffffff && c[CRIT] != 0xffffffff;

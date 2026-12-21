@@ -513,8 +513,7 @@ static void slowCounters(void) {
         return;
     begin_gpu(SAMPLES, nativeInventory, highlights);
 
-    memset(engineName, 0, sizeof(engineName));
-    memset(engineLoad, 0, sizeof(engineLoad));
+    reset_engines((sl_f64){engineLoad, N(engineLoad)}, SLICE(EngineName, engineName, N(engineName)));
     clearDiskDetails();
     numDisks = 0;
     shared = dedicated = sysGpu = diskPct = drate = dwrite = -1;

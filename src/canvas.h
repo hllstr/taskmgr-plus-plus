@@ -120,18 +120,9 @@ static void popupGrid(void) {
     noteOffset = v.scroll_g;
 }
 static void writeStatus(void) {
-    if (task.watching && !overlay) {
-        copy(statline, task.progress);
+    if (transient_status((sl_u16){(gs_u16 *)statline, N(statline)}, task.watching, overlay != 0,
+                         now, noticeEnd, wideSpan(task.progress), wideSpan(notice), wideSpan(query), nv))
         return;
-    }
-    if (now < noticeEnd) {
-        copy(statline, notice);
-        return;
-    }
-    if (query[0]) {
-        fmt(statline, L"Filter  %.110ls    /    %d rows    Esc  Clear", query, nv);
-        return;
-    }
     Row *item = page == 3 ? selected() : NULL;
     Footer_g data = {page, nv, pids, threadcount, nm, refreshMs, span, graphmode,
                      item ? (int)item->val[1] : -1, eventKind, eventLevel, eventHours, eventOffset,
@@ -212,99 +203,64 @@ static void paintGrid(void) {
     _Static_assert(sizeof(Glyph) == sizeof(gs_u32), "Grid stride");
     dirty_grid((sl_u32){(gs_u32 *)front, Wd * Ht}, (sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, Ht);
 }
-static void pixels(HDC dc, int x, int y, int w, int h, COLORREF color) {
+typedef struct {
+    HDC dc;
+    HFONT current;
+    int spacing[1024];
+} PaintSession;
+
+uint8_t gdi_text(gs_u64 token, gs_i32 x, gs_i32 y, gs_u32 style, uint8_t bold, sl_u16 text) {
+    PaintSession *p = (PaintSession *)(uintptr_t)token;
+    if (style >= N(ink) || text.len <= 0 || text.len > N(p->spacing))
+        return false;
+    RECT clip = {x, y, x + (int)text.len * cw, y + ch};
+    if (!RectVisible(p->dc, &clip))
+        return false;
+    HFONT desired = bold && strongFont ? strongFont : font;
+    if (desired != p->current) {
+        SelectObject(p->dc, desired);
+        p->current = desired;
+    }
+    SetBkColor(p->dc, paper[style]);
+    SetTextColor(p->dc, ink[style]);
+    ExtTextOutW(p->dc, x, y + (ch - fontHeight) / 2, ETO_OPAQUE | ETO_CLIPPED, &clip,
+                (const W *)text.data, (UINT)text.len, p->spacing);
+    return true;
+}
+void gdi_rect(gs_u64 token, gs_i32 x, gs_i32 y, gs_i32 w, gs_i32 h, gs_u32 style) {
+    PaintSession *p = (PaintSession *)(uintptr_t)token;
+    if (style >= N(ink))
+        return;
     RECT r = {x, y, x + w, y + h};
-    SetDCBrushColor(dc, color);
-    FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
-}
-static bool customChar(W u) {
-    return (u >= 0x2581 && u <= 0x2588) || (u >= 0x2800 && u < 0x2900) || u == L'▰' || u == L'⌄' ||
-           u == L'▪' || u == L'▏' || u == L'▬';
-}
-static void symbol(HDC dc, int x, int y, W u, COLORREF color) {
-    if (u == L'▬') {
-        pixels(dc, x, y + ch / 3, cw, max(2, ch / 3), color);
-    } else if (u >= 0x2581 && u <= 0x2588) {
-        int hh = ((u - 0x2580) * ch + 4) / 8;
-        pixels(dc, x, y + ch - hh, max(1, cw - 1), hh, color);
-    } else if (u >= 0x2800 && u < 0x2900) {
-        int mask[] = {1, 2, 4, 64, 8, 16, 32, 128}, q = max(1, cw / 4);
-        each (j, 8)
-            if ((u - 0x2800) & mask[j])
-                pixels(dc, x + cw / 5 + (j / 4) * cw / 2, y + ch / 10 + (j % 4) * ch / 4, q, q, color);
-    } else if (u == L'▰') {
-        int size = max(1, cw / 4);
-        each (j, 3)
-            pixels(dc, x + j * (size + 1), y + ch * 3 / 4 - (j + 1) * ch / 6, size, (j + 1) * ch / 6,
-                   color);
-    } else if (u == L'⌄') {
-        for (int i = 0; i < 3; i++)
-            pixels(dc, x + cw / 2 - 3 + i, y + ch / 2 - 1 + i, 7 - i * 2, 1, color);
-    } else if (u == L'▪')
-        pixels(dc, x + 1, y + ch / 2 - cw / 3, cw - 2, cw - 2, color);
-    else
-        pixels(dc, x, y + 2, max(1, cw / 4), ch - 4, color);
+    SetDCBrushColor(p->dc, ink[style]);
+    FillRect(p->dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
 }
 static void drawWindow(HDC dc, PAINTSTRUCT ps) {
-    if (front && font && Wd && Ht) {
-        HGDIOBJ old = SelectObject(dc, font);
-        HFONT activeFont = font;
-        SetBkMode(dc, OPAQUE);
-        int d[1024];
-        W s[1024];
-        each (i, Wd)
-            d[i] = cw;
-        const int firstCell = max(0, ps.rcPaint.left / cw),
-                  last = min(Wd, (ps.rcPaint.right + cw - 1) / cw);
-        for (int y = max(0, ps.rcPaint.top / ch); y < min(Ht, (ps.rcPaint.bottom + ch - 1) / ch); y++) {
-            RECT stripe = {firstCell * cw, y * ch, last * cw, (y + 1) * ch};
-            if (!RectVisible(dc, &stripe))
-                continue;
-            Glyph *a = front + y * Wd;
-            int from = firstCell;
-            int to = last;
-            while (from < to) {
-                int c = a[from].c, j = from;
-                bool hasSymbols = false;
-                while (j < to && a[j].c == c) {
-                    W u = a[j].u;
-                    if (customChar(u)) {
-                        hasSymbols = true;
-                        u = L' ';
-                    }
-                    s[j - from] = u;
-                    j++;
-                }
-                RECT r = {from * cw, y * ch, j * cw, (y + 1) * ch};
-                if (!RectVisible(dc, &r)) {
-                    from = j;
-                    continue;
-                }
-                bool emph =
-                    c == 3 || c == 9 || c == 14 || c == 17 || (c >= 32 && c <= 39) || c == 58 || c == 59;
-                HFONT desired = (emph && strongFont) ? strongFont : font;
-                if (desired != activeFont) {
-                    SelectObject(dc, desired);
-                    activeFont = desired;
-                }
-                SetBkColor(dc, paper[c]);
-                SetTextColor(dc, ink[c]);
-                ExtTextOutW(dc, r.left, r.top + (ch - fontHeight) / 2, ETO_OPAQUE | ETO_CLIPPED, &r, s,
-                            j - from, d);
-                if (hasSymbols)
-                    for (int k = from; k < j; k++)
-                        if (customChar(a[k].u))
-                            symbol(dc, k * cw, r.top, a[k].u, ink[c]);
-                from = j;
-            }
-        }
-        SetBkColor(dc, paper[0]);
-        RECT edge = {Wd * cw, 0, pxw, pxh};
-        ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &edge, NULL, 0, NULL);
-        edge = (RECT){0, Ht * ch, pxw, pxh};
-        ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &edge, NULL, 0, NULL);
-        SelectObject(dc, old);
+    if (!front || !font || !Wd || !Ht)
+        return;
+    PaintSession target;
+    target.dc = dc;
+    target.current = font;
+    W text[N(target.spacing)];
+    HGDIOBJ old = SelectObject(dc, font);
+    SetBkMode(dc, OPAQUE);
+    int firstCell = max(0, ps.rcPaint.left / cw);
+    int last = min(Wd, (ps.rcPaint.right + cw - 1) / cw);
+    each (i, last - firstCell)
+        target.spacing[i] = cw;
+    for (int y = max(0, ps.rcPaint.top / ch); y < min(Ht, (ps.rcPaint.bottom + ch - 1) / ch); y++) {
+        RECT stripe = {firstCell * cw, y * ch, last * cw, (y + 1) * ch};
+        if (last > firstCell && RectVisible(dc, &stripe))
+            paint_strip((uintptr_t)&target, stripe.left, stripe.top, cw, ch,
+                        (sl_u32){(gs_u32 *)(front + y * Wd + firstCell), last - firstCell},
+                        (sl_u16){(gs_u16 *)text, N(text)});
     }
+    SetBkColor(dc, paper[0]);
+    RECT edge = {Wd * cw, 0, pxw, pxh};
+    ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &edge, NULL, 0, NULL);
+    edge = (RECT){0, Ht * ch, pxw, pxh};
+    ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &edge, NULL, 0, NULL);
+    SelectObject(dc, old);
 }
 static void paintWindow(void) {
     PAINTSTRUCT ps;

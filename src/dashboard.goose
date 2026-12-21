@@ -2,6 +2,7 @@
 import details;
 import monitor;
 import session;
+import text;
 
 struct Dashboard {
     seconds: u64, cpu: f64, ram: f64, gpu: f64, disk: f64,
@@ -66,6 +67,30 @@ struct Footer {
 fn row_hint(first: i32, height: i32, count: i32, hint: const u8[:]) -> Words {
     let last = if first + height < count { first + height } else { count };
     literal_text(str("Rows ", first + 1, "–", last, " of ", count, "    /    ", hint))
+}
+// Transient status can be longer than a normal Words cell. Fill the
+// caller's UTF-16 line directly and preserve complete surrogate pairs.
+fn status_part(dst: u16[:], start: i64, src: const u16[:]) -> i64 {
+    if start >= dst.len { return start; }
+    let room = dst.len - start - 1;
+    var count = if src.len < room { src.len } else { room };
+    if count > 0 && high_surrogate(src[count - 1]) { count--; }
+    dst[start..start + count].move_from(src[..count]);
+    dst[start + count] = 0;
+    start + count
+}
+export fn transient_status(dst: u16[:], watching: bool, popup: bool, now: u64, until: u64,
+                           progress: const u16[:], notice: const u16[:], query: const u16[:], rows: i32) -> bool {
+    if watching && !popup { status_part(dst, 0, progress); return true; }
+    if now < until { status_part(dst, 0, notice); return true; }
+    if query.len == 0 { return false; }
+    let prefix = literal_text("Filter  ");
+    let tail = literal_text(str("    /    ", rows, " rows    Esc  Clear"));
+    let head = status_part(dst, 0, prefix.units[..entry_end(prefix.units)]);
+    let n = if query.len < 110 { query.len } else { 110 };
+    let end = status_part(dst, head, query[..n]);
+    status_part(dst, end, tail.units[..entry_end(tail.units)]);
+    true
 }
 export fn status_text(s: Footer, time: Words) -> Words {
     if s.page == 0 || s.page == 5 {

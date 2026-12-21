@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Headless build: exercise production models against local Windows APIs.
 // No modifications to services, startup, user data or unrelated processes.
+#include "fixtures.h"
 static FILE *report;
 static int errors;
 #define CHECK(expr)                                                                                        \

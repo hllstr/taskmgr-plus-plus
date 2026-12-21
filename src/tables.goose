@@ -4,6 +4,7 @@ import dashboard;
 import details;
 import navigation;
 import text;
+import inventory;
 
 // All page layouts are defined here, including pages backed by Windows
 // providers. The host copies the schema once, before collecting any rows.
@@ -94,6 +95,9 @@ export fn history_rows(rows: Record[:], history: const Totals[:]) {
 }
 
 export fn startup_row(row: Record&, scope: i32, status: i32) {
+    startup_fields(row, scope, status);
+}
+fn startup_fields(row: Record&, scope: i32, status: i32) {
     row.ref = scope;
     row.val[1] = status;
     row.text[1] = store_utf8(match status { 1 => "Enabled", -1 => "Disabled", _ => "Registered" });
@@ -102,6 +106,9 @@ export fn startup_row(row: Record&, scope: i32, status: i32) {
     });
 }
 export fn service_row(row: Record&, state: i32, pid: u32) {
+    service_fields(row, state, pid);
+}
+fn service_fields(row: Record&, state: i32, pid: u32) {
     row.ref = state;
     row.pid = pid;
     row.text[1] = store_utf8(match state {
@@ -111,6 +118,9 @@ export fn service_row(row: Record&, state: i32, pid: u32) {
     if pid != 0 { number_cell(row, 2, pid); }
 }
 export fn connection_row(row: Record&, pid: u32, protocol: i32, state: u32) {
+    network_fields(row, pid, protocol, state);
+}
+fn network_fields(row: Record&, pid: u32, protocol: i32, state: u32) {
     row.pid = pid;
     number_cell(row, 1, pid);
     row.text[2] = store_utf8(match protocol { 0 => "TCP4", 1 => "TCP6", 2 => "UDP4", _ => "UDP6" });
@@ -121,6 +131,9 @@ export fn connection_row(row: Record&, pid: u32, protocol: i32, state: u32) {
     });
 }
 export fn event_row(row: Record&, level: i32, id: u32) {
+    event_fields(row, level, id);
+}
+fn event_fields(row: Record&, level: i32, id: u32) {
     row.val[0] = row.key;
     row.text[1] = store_utf8(match level { 1 => "Critical", 2 => "Error", 3 => "Warning", _ => "Information" });
     number_cell(row, 2, id);
@@ -130,6 +143,9 @@ export fn event_row(row: Record&, level: i32, id: u32) {
 // Match each process once, independent of the number of WTS sessions.
 extern fn process_session(pid: u32) -> i64;
 export fn session_row(row: Record&, session: u32, active: bool, disconnected: bool) {
+    session_fields(row, session, active, disconnected);
+}
+fn session_fields(row: Record&, session: u32, active: bool, disconnected: bool) {
     number_cell(row, 1, session);
     row.text[2] = store_utf8(if active { "Active" } else if disconnected { "Disconnected" } else { "Other" });
 }
@@ -196,9 +212,92 @@ export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degr
         let disk = system_space(letter);
         if !disk.present { continue; }
         let free = suffix(human_size(disk.available, false), " available of ");
-        var name: u8[>..] = [];
-        name.push(letter as u8);
-        format(name, ":\\");
+        let name: u8[3] = [letter as u8, 58, 92];
         system_line(name, join_text(free, human_size(disk.total, false)), 0);
     }
+}
+
+// The native enumerators lend the original strings for one call. Convert
+// them directly to arena offsets, including command lines longer than Words.
+fn named_record(key: u64, name: const u16[:]) -> Record {
+    var r = default<Record>();
+    r.key = key;
+    r.ref = -1;
+    r.show = true;
+    r.text[0] = store_units(name);
+    r
+}
+export fn history_entry(index: i32, name: const u16[:]) {
+    let row = named_record((index as u64) + 1, name);
+    publish_row(row);
+}
+export fn startup_entry(scope: i32, state: i32, name: const u16[:], command: const u16[:]) {
+    let seed = if scope < 3 { 3 + scope } else { 17 + scope };
+    var row = named_record(hash_label(name, seed as u64), name);
+    startup_fields(row, scope, state);
+    row.text[3] = store_units(command);
+    publish_row(row);
+}
+export fn service_entry(name: const u16[:], label: const u16[:], state: i32, pid: u32) {
+    var row = named_record(hash_label(name, 9), name);
+    service_fields(row, state, pid);
+    row.text[3] = store_units(label);
+    publish_row(row);
+}
+export fn session_entry(name: const u16[:], station: const u16[:], session: u32,
+                        active: bool, disconnected: bool) {
+    var row = named_record((session as u64) + 1, name);
+    if name.len == 0 { row.text[0] = store_utf8("System"); }
+    session_fields(row, session, active, disconnected);
+    row.text[6] = store_units(station);
+    publish_row(row);
+}
+fn endpoint(addr: Words, port: u16, v6: bool) -> Words {
+    let host = if v6 { suffix(join_text(literal_text("["), addr), "]:") } else { suffix(addr, ":") };
+    join_text(host, digits(port))
+}
+export fn network_entry(samples: const Sample[:], pid: u32, protocol: i32, state: u32,
+                        local: Words, remote: Words, local_port: u16, remote_port: u16) {
+    let v6 = protocol % 2 != 0;
+    let a = endpoint(local, local_port, v6);
+    let b = if protocol < 2 && state != 2 { endpoint(remote, remote_port, v6) } else { default<Words>() };
+    let seed = hash_label(a.units[..entry_end(a.units)], pid * 4 + (protocol as u32));
+    var row = default<Record>();
+    row.key = hash_label(b.units[..entry_end(b.units)], seed);
+    row.show = true;
+    row.ref = -1;
+    let i = lookup_pid(samples, pid);
+    row.text[0] = if i >= 0 { process_name(i, 0) } else { store_utf8("System") };
+    network_fields(row, pid, protocol, state);
+    row.text[3] = store_words(a);
+    row.text[4] = store_words(b);
+    publish_row(row);
+}
+export fn log_query(level: i32, hours: i32) -> Words {
+    let condition = match level { 1 => "Level<=2", 2 => "Level=3", _ => "Level>=0" };
+    let time = match hours {
+        0 => "", 1 => " and TimeCreated[timediff(@SystemTime) <= 3600000]",
+        _ => " and TimeCreated[timediff(@SystemTime) <= 86400000]"
+    };
+    literal_text(str("*[System[", condition, time, "]]"))
+}
+export fn log_entry(key: u64, date: const u16[:], level: i32, id: u32, source: const u16[:], log: const u16[:]) {
+    var row = named_record(key, date);
+    event_fields(row, level, id);
+    row.text[3] = store_units(source);
+    row.text[4] = store_units(log);
+    publish_row(row);
+}
+enum Source { None, Processes, History, Startup, Sessions, Services, Network, System, Events, Settings }
+struct PagePlan { source: Source, filter: bool, grouped: bool, details: bool, capacity: i32 }
+export fn table_plan(page: i32, sort: i32, processes: i32, limit: i32, query: bool) -> PagePlan {
+    let data = match page {
+        0, 5 => Source.Processes, 2 => Source.History, 3 => Source.Startup, 4 => Source.Sessions,
+        6 => Source.Services, 7 => Source.Network, 8 => Source.System, 9 => Source.Events,
+        10 => Source.Settings, _ => Source.None
+    };
+    let grouped = page == 0 && sort == 0;
+    let required = if grouped { processes + processes / 2 } else { processes };
+    PagePlan { data, query && page != 0 && page != 5, grouped, page == 5,
+               if required < limit { required } else { limit } }
 }

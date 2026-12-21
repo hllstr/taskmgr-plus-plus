@@ -142,11 +142,6 @@ static void failure(const W *what, DWORD err) {
 static sl_u16 wideSpan(const W *s) {
     return (sl_u16){(gs_u16 *)s, s ? wcslen(s) : 0};
 }
-#ifdef QA
-static int has(U *a, int n, U key) {
-    return key_index((sl_u64){(gs_u64 *)a, n}, key);
-}
-#endif
 static void toggle(U *a, int *n, U key) {
     *n = toggle_key((sl_u64){(gs_u64 *)a, MAXR}, *n, key);
 }
@@ -156,25 +151,6 @@ static U uid(const W *s, U seed) {
 static U t64(FILETIME ft) {
     return (U)ft.dwHighDateTime << 32 | ft.dwLowDateTime;
 }
-#ifdef QA
-static void schema(const W *labels, const int *sz, int count) {
-    static W tmp[600];
-    copy(tmp, labels);
-    W *next = tmp;
-    ncol = count;
-    each (i, count) {
-        cols[i] = next;
-        widths[i] = sz[i];
-        W *p = wcschr(next, L'|');
-        if (p) {
-            *p = 0;
-            next = p + 1;
-        }
-    }
-}
-#define columns(labels, ...)                                                                               \
-    schema(L##labels, (int[]){__VA_ARGS__}, (int)(sizeof((int[]){__VA_ARGS__}) / sizeof(int)))
-#endif
 // Reserve addresses once. Commit only the required UTF-16 pages and release
 // surplus pages after a large table is replaced by a much smaller one.
 #define TEXT_UNITS (MAXR * 4096)
@@ -212,14 +188,6 @@ gs_i32 append_units(sl_u16 source, gs_i32 grow) {
     arena[used++] = 0;
     return offset;
 }
-static int put(const W *s) {
-    sl_u16 input = wideSpan(s);
-    int offset = append_units(input, 0);
-    if (offset >= 0)
-        return offset;
-    int cap = text_capacity(used, input.len + 1, TEXT_UNITS);
-    return cap ? append_units(input, cap) : 0;
-}
 static Row *allocateRow(void) {
     static Row discard;
     if (nrows < MAXR && nrows >= rowsHigh) {
@@ -232,36 +200,9 @@ static Row *allocateRow(void) {
 void publish_row(Record_g *row) {
     memcpy(allocateRow(), row, sizeof(Row));
 }
-static Row *appendRow(U key, const W *s) {
-    Row *r = allocateRow();
-    *r = (Row){.key = key, .family = nrows - 1, .show = true, .ref = -1};
-    r->text[0] = put(s);
-    return r;
-}
-static void cell(Row *r, int col, const W *value) {
-    r->text[col] = put(value);
-}
 static W *value(Row *r, int col) {
     return arena + r->text[col];
 }
-static void printcol(Row *r, int col, double val, const W *pattern, ...) {
-    W buf[512];
-    va_list ap;
-    va_start(ap, pattern);
-    vswprintf(buf, N(buf), pattern, ap);
-    va_end(ap);
-    buf[N(buf) - 1] = 0;
-    r->val[col] = val;
-    cell(r, col, buf);
-}
-#ifdef QA
-static void bytescol(Row *r, int c, double b, bool rate) {
-    Words_g text = byte_label(b, rate);
-    cell(r, c, (const W *)text.units_g.e);
-    r->val[c] = b;
-}
-#endif
-
 static void tabdata(void);
 static void pageTo(int next);
 static void buildRows(void);

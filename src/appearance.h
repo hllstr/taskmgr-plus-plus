@@ -24,10 +24,10 @@ static void nextTheme(void) {
         do {
             if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                 continue;
-            W *suffix = wcsrchr(f.cFileName, L'.');
-            if (!suffix || suffix == f.cFileName || suffix - f.cFileName >= N(iniName))
+            int stem = theme_stem(wideSpan(f.cFileName), N(iniName));
+            if (!stem)
                 continue;
-            *suffix = 0;
+            f.cFileName[stem] = 0;
             if (presetIndex(f.cFileName) >= 0 || (index < 0 && _wcsicmp(f.cFileName, iniName) <= 0))
                 continue;
             if (!next[0] || _wcsicmp(f.cFileName, next) < 0)
@@ -40,23 +40,18 @@ static void nextTheme(void) {
 static void colors(void) {
     enum { ROLE_COUNT = N(roleNames) };
     _Static_assert(ROLE_COUNT == 17, "palette keys out of sync");
-    if (!*iniName || wcspbrk(iniName, L"\\/:*?"))
+    if (!usable_theme(wideSpan(iniName)))
         copy(iniName, L"Carbon");
     fmt(theme, L"%ls\\themes\\%ls.ini", folder, iniName);
-    int pi = presetIndex(iniName);
     bool exists = GetFileAttributesW(theme) != INVALID_FILE_ATTRIBUTES;
-    if (pi < 0 && !exists) {
-        pi = 0;
+    ThemeSource_g src = theme_source(presetIndex(iniName), exists);
+    if (src.reset_g)
         copy(iniName, presets[0].name);
-    }
     COLORREF c[ROLE_COUNT];
     each (i, ROLE_COUNT) {
-        DWORD a = presets[pi >= 0 ? pi : 1].rgb[i];
-        W s[20];
-        if (exists && GetPrivateProfileStringW(L"Colors", roleNames[i], L"", s, N(s), theme) == 6 &&
-            wcsspn(s, L"0123456789abcdefABCDEF") == 6)
-            a = wcstoul(s, NULL, 16);
-        c[i] = a == 0xffffffff ? CLR_INVALID : RGB((a >> 16) & 255, (a >> 8) & 255, a & 255);
+        W value[20];
+        DWORD n = exists ? GetPrivateProfileStringW(L"Colors", roleNames[i], L"", value, N(value), theme) : 0;
+        c[i] = theme_color((sl_u16){(gs_u16 *)value, n}, presets[src.preset_g].rgb[i]);
     }
     thermalColors = build_palette((sl_u32){(gs_u32 *)c, N(c)}, (sl_u32){(gs_u32 *)ink, N(ink)},
                                   (sl_u32){(gs_u32 *)paper, N(paper)});

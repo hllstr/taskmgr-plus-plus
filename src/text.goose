@@ -79,3 +79,13 @@ fn store_units(source: const u16[:]) -> i32 {
     if pos > 0 { pos } else { 0 }
 }
 fn store_z(units: const u16[:]) -> i32 { store_units(units[..entry_end(units)]) }
+
+// Leave one normal process view ready when a large page closes. A block
+// holds 128 records. Release whole OS pages only, never a live row.
+export fn retained_rows(active: i32, processes: i32, high: i32) -> i32 {
+    if active < 0 || processes < 0 || high < 384 { return high; }
+    let normal = processes + processes / 2;
+    let required = if normal > active { normal } else { active };
+    let keep = (required + 127) / 128 * 128;
+    if keep + 128 <= high { keep } else { high }
+}

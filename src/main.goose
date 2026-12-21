@@ -10,6 +10,7 @@ import actions;
 import navigation;
 import interaction;
 import grid;
+import raster;
 import tables;
 import details;
 import statistics;
@@ -58,17 +59,19 @@ export fn remember() {
     if npoints < 600 { npoints++; }
 }
 fn level(value: i64, scale: i64) -> i64 { if value < 0 { 0 } else { (value * scale + 50) / 100 } }
-fn bar(line: u8[>..]&, v: i64, mode: i64) {
-    if mode == 2 {
-        let symbols = " .:-=+*#@";
-        line.push(symbols[v]);
-    } else if mode == 1 {
-        let s = match v { 0 => " ", 1 => "⣀", 2 => "⣤", 3 => "⣦", 4 => "⣶", 5 => "⣷", 6 => "⣾", 7 => "⣿", _ => "⣿" };
-        line.append(s);
-    } else {
-        let s = match v { 0 => " ", 1 => "▁", 2 => "▂", 3 => "▃", 4 => "▄", 5 => "▅", 6 => "▆", 7 => "▇", _ => "█" };
-        line.append(s);
+fn bar_glyph(value: i64, mode: i64) -> u16 {
+    let v = if value < 0 { 0 } else if value > 8 { 8 } else { value };
+    if mode == 2 { return " .:-=+*#@"[v]; }
+    if mode == 1 {
+        let levels: u16[9] = [32, 0x28c0, 0x28e4, 0x28e6, 0x28f6, 0x28f7, 0x28fe, 0x28ff, 0x28ff];
+        return levels[v];
     }
+    if v == 0 { 32 } else { (0x2580 + v) as u16 }
+}
+fn plot_cell(surface: Surface&, x: i64, y: i64, style: i64, code: u16) {
+    if x < 0 || y < 0 || x >= surface.stride { return; }
+    let i = y * surface.stride + x;
+    if i < surface.pixels.len { surface.pixels[i] = ((style as u32) << 16) | code; }
 }
 fn reading(cv: Canvas&, k: i64, x: i64, y: i64, w: i64, focus: bool, show: bool) {
     let state = reading_level(cv, k, metric(k));
@@ -87,9 +90,6 @@ fn graph(cv: Canvas&, k: i64, x: i64, y: i64, w: i64, h: i64, focus: bool) {
     let cpu_temp = k == 6 && cpu_colors(cv);
     let same_source = k != 6 || thermal_source == cv.state.cpuGraph;
     for j in h {
-        var line: u8[>..] = [];
-        var start = 0;
-        var ink = -1;
         let base = if focus { 44 } else { 40 };
         for i in w {
             let age = (w - 1 - i) * span / w;
@@ -98,15 +98,8 @@ fn graph(cv: Canvas&, k: i64, x: i64, y: i64, w: i64, h: i64, focus: bool) {
             let l = level(v, h * 8) - (h - j - 1) * 8;
             let signal = if cpu_temp { temperature_level(v) } else { signal_level(k, v) };
             let next = if cpu_temp || signal >= 2 || i == w - 1 { base + signal } else { base };
-            if next != ink {
-                if i > start { draw_txt(cv.surface, x + start, y + j, i - start, ink, line); }
-                line = [];
-                start = i;
-                ink = next;
-            }
-            bar(line, if l < 0 { 0 } else if l > 8 { 8 } else { l }, mode);
+            plot_cell(cv.surface, x + i, y + j, next, bar_glyph(l, mode));
         }
-        draw_txt(cv.surface, x + start, y + j, w - start, ink, line);
     }
 }
 fn mname(p: i64) -> u8[:] {
@@ -341,14 +334,12 @@ fn memory_plot(cv: Canvas&, x: i64, y: i64, w: i64, row: i64) {
     let scale = self_metric(cv, 3);
     box(cv.surface, x, y, w, 1, 8);
     if scale < 1 || w < 2 { return; }
-    var line: u8[>..] = [];
     for i in w {
         let age = (w - i - 1) * 60 / w;
         let v = self_metric(cv, 79 - age);
         let n = v * 24 / scale - (2 - row) * 8;
-        bar(line, if n < 0 { 0 } else if n > 8 { 8 } else { n }, cv.state.graph);
+        plot_cell(cv.surface, x + i, y, 41, bar_glyph(n, cv.state.graph));
     }
-    draw_txt(cv.surface, x, y, w, 41, line);
 }
 fn stats_line(cv: Canvas&, x: i64, y: i64, w: i64, r: i64) {
     let state = self_metric(cv, 2);
@@ -395,14 +386,9 @@ fn stats_line(cv: Canvas&, x: i64, y: i64, w: i64, r: i64) {
             let value = self_metric(cv, 4 + i);
             if width >= 3 {
                 let n = (width * value + 500) / 1000;
-                var track: u8[>..] = [];
-                for j in width { track.append("▬"); }
-                draw_txt(cv.surface, x + 17, y, width, 19, track);
-                if value > 0 {
-                    let filled = if n < 1 { 1 } else { n };
-                    var part: u8[>..] = [];
-                    for j in filled { part.append("▬"); }
-                    draw_txt(cv.surface, x + 17, y, filled, 13, part);
+                let filled = if value > 0 && n == 0 { 1 } else { n };
+                for j in width {
+                    plot_cell(cv.surface, x + 17 + j, y, if j < filled { 13 } else { 19 }, 0x25ac);
                 }
             }
             field(cv, x + a - 19, y, 11, 0, -6, 9 + i);

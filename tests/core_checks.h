@@ -2,6 +2,37 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        CHECK(theme_color(wideSpan(L"fFa101"), 0) == RGB(255, 161, 1));
+        CHECK(theme_color(wideSpan(L"fffff!"), 0x123456) == RGB(18, 52, 86));
+        CHECK(theme_color(wideSpan(L"fffff"), 0xffffffff) == CLR_INVALID);
+        CHECK(usable_theme(wideSpan(L"Carbon Classic")) && !usable_theme(wideSpan(L"../escape")));
+        CHECK(theme_stem(wideSpan(L"dark.2.ini"), 7) == 6 && !theme_stem(wideSpan(L"dark.2.ini"), 6));
+        CHECK(!theme_stem(wideSpan(L".ini"), 128) && !theme_stem(wideSpan(L"none"), 128));
+        CHECK(theme_source(-1, false).reset_g && theme_source(-1, true).preset_g == 1);
+        CHECK(theme_source(2, false).preset_g == 2 && !theme_source(2, false).reset_g);
+        GpuReading_g reading = gpu_observation(2400, true, 551);
+        CHECK(reading.valid_g && reading.delay_g == 2000 && !wcscmp((W *)reading.display_g.units_g.e, L"55.1 °C"));
+        CHECK(gpu_observation(2400, true, 0).delay_g == 10000 && gpu_observation(2399, true, 550).delay_g == 60000);
+        CHECK(!gpu_observation(2500, false, 550).valid_g && gpu_observation(2500, true, 1500).valid_g);
+        PagePlan_g plan = table_plan(0, 0, 134, 1024, true);
+        CHECK(plan.grouped_g && !plan.filter_g && plan.capacity_g == 201);
+        CHECK(!table_plan(0, 1, 134, 1024, true).grouped_g && table_plan(5, 0, 134, 1024, false).details_g);
+        CHECK(table_plan(6, 0, 134, 1024, true).filter_g && table_plan(0, 0, 800, 1024, false).capacity_g == 1024);
+        CHECK(retained_rows(1, 130, 768) == 256 && retained_rows(385, 130, 768) == 512);
+        CHECK(retained_rows(1, 130, 256) == 256 && retained_rows(730, 130, 768) == 768);
+        Words_g filter = log_query(1, 1);
+        CHECK(!wcscmp((W *)filter.units_g.e, L"*[System[Level<=2 and TimeCreated[timediff(@SystemTime) <= 3600000]]]"));
+        filter = log_query(2, 0);
+        CHECK(!wcscmp((W *)filter.units_g.e, L"*[System[Level=3]]"));
+        W line[64];
+        sl_u16 out = {(gs_u16 *)line, N(line)}, progress = wideSpan(L"Waiting"), msg = wideSpan(L"Saved");
+        CHECK(transient_status(out, true, false, 4, 5, progress, msg, wideSpan(L"x"), 10) && !wcscmp(line, L"Waiting"));
+        CHECK(transient_status(out, true, true, 4, 5, progress, msg, wideSpan(L"x"), 10) && !wcscmp(line, L"Saved"));
+        CHECK(transient_status(out, false, false, 5, 5, progress, msg, wideSpan(L"x"), 10) &&
+              !wcscmp(line, L"Filter  x    /    10 rows    Esc  Clear"));
+        CHECK(!transient_status(out, false, false, 5, 5, progress, msg, wideSpan(L""), 10));
+    }
+    {
         ServicePoll_g s = poll_service(50, 5000, false, true);
         CHECK(s.action_g.tag == ServiceAction_g_Wait_g_k && s.next_g == 150);
         CHECK(poll_service(4991, 5000, false, true).next_g == 5000);
@@ -175,6 +206,8 @@ static void coreChecks(void) {
         gpu_reading(samples, (sl_f64){load, 3}, SLICE(EngineName, labels, 3), v,
                     wideSpan(L"pid_4294968073_eng_-1"), 95);
         CHECK(sample.gpu_g == 80 && load[0] == 0);
+        reset_engines((sl_f64){load, 3}, SLICE(EngineName, labels, 3));
+        CHECK(!load[2] && !labels[2].units_g.e[0] && sample.gpu_g == 80);
         legacy_private(samples, 777, 67108864., true, 700);
         CHECK(sample.priv_g && sample.burstUntil_g == 2700);
         legacy_private(samples, 777, -1, false, 900);

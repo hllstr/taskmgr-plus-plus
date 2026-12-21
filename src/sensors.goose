@@ -3,6 +3,7 @@ import inventory;
 import model;
 import monitor;
 import paint;
+import details;
 
 // Firmware labels and counter tokens are ASCII, while device names stay UTF-16.
 fn ascii_lower(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
@@ -70,9 +71,13 @@ export fn sample_thermal(adaptive: bool, page: i32, now: u64, deadline: u64, sep
 export fn valid_pack(full: u32, current: u32) -> bool {
     full != 0 && full != 0xffffffff && current != 0xffffffff
 }
-export fn gpu_delay(version: u32, ok: bool, tenths: u32) -> u64 {
-    if version < 2400 || !ok { return 60000; }
-    if tenths == 0 || tenths > 1500 { 10000 } else { 2000 }
+// A missing driver, an invalid sample, and a usable reading have different
+// backoff intervals. Validity must not depend on the chosen polling rate.
+struct GpuReading { display: Words, delay: u64, valid: bool }
+export fn gpu_observation(version: u32, ok: bool, tenths: u32) -> GpuReading {
+    if version < 2400 || !ok { return GpuReading { unavailable(), 60000, false }; }
+    if tenths == 0 || tenths > 1500 { return GpuReading { unavailable(), 10000, false }; }
+    GpuReading { temperature(tenths / 10.0, false), 2000, true }
 }
 
 fn copy_label(dst: u16[:], src: const u16[:]) {
@@ -232,4 +237,11 @@ export fn device_plan(index: i32, tick: u64, deadline: u64, prior: u32, disks: c
     if prior == mask && tick < deadline { return DevicePlan { false, mask, deadline }; }
     let delay: u64 = match index { 4 => 5000, 3 => 15000, _ => 60000 };
     DevicePlan { true, mask, tick + delay }
+}
+
+// Only clear populated engines. A zero-length UTF-16 label hides stale
+// suffixes and the next reading always writes its own terminator.
+export fn reset_engines(loads: f64[:], names: EngineName[:]) {
+    for i in loads.len { if loads[i] != 0.0 { loads[i] = 0.0; } }
+    for i in names.len { if names[i].units[0] != 0 { names[i].units[0] = 0; } }
 }

@@ -155,29 +155,25 @@ static bool primaryDisplay(DISPLAY_DEVICEW *d) {
 }
 #ifdef QA
 static bool validGpuReading(UINT version, bool success, ULONG tenths) {
-    return gpu_delay(version, success, tenths) == 2000;
+    return gpu_observation(version, success, tenths).valid_g;
 }
 #endif
 static U nextGpuTemp;
 static const W *gpuTemperature(void) {
     // Only requested on the GPU, Thermal or System info screens. No persistent
     // handle, extra thread, elevated privileges or third-party driver.
-    W *value = gpuValue;
     if (now < nextGpuTemp)
-        return value;
-    nextGpuTemp = now + gpu_delay(0, false, 0);
-    copy(gpuValue, NA);
+        return gpuValue;
     DISPLAY_DEVICEW d = {sizeof(d)};
     UINT version = 0;
-    if (!primaryDisplay(&d) || !displayQuery(d.DeviceName, 13, &version, sizeof(version)) || version < 2400)
-        return value; // KMTQAITYPE_DRIVERVERSION
     AdapterPerf p = {0};
-    bool ok = displayQuery(d.DeviceName, 62, &p, sizeof(p)); // KMTQAITYPE_ADAPTERPERFDATA
-    U retry = gpu_delay(version, ok, p.temperature);
-    if (retry == 2000)
-        fmt(gpuValue, L"%.1f °C", p.temperature / 10.);
-    nextGpuTemp = now + retry;
-    return value;
+    bool ok = primaryDisplay(&d) &&
+              displayQuery(d.DeviceName, 13, &version, sizeof(version)) && version >= 2400 &&
+              displayQuery(d.DeviceName, 62, &p, sizeof(p)); // Driver version, then adapter performance data.
+    GpuReading_g reading = gpu_observation(version, ok, p.temperature);
+    copy(gpuValue, (W *)reading.display_g.units_g.e);
+    nextGpuTemp = now + reading.delay_g;
+    return gpuValue;
 }
 static void readGraphics(void) {
     memset(&gpuInfo, 0, sizeof(gpuInfo));

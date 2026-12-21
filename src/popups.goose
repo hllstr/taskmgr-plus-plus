@@ -57,10 +57,8 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     let w = within(target, 5, p.width - 4);
     let wrap = w - 4;
     var total: i32 = 0;
-    var lengths: i32[>..] = [];
     for i in p.notes {
         let n = note_size(i);
-        lengths.push(n);
         if !p.license { total += (n + wrap - 1) / wrap; continue; }
         var j: i32 = 0;
         while j < n {
@@ -98,9 +96,9 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     }
     var skip = scroll;
     var remaining = page;
-    for length, index in lengths {
+    for i in p.notes {
         if remaining == 0 { break; }
-        let i = index as i32;
+        let length = note_size(i);
         var start: i32 = 0;
         while start < length && remaining > 0 {
             let step = note_chunk(i, start, length - start, wrap, p.license);
