@@ -8,7 +8,7 @@ typedef struct {
     int group, active, history;
     W name[32];
     uint32_t longSlot;
-    double cpu, mem, gpu, read, write;
+    double cpu, mem, gpu, priorGpu, read, write;
     U rb, wb;
     U capturedAt, capturedTime, capturedRead, capturedWrite;
     W engine[24];

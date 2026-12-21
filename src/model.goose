@@ -9,7 +9,7 @@ struct Sample {
     key: u64, start: u64, time: u64, arrivedUntil: u64, burstUntil: u64,
     handle: u64, window: u64, group: i32, active: i32, history: i32,
     name: u16[32], longSlot: u32,
-    cpu: f64, mem: f64, gpu: f64, read: f64, write: f64, rb: u64, wb: u64,
+    cpu: f64, mem: f64, gpu: f64, priorGpu: f64, read: f64, write: f64, rb: u64, wb: u64,
     capturedAt: u64, capturedTime: u64, capturedRead: u64, capturedWrite: u64,
     engine: u16[24], hung: bool, fresh: bool, priv: bool, tail: u8[5]
 }
@@ -49,25 +49,22 @@ struct Traffic { key: u64, net: u64, io: u64, netRate: f64, diskRate: f64 }
 export fn pulse(enabled: bool, tick: u64, arrived: u64, burst: u64) -> u8 {
     if !enabled { 0 } else if arrived > tick { 1 } else if burst > tick { 2 } else { 0 }
 }
-// Samples stay in inventory order between these calls on the UI thread.
-// Store only the previous observations needed for load highlights.
-var previous_gpu: f64[>..<] = [];
+// Each live sample holds its own prior value. Missing observations and
+// disabled highlights use the same sentinel as a missing GPU reading.
 export fn begin_gpu(samples: Sample[:], native: bool, highlight: bool) {
-    previous_gpu.clear();
     for i in samples.len {
-        if highlight { previous_gpu.push(samples[i].gpu); }
+        samples[i].priorGpu = if highlight { samples[i].gpu } else { -1.0 };
         if !native { samples[i].priv = false; }
         samples[i].gpu = -1.0;
         samples[i].engine[0] = 0;
     }
 }
 export fn finish_gpu(samples: Sample[:], tick: u64) {
-    if previous_gpu.len == samples.len {
-        for i in samples.len {
-            if load_jump(previous_gpu[i], samples[i].gpu, 20.0) != 0 { samples[i].burstUntil = tick + 2000; }
+    for i in samples.len {
+        if load_jump(samples[i].priorGpu, samples[i].gpu, 20.0) != 0 {
+            samples[i].burstUntil = tick + 2000;
         }
     }
-    previous_gpu.clear();
 }
 
 export fn count_running(samples: const Sample[:], totals: Totals[:]) {

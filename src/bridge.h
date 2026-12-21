@@ -31,6 +31,7 @@ ABI_FIELD(Process, Sample, longSlot);
 ABI_FIELD(Process, Sample, cpu);
 ABI_FIELD(Process, Sample, mem);
 ABI_FIELD(Process, Sample, gpu);
+ABI_FIELD(Process, Sample, priorGpu);
 ABI_FIELD(Process, Sample, read);
 ABI_FIELD(Process, Sample, write);
 ABI_FIELD(Process, Sample, rb);

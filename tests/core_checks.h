@@ -2,6 +2,24 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        Sample_g samples[3] = {{.gpu_g = 1.25, .priv_g = true}, {.gpu_g = -1}, {.gpu_g = 60.0}};
+        sl_Sample_g span = SLICE(Sample, samples, 3);
+        begin_gpu(span, true, true);
+        CHECK(samples[0].priv_g && samples[0].gpu_g == -1 && samples[0].priorGpu_g == 1.25);
+        samples[0].gpu_g = 21.25;
+        samples[1].gpu_g = 82;
+        samples[2].gpu_g = 79.99;
+        finish_gpu(span, 700);
+        CHECK(samples[0].burstUntil_g == 2700 && !samples[1].burstUntil_g && !samples[2].burstUntil_g);
+        begin_gpu(span, false, false);
+        CHECK(!samples[0].priv_g && samples[0].priorGpu_g == -1);
+        samples[2].gpu_g = 100;
+        finish_gpu(span, 900);
+        CHECK(!samples[2].burstUntil_g);
+        begin_gpu((sl_Sample_g){0}, true, true);
+        finish_gpu((sl_Sample_g){0}, 1000);
+    }
+    {
         Sample_g list[2] = {{.pid_g = 12, .start_g = 50, .key_g = 120}, {.pid_g = 13, .start_g = 51, .key_g = 130}};
         Identity_g ids[3] = {{12, 0, 49}, {12, 0, 50}, {13, 0, 51}};
         U marked[2] = {130};
