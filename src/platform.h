@@ -95,5 +95,43 @@ static bool eventApi(void) {
     return true;
 }
 
+SYSTEM_PROC(SetupDiGetClassDevsW);
+SYSTEM_PROC(SetupDiEnumDeviceInterfaces);
+SYSTEM_PROC(SetupDiGetDeviceInterfaceDetailW);
+SYSTEM_PROC(SetupDiDestroyDeviceInfoList);
+static bool setupApi(void) {
+    static HMODULE loaded;
+    if (loaded)
+        return true;
+    HMODULE lib = LoadLibraryExW(L"setupapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!lib)
+        return false;
+    if (!RESOLVE_PROC(SetupDiGetClassDevsW) ||
+        !RESOLVE_PROC(SetupDiEnumDeviceInterfaces) ||
+        !RESOLVE_PROC(SetupDiGetDeviceInterfaceDetailW) ||
+        !RESOLVE_PROC(SetupDiDestroyDeviceInfoList)) {
+        FreeLibrary(lib);
+        return false;
+    }
+    loaded = lib;
+    return true;
+}
+
+SYSTEM_PROC(CM_Get_Device_Interface_List_SizeW);
+SYSTEM_PROC(CM_Get_Device_Interface_ListW);
+static bool configManager(void) {
+    static HMODULE loaded;
+    if (loaded)
+        return true;
+    HMODULE lib = LoadLibraryExW(L"cfgmgr32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!lib)
+        return false;
+    if (!RESOLVE_PROC(CM_Get_Device_Interface_List_SizeW) || !RESOLVE_PROC(CM_Get_Device_Interface_ListW)) {
+        FreeLibrary(lib);
+        return false;
+    }
+    loaded = lib;
+    return true;
+}
 #undef SYSTEM_PROC
 #undef RESOLVE_PROC

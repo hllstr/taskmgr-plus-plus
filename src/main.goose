@@ -26,7 +26,8 @@ extern fn self_metric(key: i64) -> i64;
 extern fn prop(row: i64, col: i64) -> i64;
 extern fn metric(k: i64) -> i64;
 
-var history: i64[600][8] = [[-1; 600]; 8];
+// signal_percent publishes -1 or 0..100. Keep all 600 seconds losslessly.
+var history: i8[600][8] = [[-1; 600]; 8];
 var pos:     i64         = 0;
 var npoints: i64         = 0;
 var thermal_source: i64 = -1;
@@ -50,7 +51,7 @@ export fn remember() {
         if thermal_source >= 0 { for i in 600 { history[6][i] = -1; } }
         thermal_source = source;
     }
-    for k in 8 { history[k][pos] = metric(k); }
+    for k in 8 { history[k][pos] = metric(k) as i8; }
     pos = (pos + 1) % 600;
     if npoints < 600 { npoints++; }
 }
@@ -90,7 +91,7 @@ fn graph(k: i64, x: i64, y: i64, w: i64, h: i64, focus: bool) {
         let base = if focus { 44 } else { 40 };
         for i in w {
             let age = (w - 1 - i) * span / w;
-            var v = if !same_source || age >= npoints { -1 } else { history[k][(pos - 1 - age) % 600] };
+            var v = if !same_source || age >= npoints { -1 } else { history[k][(pos + 599 - age) % 600] as i64 };
             if i == w - 1 { v = metric(k); }
             let l = level(v, h * 8) - (h - j - 1) * 8;
             let signal = if cpu_temp { temperature_level(v) } else { signal_level(k, v) };

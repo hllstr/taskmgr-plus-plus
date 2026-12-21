@@ -562,14 +562,7 @@ static void slowCounters(void) {
     }
     if (!rawOn && (!q || api_PdhCollectQueryData(q)))
         return;
-    double prevGpu[MAXR];
-    each (i, count) {
-        if (!nativeInventory)
-            pr[i].priv = false;
-        prevGpu[i] = pr[i].gpu;
-        pr[i].gpu = -1;
-        pr[i].engine[0] = 0;
-    }
+    begin_gpu(SAMPLES, nativeInventory, highlights);
 
     memset(engineName, 0, sizeof(engineName));
     memset(engineLoad, 0, sizeof(engineLoad));
@@ -619,72 +612,106 @@ static void slowCounters(void) {
             free(a);
         }
     }
-    if (highlights)
-        each (i, count)
-            if (load_jump(prevGpu[i], pr[i].gpu, 20.))
-                pr[i].burstUntil = now + 2000;
+    finish_gpu(SAMPLES, now);
     each (i, ALL_DISKS)
         if (drives[i].name[0])
             numDisks++;
     pdReady = true;
 }
-static void batteries(void) {
-    nb = 0;
-    memset(&power, 255, sizeof(power));
-    GetSystemPowerStatus(&power);
-    const GUID battery = {0x72631e54, 0x78a4, 0x11d0, {0xbc, 0xf7, 0, 0xaa, 0, 0xb7, 0xb3, 0x2a}};
-    HDEVINFO dev = SetupDiGetClassDevsW(&battery, NULL, NULL, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+static void observeBattery(const W *path) {
+    HANDLE h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    ULONG tag = 0, wait = 0;
+    DWORD got;
+    if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_TAG, &wait, sizeof(wait), &tag, sizeof(tag), &got,
+                        NULL) &&
+        tag) {
+        BATTERY_QUERY_INFORMATION b = {0};
+        b.BatteryTag = tag;
+        b.InformationLevel = BatteryInformation;
+        BATTERY_INFORMATION data = {0};
+        BATTERY_WAIT_STATUS req = {0};
+        req.BatteryTag = tag;
+        BATTERY_STATUS st = {0};
+        if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_INFORMATION, &b, sizeof(b), &data, sizeof(data),
+                            &got, NULL) &&
+            DeviceIoControl(h, IOCTL_BATTERY_QUERY_STATUS, &req, sizeof(req), &st, sizeof(st), &got,
+                            NULL) &&
+            data.FullChargedCapacity > 0 && data.FullChargedCapacity != BATTERY_UNKNOWN_CAPACITY &&
+            st.Capacity != BATTERY_UNKNOWN_CAPACITY) {
+            packs[nb] = (Pack){data, st};
+            fmt(batteryText[nb], L"Battery %d    %.0f%%    %lu / %lu %ls    %ls", nb + 1,
+                100. * st.Capacity / data.FullChargedCapacity, st.Capacity, data.FullChargedCapacity,
+                (data.Capabilities & BATTERY_CAPACITY_RELATIVE) ? L"units" : L"mWh",
+                (st.PowerState & BATTERY_CHARGING)      ? L"Charging"
+                : (st.PowerState & BATTERY_DISCHARGING) ? L"Discharging"
+                                                        : L"Idle");
+            nb++;
+        }
+    }
+    CloseHandle(h);
+}
+static void setupBatteries(GUID *battery) {
+    if (!setupApi())
+        return;
+    HDEVINFO dev = api_SetupDiGetClassDevsW(battery, NULL, NULL, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     MEMSTEP("batteries / SetupDiGetClassDevsW");
     if (dev == INVALID_HANDLE_VALUE)
         return;
     SP_DEVICE_INTERFACE_DATA d = {sizeof(d)};
-    for (DWORD i = 0; nb < N(batteryText) && SetupDiEnumDeviceInterfaces(dev, NULL, &battery, i, &d); i++) {
+    for (DWORD i = 0; nb < N(batteryText) && api_SetupDiEnumDeviceInterfaces(dev, NULL, battery, i, &d); i++) {
         DWORD len = 0;
-        SetupDiGetDeviceInterfaceDetailW(dev, &d, NULL, 0, &len, NULL);
+        api_SetupDiGetDeviceInterfaceDetailW(dev, &d, NULL, 0, &len, NULL);
         if (len < sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W))
             continue;
         SP_DEVICE_INTERFACE_DETAIL_DATA_W *p = malloc(len);
         if (!p)
             break;
         p->cbSize = sizeof(*p);
-        HANDLE h = INVALID_HANDLE_VALUE;
-        if (SetupDiGetDeviceInterfaceDetailW(dev, &d, p, len, NULL, NULL))
-            h = CreateFileW(p->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            NULL, OPEN_EXISTING, 0, NULL);
+        if (api_SetupDiGetDeviceInterfaceDetailW(dev, &d, p, len, NULL, NULL))
+            observeBattery(p->DevicePath);
         free(p);
-        if (h == INVALID_HANDLE_VALUE)
-            continue;
-        ULONG tag = 0, wait = 0;
-        DWORD got;
-        if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_TAG, &wait, sizeof(wait), &tag, sizeof(tag), &got,
-                            NULL) &&
-            tag) {
-            BATTERY_QUERY_INFORMATION b = {0};
-            b.BatteryTag = tag;
-            b.InformationLevel = BatteryInformation;
-            BATTERY_INFORMATION data = {0};
-            BATTERY_WAIT_STATUS req = {0};
-            req.BatteryTag = tag;
-            BATTERY_STATUS st = {0};
-            if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_INFORMATION, &b, sizeof(b), &data, sizeof(data),
-                                &got, NULL) &&
-                DeviceIoControl(h, IOCTL_BATTERY_QUERY_STATUS, &req, sizeof(req), &st, sizeof(st), &got,
-                                NULL) &&
-                data.FullChargedCapacity > 0 && data.FullChargedCapacity != BATTERY_UNKNOWN_CAPACITY &&
-                st.Capacity != BATTERY_UNKNOWN_CAPACITY) {
-                packs[nb] = (Pack){data, st};
-                fmt(batteryText[nb], L"Battery %d    %.0f%%    %lu / %lu %ls    %ls", nb + 1,
-                    100. * st.Capacity / data.FullChargedCapacity, st.Capacity, data.FullChargedCapacity,
-                    (data.Capabilities & BATTERY_CAPACITY_RELATIVE) ? L"units" : L"mWh",
-                    (st.PowerState & BATTERY_CHARGING)      ? L"Charging"
-                    : (st.PowerState & BATTERY_DISCHARGING) ? L"Discharging"
-                                                            : L"Idle");
-                nb++;
-            }
-        }
-        CloseHandle(h);
     }
-    SetupDiDestroyDeviceInfoList(dev);
+    api_SetupDiDestroyDeviceInfoList(dev);
+}
+// Configuration Manager returns a MULTI_SZ in UTF-16 units. Most laptops fit
+// in the stack buffer. Retry the size query if a pack arrives mid-enumeration.
+static bool presentBatteries(GUID *battery) {
+    if (!configManager())
+        return false;
+    W local[512];
+    ULONG size = N(local);
+    each (attempt, 3) {
+        W *list = size <= N(local) ? local : malloc(size * sizeof(W));
+        if (!list)
+            return false;
+        list[0] = list[size - 1] = 0;
+        CONFIGRET status = api_CM_Get_Device_Interface_ListW(battery, NULL, list, size,
+                                                            CM_GET_DEVICE_INTERFACE_LIST_PRESENT);
+        if (status == CR_SUCCESS) {
+            list[size - 1] = 0;
+            for (const W *p = list; p < list + size && *p && nb < N(packs); p += wcslen(p) + 1)
+                observeBattery(p);
+        }
+        if (list != local)
+            free(list);
+        if (status != CR_BUFFER_SMALL)
+            return status == CR_SUCCESS;
+        if (api_CM_Get_Device_Interface_List_SizeW(&size, battery, NULL, CM_GET_DEVICE_INTERFACE_LIST_PRESENT)
+                != CR_SUCCESS || !size || size > 1024 * 1024)
+            break;
+    }
+    return false;
+}
+static void batteries(void) {
+    nb = 0;
+    memset(&power, 255, sizeof(power));
+    GetSystemPowerStatus(&power);
+    GUID battery = {0x72631e54, 0x78a4, 0x11d0, {0xbc, 0xf7, 0, 0xaa, 0, 0xb7, 0xb3, 0x2a}};
+    if (!presentBatteries(&battery))
+        setupBatteries(&battery);
     MEMSTEP("batteries / device queries");
 }
 static void initSources(void) {
@@ -693,7 +720,7 @@ static void initSources(void) {
     rows = tableMemory(MAXR * sizeof(*rows));
     processNames = tableMemory(MAXR * sizeof(LongName));
     historyNames = tableMemory(MAXR * sizeof(LongName));
-    capacity = 16384;
+    capacity = 4096;
     arena = calloc(capacity, sizeof(W));
     MEMSTEP("initSources / arena");
     if (!pr || !usage || !rows || !arena || !processNames || !historyNames)

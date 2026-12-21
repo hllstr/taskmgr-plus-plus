@@ -23,6 +23,7 @@
 #include <wtsapi32.h>
 #include <winevt.h>
 #include <setupapi.h>
+#include <cfgmgr32.h>
 #include <winioctl.h>
 #include <batclass.h>
 #include <powrprof.h>

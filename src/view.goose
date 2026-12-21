@@ -33,20 +33,26 @@ fn before(rows: const Record[:], a: i32, b: i32, page: i64, col: i64, desc: bool
 }
 export fn ordered_view(rows: const Record[:], view: i32[:], page: i64, col: i64,
                        desc: bool, folded: i64) -> i32 {
-    var list: i32[>..] = [];
-    for i in rows.len { if rows[i].show { list.push(i as i32); } }
-    sort(list) { a, b => before(rows, a, b, page, col, desc) };
+    // Leave room for the three category headers. Unfolding into the front
+    // can never overtake an unread index. Flat lists need no second pass.
+    let grouped = page == 0 && col == 0;
+    let base = if grouped { 3 } else { 0 };
+    var end = base;
+    for i in rows.len {
+        if rows[i].show { view[end] = i as i32; end++; }
+    }
+    sort(view[base..end]) { a, b => before(rows, a, b, page, col, desc) };
+    if !grouped { return end as i32; }
     var section: i32 = -1;
     var n = 0;
-    for i in list {
-        if page == 0 && col == 0 {
-            if section != rows[i].group {
-                section = rows[i].group;
-                view[n] = -1 - section;
-                n++;
-            }
-            if (folded & (1 << section)) != 0 { continue; }
+    for j in base..end {
+        let i = view[j];
+        if section != rows[i].group {
+            section = rows[i].group;
+            view[n] = -1 - section;
+            n++;
         }
+        if (folded & (1 << section)) != 0 { continue; }
         view[n] = i;
         n++;
     }

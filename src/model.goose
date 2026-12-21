@@ -48,6 +48,27 @@ struct Traffic { key: u64, net: u64, io: u64, netRate: f64, diskRate: f64 }
 export fn pulse(enabled: bool, tick: u64, arrived: u64, burst: u64) -> u8 {
     if !enabled { 0 } else if arrived > tick { 1 } else if burst > tick { 2 } else { 0 }
 }
+// Samples stay in inventory order between these calls on the UI thread.
+// Store only the previous observations needed for load highlights.
+var previous_gpu: f64[>..<] = [];
+export fn begin_gpu(samples: Sample[:], native: bool, highlight: bool) {
+    previous_gpu.clear();
+    for i in samples.len {
+        if highlight { previous_gpu.push(samples[i].gpu); }
+        if !native { samples[i].priv = false; }
+        samples[i].gpu = -1.0;
+        samples[i].engine[0] = 0;
+    }
+}
+export fn finish_gpu(samples: Sample[:], tick: u64) {
+    if previous_gpu.len == samples.len {
+        for i in samples.len {
+            if load_jump(previous_gpu[i], samples[i].gpu, 20.0) != 0 { samples[i].burstUntil = tick + 2000; }
+        }
+    }
+    previous_gpu.clear();
+}
+
 export fn count_running(samples: const Sample[:], totals: Totals[:]) {
     for i in totals.len { totals[i].running = 0; }
     for i in samples.len {
