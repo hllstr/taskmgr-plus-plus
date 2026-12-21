@@ -2,15 +2,18 @@
 
 Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external configuration format and Windows dependencies of v1.0.0. This branch is an experiment. Its Windows file version and About page identify it as `2.0.0-experimental`. The stable release and tag remain separate.
 
+[Current measurements and limitations](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
+
 ## What moved
 
 | Area | Goose responsibility | Native responsibility |
 | --- | --- | --- |
 | Inventory | PID lookup, identity changes, lifetime of highlights, history totals, deltas | Windows snapshots, Toolhelp fallback, open handles, UTF-16 names |
 | Processes and Details | Record construction, family membership, aggregation, filtering, sorting, folds, selection, frozen order | Committed storage, ordinal searches, formatting, image path and working-set queries |
-| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, hardware counter rates, disk latency, graph history, Statistics trend | ETW callbacks, provider decoding and fallback, firmware identification, device queries, resident page walks |
-| Interaction | Keyboard routing, menu and shortcut definitions, numeric preferences, viewport, hit testing, scroll reuse and dirty spans | Window callbacks, clipboard, fonts, profile I/O, GDI, popup and mouse dispatch |
-| Process actions | Group snapshots, ancestry, close progress and review decisions, trim ordering and selection | Rechecking identity and access, process handles, dialog execution, UAC, service control and working-set operations |
+| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, hardware counter rates, disk latency, graph history, all eight Performance detail models, Statistics totals, map ordering and Other private accounting | ETW callbacks, provider decoding and fallback, firmware identification, device queries, resident page walks |
+| Application | Frame plans, table layout, seven secondary page models, range selection and row activation | Message loop, Windows snapshots, data lifetimes and side effects |
+| Interaction | Keyboard, dialog and pointer routing, menu and shortcut definitions, numeric preferences, viewport, hit testing, scroll reuse and dirty spans | Window callbacks, clipboard, fonts, profile I/O, GDI, popup rendering and native capture |
+| Process actions | Group snapshots, ancestry, close progress and review decisions, trim ordering, selection, review and batch decisions | Rechecking identity and access, process handles, dialog execution, UAC, service control and working-set operations |
 
 ### Why grouping changes the result
 
@@ -23,9 +26,12 @@ The new algorithm and the language changed together. A faster replay measures th
 - The [compiled ABI checks](../src/bridge.h) compare shared native records with the generated Goose layouts. The host commits enough table storage before passing a slice. The model stores text offsets, so addresses do not outlive a growing UTF-16 arena.
 - The UI thread owns the Goose runtime. ETW worker callbacks use native buffers and a lock. They never call Goose.
 - Keys retain selection across refreshes. Only Windows process handles and verified PID plus creation-time pairs authorize actions. The review flow never infers consent from elapsed time. QA exercises disposable children and simulates administrator review.
-- C still contains application logic in hardware detail pages, the non-process tabs, dialogs, mouse dispatch and operation orchestration. The experiment has not reached a WinAPI-only C layer. No files have been hidden from language statistics.
+- C still owns the Windows message loop, provider decoders, buffers and resource lifetimes. It also retains part of the layout, dialog, command and operation logic. The project has not reached a WinAPI-only C layer. No files have been hidden from language statistics.
+- The implementation follows the [Goose language reference](https://github.com/aardappel/goose/blob/master/docs/reference.md) shipped with v2026.4 for slice operations, enum payloads, bounds checks and exported functions. The application keeps the normal runtime checks. Native code remains responsible for every pointer, length and lifetime passed to Goose.
 
-## Benchmark results
+## First experiment results
+
+The figures below describe the **first** Goose Core build. The [current report](GOOSE-CORE-PHASE6.md) includes a new run of all three versions. Historical timings came from a different session.
 
 The reference is the released Windows x64 executable. The candidate was built from [bf0de9d](https://github.com/hllstr/taskmgr-plus-plus/commit/bf0de9d9aee58b31d0b067e4800e931d9ca066e7). Source-only tests use the original [v1.0.0 tag](https://github.com/hllstr/taskmgr-plus-plus/tree/v1.0.0) and the same toolchain for both sides. The Windows machine has four logical processors. Both copies use Carbon, the standard 14 px setting and a 122 × 30 grid. Results are local observations. They are sensitive to process count, CPU load, timing granularity and provider availability.
 
@@ -146,6 +152,18 @@ $baseline = 'C:\releases\TaskmgrPP-1.0.0\Taskmgr++.exe'
 
 The [runner](../scripts/benchmark.ps1) checks the original EXE and tag, creates isolated directories under `build`, and never replaces a user's configuration. Run one suite with `-Suite replay`, `-Suite render`, `-Suite live` or `-Suite stability`. The optional extended profiles are `-Suite live -Seconds 300` and `-Suite stability -SoakSeconds 3600`. The latter runs for one hour **per binary**. Each run has its own logs.
 
-The replay driver is compiled against each source tree. The render driver is the same offscreen GDI test built with each revision. Both run in A–B–B–A order. Live and stability measurements launch only the specified portable copies, send messages only to their own hidden children and request a normal close. The live observer uses a zero-delta wheel event to keep active sampling awake. It simulates background and minimized states with window messages. CPU percentages use the machine's total logical processor capacity. The external observer samples private pages using `QueryWorkingSet`. Commit, total working set and private working set are distinct measures.
+To include the first Goose Core revision, add `-IncludePrior`. The runner builds it from `526dc46`. An archived copy with the exact historical fingerprint can be used with `-PriorExe` instead. A fresh link may have a different PE timestamp. To repeat the longer comparison, run the following from the same shell.
+
+```powershell
+.\scripts\benchmark.ps1 -BaselineExe $baseline -IncludePrior -Suite replay -ReplayRounds 3
+.\scripts\benchmark.ps1 -BaselineExe $baseline -IncludePrior -Suite render
+.\scripts\benchmark.ps1 -BaselineExe $baseline -IncludePrior -Suite live -Seconds 300 -Concurrent
+.\scripts\benchmark.ps1 -BaselineExe $baseline -IncludePrior -Suite stability -SoakSeconds 3600 -Concurrent
+.\scripts\check-memory.ps1
+```
+
+The replay driver is compiled against each source tree. The render driver uses the same offscreen GDI instrumentation for every revision. Both use forward and reverse order. Each extra replay round rotates the starting version. Panel fingerprints cover all versions, and the grid fixture covers the two Goose Core implementations. The script fails on a missing or mismatched fingerprint.
+
+The default runs one observer at a time. `-Concurrent` starts one per version at two-second intervals for live and stability runs. Startup always runs sequentially. Concurrent observations share system load and include the other test processes in the process list. Live and stability measurements launch only the specified portable copies, send messages only to their own hidden children and request a normal close. The live observer uses a zero-delta wheel event to keep active sampling awake. It simulates background and minimized states with window messages. CPU percentages use the machine's total logical processor capacity. The external observer samples private pages using `QueryWorkingSet`. Commit, total working set and private working set are distinct measures.
 
 Keep `build` private. Full QA can produce images containing names of local processes or devices. The benchmark logs contain aggregate timings, counters and fixture signatures.

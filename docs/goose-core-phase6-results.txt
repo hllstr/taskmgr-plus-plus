@@ -1,0 +1,564 @@
+Taskmgr++ | Windows x64 | Phase 6
+
+A  v1.0.0  4966d33  374272 bytes
+B  First Goose Core  526dc46  378880 bytes
+C  Current Goose Core  67c21ab  459776 bytes
+Drivers  fd44556
+Methods, SHA-256 hashes and limitations in GOOSE-CORE-PHASE6.md.
+
+Live executables | time in ms | memory in MiB | CPU percentage of four processors
+
+A
+stage=startup n=30 p50=72.9570 p95=132.6869 p99=133.4042
+stage=idle ms=300040.6 cpu=0.0352 private=2.5586 peak=2.9531 total=11.5144 commit=5.7749 handles=424 gdi=15
+stage=active ms=300040.5 cpu=0.0065 private=2.6062 peak=2.9688 total=11.6024 commit=5.8213 handles=423 gdi=15
+stage=scroll ms=120007.4 cpu=0.0814 private=2.6978 peak=2.7930 total=11.7056 commit=5.9098 handles=407 gdi=15 n=3594 p50=0.2018 p95=0.6324 p99=0.9360
+stage=performance ms=300058.9 cpu=0.0208 private=2.7833 peak=3.1133 total=11.7984 commit=6.0798 handles=413 gdi=15
+stage=statistics ms=300024.6 cpu=0.0104 private=2.9301 peak=3.0234 total=13.0669 commit=7.3236 handles=433 gdi=15
+stage=mini ms=300008.9 cpu=0.0052 private=2.9182 peak=2.9766 total=13.0980 commit=7.3156 handles=426 gdi=15
+stage=tabs ms=16647.5 cpu=1.1967 private=3.0571 peak=3.1367 total=13.2524 commit=7.3225 handles=427 gdi=15 n=1000 p50=1.6273 p95=10.5641 p99=11.2163
+stage=background ms=300041.4 cpu=0.0781 private=2.9962 peak=3.4258 total=13.1891 commit=7.3303 handles=432 gdi=15
+stage=minimized ms=300025.5 cpu=0.0156 private=2.9884 peak=3.3789 total=13.1831 commit=7.3275 handles=430 gdi=15
+
+B
+stage=startup n=30 p50=73.9447 p95=104.2140 p99=104.5989
+stage=idle ms=300057.6 cpu=0.0365 private=2.4946 peak=2.5898 total=11.4719 commit=5.6832 handles=424 gdi=15
+stage=active ms=300008.8 cpu=0.0339 private=2.5078 peak=2.9023 total=11.5242 commit=5.6830 handles=422 gdi=15
+stage=scroll ms=120019.8 cpu=0.1302 private=2.5185 peak=2.5664 total=11.5459 commit=5.6884 handles=407 gdi=15 n=3584 p50=0.2823 p95=0.6539 p99=2.2982
+stage=performance ms=300024.9 cpu=0.0104 private=2.5210 peak=2.9062 total=11.5604 commit=5.7366 handles=412 gdi=15
+stage=statistics ms=300024.9 cpu=0.0247 private=2.7503 peak=3.2422 total=12.9028 commit=6.9616 handles=433 gdi=15
+stage=mini ms=300008.9 cpu=0.0052 private=2.7464 peak=3.1719 total=12.9368 commit=6.9297 handles=427 gdi=15
+stage=tabs ms=16631.8 cpu=1.2213 private=2.9689 peak=3.0938 total=13.1759 commit=7.1554 handles=427 gdi=15 n=1000 p50=1.6512 p95=10.4100 p99=10.9293
+stage=background ms=300041.5 cpu=0.0430 private=2.9166 peak=3.3164 total=13.1206 commit=7.2469 handles=429 gdi=15
+stage=minimized ms=300008.3 cpu=0.0208 private=2.9040 peak=3.2930 total=13.1110 commit=7.2132 handles=425 gdi=15
+
+C
+stage=startup n=30 p50=69.5564 p95=85.0852 p99=96.5636
+stage=idle ms=300018.9 cpu=0.0482 private=2.1982 peak=2.5859 total=10.6532 commit=5.4016 handles=409 gdi=15
+stage=active ms=300024.8 cpu=0.0299 private=2.2216 peak=2.6016 total=10.7115 commit=5.4119 handles=409 gdi=15
+stage=scroll ms=120007.4 cpu=0.1107 private=2.2520 peak=2.3359 total=10.7559 commit=5.4173 handles=392 gdi=15 n=3595 p50=0.2545 p95=0.5919 p99=0.8043
+stage=performance ms=300024.9 cpu=0.0195 private=2.3594 peak=2.5898 total=10.8832 commit=5.5028 handles=397 gdi=15
+stage=statistics ms=300041.2 cpu=0.0195 private=2.6894 peak=3.1484 total=12.7148 commit=7.0449 handles=432 gdi=15
+stage=mini ms=300026.0 cpu=0.0039 private=2.6643 peak=2.7266 total=12.7347 commit=7.0261 handles=427 gdi=15
+stage=tabs ms=16581.8 cpu=1.2721 private=2.8719 peak=2.9297 total=12.9616 commit=7.1406 handles=427 gdi=15 n=1000 p50=1.6399 p95=10.3418 p99=10.8290
+stage=background ms=300008.1 cpu=0.0378 private=2.7896 peak=3.1719 total=12.8789 commit=7.1085 handles=429 gdi=15
+stage=minimized ms=300043.4 cpu=0.0208 private=2.7683 peak=2.7969 total=12.8581 commit=7.1066 handles=425 gdi=15
+
+Stability | each executable ran for at least 3600 seconds
+
+A
+cycles=5 gdi=15 handles=427 commitMiB=7.03 totalWS=12.78 privateWS=2.750
+cycles=10 gdi=15 handles=419 commitMiB=7.09 totalWS=12.86 privateWS=2.820
+cycles=15 gdi=15 handles=427 commitMiB=7.12 totalWS=12.89 privateWS=2.848
+cycles=20 gdi=15 handles=416 commitMiB=7.52 totalWS=13.03 privateWS=2.988
+cycles=25 gdi=15 handles=418 commitMiB=7.19 totalWS=12.98 privateWS=2.891
+cycles=30 gdi=15 handles=425 commitMiB=7.52 totalWS=13.09 privateWS=2.992
+cycles=35 gdi=15 handles=423 commitMiB=7.52 totalWS=13.09 privateWS=2.992
+cycles=40 gdi=15 handles=418 commitMiB=7.52 totalWS=13.18 privateWS=3.023
+cycles=45 gdi=15 handles=421 commitMiB=7.56 totalWS=13.16 privateWS=2.973
+cycles=50 gdi=15 handles=421 commitMiB=7.15 totalWS=13.09 privateWS=2.906
+cycles=55 gdi=15 handles=422 commitMiB=7.46 totalWS=13.21 privateWS=3.020
+cycles=60 gdi=15 handles=421 commitMiB=7.18 totalWS=13.12 privateWS=2.922
+cycles=65 gdi=15 handles=419 commitMiB=7.46 totalWS=13.21 privateWS=3.020
+cycles=70 gdi=15 handles=426 commitMiB=7.16 totalWS=13.11 privateWS=2.918
+cycles=75 gdi=15 handles=422 commitMiB=7.53 totalWS=13.15 privateWS=2.957
+cycles=80 gdi=15 handles=430 commitMiB=7.53 totalWS=13.38 privateWS=3.176
+cycles=85 gdi=15 handles=430 commitMiB=7.18 totalWS=13.14 privateWS=2.934
+cycles=90 gdi=15 handles=431 commitMiB=7.53 totalWS=13.41 privateWS=3.188
+cycles=95 gdi=15 handles=426 commitMiB=7.52 totalWS=13.41 privateWS=3.191
+cycles=100 gdi=15 handles=424 commitMiB=7.49 totalWS=13.39 privateWS=3.168
+cycles=105 gdi=15 handles=448 commitMiB=7.18 totalWS=13.18 privateWS=2.938
+cycles=110 gdi=15 handles=437 commitMiB=7.52 totalWS=13.31 privateWS=3.062
+cycles=115 gdi=15 handles=437 commitMiB=7.52 totalWS=13.32 privateWS=3.070
+cycles=120 gdi=15 handles=441 commitMiB=7.52 totalWS=13.23 privateWS=2.977
+cycles=125 gdi=15 handles=447 commitMiB=7.49 totalWS=13.36 privateWS=3.109
+cycles=130 gdi=15 handles=452 commitMiB=7.52 totalWS=13.52 privateWS=3.258
+cycles=135 gdi=15 handles=443 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=140 gdi=15 handles=437 commitMiB=7.52 totalWS=13.53 privateWS=3.273
+cycles=145 gdi=15 handles=438 commitMiB=7.49 totalWS=13.51 privateWS=3.250
+cycles=150 gdi=15 handles=436 commitMiB=7.53 totalWS=13.40 privateWS=3.145
+cycles=155 gdi=15 handles=430 commitMiB=7.52 totalWS=13.40 privateWS=3.141
+cycles=160 gdi=15 handles=431 commitMiB=7.52 totalWS=13.54 privateWS=3.277
+cycles=165 gdi=15 handles=435 commitMiB=7.52 totalWS=13.41 privateWS=3.148
+cycles=170 gdi=15 handles=434 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=175 gdi=15 handles=434 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=180 gdi=15 handles=431 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=185 gdi=15 handles=431 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=190 gdi=15 handles=429 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=195 gdi=15 handles=431 commitMiB=7.52 totalWS=13.53 privateWS=3.270
+cycles=200 gdi=15 handles=429 commitMiB=7.52 totalWS=13.52 privateWS=3.262
+cycles=205 gdi=15 handles=431 commitMiB=7.52 totalWS=13.52 privateWS=3.266
+cycles=210 gdi=15 handles=429 commitMiB=7.52 totalWS=13.53 privateWS=3.273
+cycles=215 gdi=15 handles=431 commitMiB=7.52 totalWS=13.53 privateWS=3.273
+cycles=220 gdi=15 handles=429 commitMiB=7.24 totalWS=13.29 privateWS=3.027
+cycles=225 gdi=15 handles=431 commitMiB=7.24 totalWS=13.29 privateWS=3.027
+cycles=230 gdi=15 handles=431 commitMiB=7.52 totalWS=13.55 privateWS=3.289
+cycles=235 gdi=15 handles=427 commitMiB=7.50 totalWS=13.54 privateWS=3.281
+cycles=240 gdi=15 handles=431 commitMiB=7.51 totalWS=13.41 privateWS=3.152
+duration=3609.80 s, resource flags=0
+
+B
+cycles=5 gdi=15 handles=421 commitMiB=6.88 totalWS=12.71 privateWS=2.676
+cycles=10 gdi=15 handles=419 commitMiB=7.41 totalWS=12.79 privateWS=2.750
+cycles=15 gdi=15 handles=427 commitMiB=7.42 totalWS=12.93 privateWS=2.895
+cycles=20 gdi=15 handles=416 commitMiB=7.42 totalWS=12.93 privateWS=2.891
+cycles=25 gdi=15 handles=418 commitMiB=7.48 totalWS=12.93 privateWS=2.844
+cycles=30 gdi=15 handles=424 commitMiB=7.42 totalWS=13.02 privateWS=2.922
+cycles=35 gdi=15 handles=426 commitMiB=7.40 totalWS=13.05 privateWS=2.953
+cycles=40 gdi=15 handles=420 commitMiB=7.42 totalWS=13.26 privateWS=3.105
+cycles=45 gdi=15 handles=421 commitMiB=7.46 totalWS=13.19 privateWS=3.008
+cycles=50 gdi=15 handles=421 commitMiB=7.40 totalWS=13.28 privateWS=3.102
+cycles=55 gdi=15 handles=419 commitMiB=7.37 totalWS=13.14 privateWS=2.953
+cycles=60 gdi=15 handles=421 commitMiB=7.45 totalWS=13.31 privateWS=3.121
+cycles=65 gdi=15 handles=422 commitMiB=7.39 totalWS=13.14 privateWS=2.945
+cycles=70 gdi=15 handles=428 commitMiB=6.99 totalWS=12.99 privateWS=2.797
+cycles=75 gdi=15 handles=419 commitMiB=7.42 totalWS=13.16 privateWS=2.973
+cycles=80 gdi=15 handles=430 commitMiB=7.42 totalWS=13.31 privateWS=3.109
+cycles=85 gdi=15 handles=429 commitMiB=7.06 totalWS=13.05 privateWS=2.848
+cycles=90 gdi=15 handles=431 commitMiB=7.42 totalWS=13.22 privateWS=3.008
+cycles=95 gdi=15 handles=426 commitMiB=7.06 totalWS=13.09 privateWS=2.871
+cycles=100 gdi=15 handles=426 commitMiB=7.39 totalWS=13.18 privateWS=2.961
+cycles=105 gdi=15 handles=448 commitMiB=7.42 totalWS=13.36 privateWS=3.125
+cycles=110 gdi=15 handles=435 commitMiB=7.42 totalWS=13.38 privateWS=3.129
+cycles=115 gdi=15 handles=437 commitMiB=7.42 totalWS=13.24 privateWS=2.992
+cycles=120 gdi=15 handles=441 commitMiB=7.41 totalWS=13.23 privateWS=2.984
+cycles=125 gdi=15 handles=447 commitMiB=7.41 totalWS=13.36 privateWS=3.113
+cycles=130 gdi=15 handles=452 commitMiB=7.41 totalWS=13.38 privateWS=3.121
+cycles=135 gdi=15 handles=443 commitMiB=7.41 totalWS=13.25 privateWS=2.992
+cycles=140 gdi=15 handles=437 commitMiB=7.04 totalWS=13.11 privateWS=2.859
+cycles=145 gdi=15 handles=438 commitMiB=7.39 totalWS=13.22 privateWS=2.969
+cycles=150 gdi=15 handles=442 commitMiB=7.41 totalWS=13.38 privateWS=3.125
+cycles=155 gdi=15 handles=430 commitMiB=7.42 totalWS=13.39 privateWS=3.137
+cycles=160 gdi=15 handles=431 commitMiB=7.42 totalWS=13.27 privateWS=3.012
+cycles=165 gdi=15 handles=435 commitMiB=7.42 totalWS=13.27 privateWS=3.016
+cycles=170 gdi=15 handles=434 commitMiB=7.42 totalWS=13.39 privateWS=3.141
+cycles=175 gdi=15 handles=434 commitMiB=7.41 totalWS=13.39 privateWS=3.137
+cycles=180 gdi=15 handles=431 commitMiB=7.41 totalWS=13.26 privateWS=3.008
+cycles=185 gdi=15 handles=431 commitMiB=7.41 totalWS=13.16 privateWS=2.902
+cycles=190 gdi=15 handles=429 commitMiB=7.41 totalWS=13.15 privateWS=2.895
+cycles=195 gdi=15 handles=431 commitMiB=7.41 totalWS=13.41 privateWS=3.152
+cycles=200 gdi=15 handles=429 commitMiB=7.42 totalWS=13.50 privateWS=3.242
+cycles=205 gdi=15 handles=429 commitMiB=7.42 totalWS=13.31 privateWS=3.055
+cycles=210 gdi=15 handles=429 commitMiB=7.42 totalWS=13.50 privateWS=3.246
+cycles=215 gdi=15 handles=429 commitMiB=7.42 totalWS=13.20 privateWS=2.941
+cycles=220 gdi=15 handles=429 commitMiB=7.41 totalWS=13.22 privateWS=2.969
+cycles=225 gdi=15 handles=431 commitMiB=7.41 totalWS=13.45 privateWS=3.195
+cycles=230 gdi=15 handles=431 commitMiB=7.42 totalWS=13.19 privateWS=2.938
+cycles=235 gdi=15 handles=427 commitMiB=7.39 totalWS=13.29 privateWS=3.035
+cycles=240 gdi=15 handles=431 commitMiB=7.42 totalWS=13.50 privateWS=3.242
+duration=3610.09 s, resource flags=0
+
+C
+cycles=5 gdi=15 handles=445 commitMiB=6.70 totalWS=12.53 privateWS=2.527
+cycles=10 gdi=15 handles=442 commitMiB=6.66 totalWS=12.55 privateWS=2.527
+cycles=15 gdi=15 handles=437 commitMiB=6.71 totalWS=12.59 privateWS=2.562
+cycles=20 gdi=15 handles=442 commitMiB=6.72 totalWS=12.61 privateWS=2.582
+cycles=25 gdi=15 handles=442 commitMiB=7.19 totalWS=12.89 privateWS=2.809
+cycles=30 gdi=15 handles=447 commitMiB=7.12 totalWS=12.86 privateWS=2.781
+cycles=35 gdi=15 handles=450 commitMiB=6.78 totalWS=12.73 privateWS=2.641
+cycles=40 gdi=15 handles=441 commitMiB=7.11 totalWS=12.86 privateWS=2.773
+cycles=45 gdi=15 handles=440 commitMiB=7.17 totalWS=12.91 privateWS=2.801
+cycles=50 gdi=15 handles=440 commitMiB=6.79 totalWS=12.76 privateWS=2.645
+cycles=55 gdi=15 handles=435 commitMiB=7.10 totalWS=12.89 privateWS=2.773
+cycles=60 gdi=15 handles=437 commitMiB=7.13 totalWS=13.03 privateWS=2.914
+cycles=65 gdi=15 handles=435 commitMiB=6.78 totalWS=12.77 privateWS=2.652
+cycles=70 gdi=15 handles=434 commitMiB=7.13 totalWS=12.90 privateWS=2.789
+cycles=75 gdi=15 handles=432 commitMiB=6.79 totalWS=12.77 privateWS=2.652
+cycles=80 gdi=15 handles=431 commitMiB=7.12 totalWS=12.90 privateWS=2.785
+cycles=85 gdi=15 handles=429 commitMiB=6.79 totalWS=12.77 privateWS=2.652
+cycles=90 gdi=15 handles=431 commitMiB=7.12 totalWS=12.89 privateWS=2.777
+cycles=95 gdi=15 handles=431 commitMiB=6.80 totalWS=12.77 privateWS=2.660
+cycles=100 gdi=15 handles=429 commitMiB=7.10 totalWS=13.01 privateWS=2.895
+cycles=105 gdi=15 handles=431 commitMiB=6.80 totalWS=12.78 privateWS=2.664
+cycles=110 gdi=15 handles=429 commitMiB=7.13 totalWS=12.91 privateWS=2.793
+cycles=115 gdi=15 handles=431 commitMiB=7.12 totalWS=12.90 privateWS=2.785
+cycles=120 gdi=15 handles=429 commitMiB=7.13 totalWS=12.90 privateWS=2.789
+cycles=125 gdi=15 handles=431 commitMiB=7.13 totalWS=12.91 privateWS=2.797
+cycles=130 gdi=15 handles=431 commitMiB=7.11 totalWS=12.90 privateWS=2.789
+cycles=135 gdi=15 handles=429 commitMiB=6.83 totalWS=12.80 privateWS=2.691
+cycles=140 gdi=15 handles=431 commitMiB=7.13 totalWS=12.91 privateWS=2.801
+cycles=145 gdi=15 handles=421 commitMiB=7.10 totalWS=13.04 privateWS=2.922
+cycles=150 gdi=15 handles=423 commitMiB=6.84 totalWS=12.81 privateWS=2.699
+cycles=155 gdi=15 handles=416 commitMiB=7.12 totalWS=12.89 privateWS=2.777
+cycles=160 gdi=15 handles=416 commitMiB=7.12 totalWS=13.06 privateWS=2.941
+cycles=165 gdi=15 handles=414 commitMiB=7.13 totalWS=13.07 privateWS=2.953
+cycles=170 gdi=15 handles=416 commitMiB=7.12 totalWS=12.89 privateWS=2.777
+cycles=175 gdi=15 handles=422 commitMiB=7.14 totalWS=12.80 privateWS=2.125
+cycles=180 gdi=15 handles=418 commitMiB=6.85 totalWS=12.71 privateWS=2.039
+cycles=185 gdi=15 handles=432 commitMiB=7.14 totalWS=12.97 privateWS=2.293
+cycles=190 gdi=15 handles=424 commitMiB=6.84 totalWS=12.71 privateWS=2.031
+cycles=195 gdi=15 handles=420 commitMiB=7.13 totalWS=12.83 privateWS=2.156
+cycles=200 gdi=15 handles=416 commitMiB=6.83 totalWS=12.70 privateWS=2.020
+cycles=205 gdi=15 handles=417 commitMiB=7.13 totalWS=12.95 privateWS=2.277
+cycles=210 gdi=15 handles=416 commitMiB=7.13 totalWS=12.79 privateWS=2.113
+cycles=215 gdi=15 handles=413 commitMiB=6.84 totalWS=12.70 privateWS=2.027
+cycles=220 gdi=15 handles=413 commitMiB=7.13 totalWS=12.86 privateWS=2.180
+cycles=225 gdi=15 handles=413 commitMiB=7.13 totalWS=12.78 privateWS=2.102
+cycles=230 gdi=15 handles=416 commitMiB=6.84 totalWS=12.71 privateWS=2.031
+cycles=235 gdi=15 handles=413 commitMiB=7.10 totalWS=12.95 privateWS=2.273
+cycles=240 gdi=15 handles=415 commitMiB=6.84 totalWS=12.71 privateWS=2.031
+duration=3612.83 s, resource flags=0
+
+Offscreen GDI | source builds with common instrumentation
+
+A render 1
+init_to_grid_ms=31 grid=122x30 processors=4 rows=137
+phase=idle elapsed=60000 frames=66 privateWs=2.97 peakPrivateWs=3.05 totalWS=11.51 commit=5.85 avgCPU=0.059 p95CPU=0.385 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1167 meanInputUs=0.21 meanUpdateUs=276.50 meanPaintUs=5.40
+phase=scroll elapsed=30000 frames=894 privateWs=3.16 peakPrivateWs=3.21 totalWS=12.02 commit=6.22 avgCPU=0.586 p95CPU=1.172 maxCPU=1.172 p95inputMS=2.671 maxinputMS=12.624 GDI=21
+turns=894 meanInputUs=2.04 meanUpdateUs=841.94 meanPaintUs=580.71
+
+B render 2
+init_to_grid_ms=31 grid=122x30 processors=4 rows=134
+phase=idle elapsed=60031 frames=69 privateWs=2.93 peakPrivateWs=3.00 totalWS=11.48 commit=5.76 avgCPU=0.039 p95CPU=0.384 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1169 meanInputUs=0.05 meanUpdateUs=282.86 meanPaintUs=5.95
+phase=scroll elapsed=30016 frames=892 privateWs=3.26 peakPrivateWs=3.28 totalWS=12.13 commit=6.14 avgCPU=0.469 p95CPU=0.781 maxCPU=0.781 p95inputMS=2.787 maxinputMS=12.544 GDI=21
+turns=892 meanInputUs=2.92 meanUpdateUs=823.47 meanPaintUs=562.09
+
+C render 3
+init_to_grid_ms=31 grid=122x30 processors=4 rows=143
+phase=idle elapsed=60016 frames=67 privateWs=2.62 peakPrivateWs=2.70 totalWS=10.70 commit=5.29 avgCPU=0.052 p95CPU=0.384 maxCPU=0.385 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1173 meanInputUs=0.22 meanUpdateUs=212.52 meanPaintUs=5.71
+phase=scroll elapsed=30015 frames=893 privateWs=2.80 peakPrivateWs=2.86 totalWS=11.20 commit=5.55 avgCPU=0.703 p95CPU=1.538 maxCPU=1.562 p95inputMS=2.570 maxinputMS=4.976 GDI=21
+turns=893 meanInputUs=3.91 meanUpdateUs=792.83 meanPaintUs=564.21
+
+C render 4
+init_to_grid_ms=32 grid=122x30 processors=4 rows=137
+phase=idle elapsed=60000 frames=68 privateWs=2.57 peakPrivateWs=2.65 totalWS=10.30 commit=5.42 avgCPU=0.026 p95CPU=0.379 maxCPU=0.385 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1169 meanInputUs=0.06 meanUpdateUs=270.24 meanPaintUs=5.37
+phase=scroll elapsed=30015 frames=893 privateWs=2.76 peakPrivateWs=2.82 totalWS=10.81 commit=5.51 avgCPU=0.703 p95CPU=1.155 maxCPU=1.172 p95inputMS=2.591 maxinputMS=12.983 GDI=21
+turns=893 meanInputUs=3.13 meanUpdateUs=804.47 meanPaintUs=573.13
+
+B render 5
+init_to_grid_ms=16 grid=122x30 processors=4 rows=135
+phase=idle elapsed=60016 frames=65 privateWs=2.88 peakPrivateWs=2.95 totalWS=11.04 commit=5.71 avgCPU=0.033 p95CPU=0.385 maxCPU=0.385 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1171 meanInputUs=0.13 meanUpdateUs=264.40 meanPaintUs=5.30
+phase=scroll elapsed=30000 frames=892 privateWs=3.20 peakPrivateWs=3.20 totalWS=11.68 commit=6.05 avgCPU=0.612 p95CPU=1.172 maxCPU=1.172 p95inputMS=2.623 maxinputMS=12.556 GDI=21
+turns=892 meanInputUs=4.89 meanUpdateUs=860.74 meanPaintUs=576.06
+
+A render 6
+init_to_grid_ms=31 grid=122x30 processors=4 rows=133
+phase=idle elapsed=60032 frames=67 privateWs=2.91 peakPrivateWs=2.98 totalWS=11.05 commit=5.74 avgCPU=0.033 p95CPU=0.384 maxCPU=0.385 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1173 meanInputUs=0.06 meanUpdateUs=176.79 meanPaintUs=5.06
+phase=scroll elapsed=30000 frames=887 privateWs=3.10 peakPrivateWs=3.23 totalWS=11.57 commit=5.98 avgCPU=0.651 p95CPU=1.172 maxCPU=1.562 p95inputMS=2.688 maxinputMS=9.440 GDI=21
+turns=887 meanInputUs=3.64 meanUpdateUs=834.56 meanPaintUs=589.70
+
+Fixed inputs | source builds in execution order
+
+A panels
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+
+B panels
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+
+C panels
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+
+B grid_bench
+clean_us=5.08256 changed_us=4.96998 reuse_us=0.67037 digest=d72ab2e4
+
+C grid_bench
+clean_us=0.97876 changed_us=1.13944 reuse_us=0.59851 digest=d72ab2e4
+
+C grid_bench
+clean_us=0.97990 changed_us=1.29851 reuse_us=0.63387 digest=d72ab2e4
+
+B grid_bench
+clean_us=4.20815 changed_us=4.08546 reuse_us=0.65902 digest=d72ab2e4
+
+C grid_bench
+clean_us=1.08293 changed_us=1.23168 reuse_us=0.70521 digest=d72ab2e4
+
+B grid_bench
+clean_us=4.21318 changed_us=4.07357 reuse_us=0.68970 digest=d72ab2e4
+
+B grid_bench
+clean_us=4.24321 changed_us=4.10548 reuse_us=0.66439 digest=d72ab2e4
+
+C grid_bench
+clean_us=0.96665 changed_us=1.14931 reuse_us=0.65414 digest=d72ab2e4
+
+B grid_bench
+clean_us=4.20720 changed_us=4.08152 reuse_us=0.66364 digest=d72ab2e4
+
+C grid_bench
+clean_us=0.95838 changed_us=1.19812 reuse_us=0.62743 digest=d72ab2e4
+
+C grid_bench
+clean_us=0.98570 changed_us=1.25842 reuse_us=0.64736 digest=d72ab2e4
+
+B grid_bench
+clean_us=4.20956 changed_us=4.08464 reuse_us=0.66319 digest=d72ab2e4
+
+A replay
+rows=100 loops=10000 mean_ms=0.193123 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.485206 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.588179 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.184934 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=30.506374 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=76.580073 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.199374 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.170757 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.431799 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.533921 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.840107 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=10.003378 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.175667 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.184565 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.167140 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.437402 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.503227 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.756038 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.531470 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.291600 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.171855 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.167279 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.426424 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.533927 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.712845 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=10.158786 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.832553 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.170355 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.178597 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.439739 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.522609 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.711567 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=10.374784 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.543683 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.182186 digest=afc542775b0c745b
+
+A replay
+rows=100 loops=10000 mean_ms=0.189022 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.508226 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.558006 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.366402 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=30.123524 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=78.489580 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.197181 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.171159 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.434512 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.533184 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.835672 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.870552 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.865923 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.175539 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.168346 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.416655 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.501131 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.757260 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.331430 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=14.682633 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.174238 digest=afc542775b0c745b
+
+A replay
+rows=100 loops=10000 mean_ms=0.191275 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.469923 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.594508 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.198601 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=30.458760 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=78.794370 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.191639 digest=afc542775b0c745b
+
+A replay
+rows=100 loops=10000 mean_ms=0.191165 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.497345 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.566219 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.362131 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=29.732454 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=78.837817 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.201369 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.175544 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.446851 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.532595 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.717797 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=8.956670 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.325927 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.177719 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.180064 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.447195 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.540461 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.727428 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.291282 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.855990 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.184236 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.178455 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.424117 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.586927 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.698091 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.007368 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.684750 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.172031 digest=afc542775b0c745b
+
+A replay
+rows=100 loops=10000 mean_ms=0.190113 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.464756 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.598902 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.210433 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=29.903986 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=79.983277 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.208760 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.179172 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.450032 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.503453 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.904768 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.577540 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.795527 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.186990 digest=afc542775b0c745b
+
+B replay
+rows=100 loops=10000 mean_ms=0.180678 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.457752 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.531159 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.862066 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=10.052806 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.779320 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.184442 digest=afc542775b0c745b
+
+A replay
+rows=100 loops=10000 mean_ms=0.193477 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.486697 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.811179 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.419281 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=30.892900 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=88.200520 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.225361 digest=afc542775b0c745b
+
+C replay
+rows=100 loops=10000 mean_ms=0.179083 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.441652 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.533466 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.028311 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=9.412484 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=16.017107 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.186375 digest=afc542775b0c745b
+
+Sensor probe | absolute differences except unmatched counts | aggregate only
+Legacy and hybrid
+gpu pairs=24 mean=0.02170362 max=0.04909480
+shared_MiB pairs=24 mean=0.00000000 max=0.00000000
+dedicated_MiB pairs=24 mean=0.00000000 max=0.00000000
+MHz pairs=24 mean=0.00000000 max=0.00000000
+temp_C pairs=14 mean=0.00000000 max=0.00000000
+disk pairs=24 mean=0.07686823 max=0.32521200
+read_MiBs pairs=24 mean=0.00001072 max=0.00010020
+write_MiBs pairs=24 mean=0.10727444 max=0.98272430
+max_core_diff pairs=24 mean=0.46714212 max=1.23023100
+gpu_unmatched pairs=24 mean=0.00000000 max=0.00000000
+max_engine_diff pairs=24 mean=0.02474392 max=0.05029900
+other_unmatched pairs=24 mean=0.00000000 max=0.00000000
+
+Legacy and legacy
+gpu pairs=24 mean=0.05445949 max=0.11774490
+shared_MiB pairs=24 mean=0.00000000 max=0.00000000
+dedicated_MiB pairs=24 mean=0.00000000 max=0.00000000
+MHz pairs=24 mean=0.00000000 max=0.00000000
+temp_C pairs=14 mean=0.00000000 max=0.00000000
+disk pairs=24 mean=0.16466176 max=0.52314130
+read_MiBs pairs=24 mean=0.00001596 max=0.00035470
+write_MiBs pairs=24 mean=0.00071236 max=0.00269230
+max_core_diff pairs=24 mean=0.26223596 max=1.57836100
+gpu_unmatched pairs=24 mean=0.00000000 max=0.00000000
+max_engine_diff pairs=24 mean=0.03994867 max=0.07331800
+other_unmatched pairs=24 mean=0.00000000 max=0.00000000
+
+Local test summary
+A assertions=665 failures=0
+B assertions=707 failures=0
+C assertions=766 failures=0
+C clean build assertions=766 failures=0
+C names=8192 history=8192 removals=8192
+C live Statistics samples=65 failures=0
+C live Performance frames=76
+C hardware visits=24 exit=0
+C other refreshes=60 exit=0
+C page tour visits=14 exit=0
+C ASan and UBSan drivers=4 exit=0

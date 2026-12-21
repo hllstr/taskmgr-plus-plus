@@ -1,7 +1,7 @@
 <h1 align="center"><img src="docs/images/taskmgr.png" width="36" height="36" alt=""> Taskmgr++</h1>
 
 > **Experimental branch · Goose Core**
-> This branch builds `2.0.0-experimental`. [Experiment design and benchmarks](docs/GOOSE-CORE.md) · [Stable v1.0.0](https://github.com/hllstr/taskmgr-plus-plus/releases/tag/v1.0.0)
+> This branch builds `2.0.0-experimental`. [Design](docs/GOOSE-CORE.md) · [Three-version benchmarks](docs/GOOSE-CORE-PHASE6.md) · [Stable v1.0.0](https://github.com/hllstr/taskmgr-plus-plus/releases/tag/v1.0.0)
 
 <p align="center">
   <a href="https://github.com/hllstr/taskmgr-plus-plus/releases/latest"><img src="https://img.shields.io/github/v/release/hllstr/taskmgr-plus-plus?style=flat-square&amp;labelColor=303740&amp;label=release&amp;color=157051" alt="Latest release"></a>
@@ -73,7 +73,7 @@ With a group selected, F9 targets that group. On an individual row, existing mar
 
 ## Resource use
 
-For the experimental build, see [Goose Core benchmarks](docs/GOOSE-CORE.md). The figures below cover one local run of **v1.0.0** on Windows 10 x64, build 19044, with four logical processors and a 122 × 30 grid.
+For the experimental build, see [Goose Core benchmarks](docs/GOOSE-CORE-PHASE6.md). The figures below cover one local run of **v1.0.0** on Windows 10 x64, build 19044, with four logical processors and a 122 × 30 grid.
 
 | Measurement | Result |
 | --- | ---: |
@@ -87,7 +87,7 @@ Memory figures cover eight samples during 40 navigation cycles in a hidden relea
 
 ## Build and contribute
 
-Goose manages the [process inventory](src/inventory.goose), [row model](src/model.goose), [view order](src/view.goose), [task states](src/actions.goose), [monitoring](src/monitor.goose), [keyboard commands](src/navigation.goose) and [grid updates](src/grid.goose). The [C host](src/host.c) owns Windows API access, native resources and the remaining page and action handlers. Both compile into one EXE.
+Goose plans [frame updates](src/application.goose) and manages the [process inventory](src/inventory.goose), [row model](src/model.goose), [view order](src/view.goose), [task states](src/actions.goose), [monitoring](src/monitor.goose), [Performance panels](src/details.goose), [memory accounting](src/statistics.goose), [input](src/interaction.goose) and [grid updates](src/grid.goose). The [C host](src/host.c) owns Windows API access, native resources and the remaining page and action handlers. Both compile into one EXE.
 
 Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4) and [LLVM-MinGW 20261215 UCRT x64](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215). With both tools on your PATH, run these commands in PowerShell from the repository root.
 
