@@ -33,9 +33,7 @@ typedef struct {
     DWORD busy, idle, last;
     DWORD bySize[3];
     bool overlap;
-#ifdef HEAP_DIAG
     bool skip;
-#endif
 } OtherPage;
 typedef struct {
     U bytes[O_COUNT], bySize[3], busy, idle, total, defaultBytes;
@@ -45,10 +43,21 @@ typedef struct {
 } OtherReport;
 static OtherReport other;
 static bool otherOpen;
-static int pageOrder(const void *a, const void *b) {
-    uintptr_t x = ((const OtherPage *)a)->addr, y = ((const OtherPage *)b)->addr;
-    return (x > y) - (x < y);
-}
+ABI_SIZE(OtherPage, HeapPage);
+ABI_FIELD(OtherPage, HeapPage, addr);
+ABI_FIELD(OtherPage, HeapPage, busy);
+ABI_FIELD(OtherPage, HeapPage, bySize);
+ABI_FIELD(OtherPage, HeapPage, overlap);
+ABI_SIZE(OtherReport, HeapBreakdown);
+ABI_FIELD(OtherReport, HeapBreakdown, bytes);
+ABI_FIELD(OtherReport, HeapBreakdown, bySize);
+ABI_FIELD(OtherReport, HeapBreakdown, busy);
+ABI_FIELD(OtherReport, HeapBreakdown, defaultBytes);
+ABI_FIELD(OtherReport, HeapBreakdown, canSum);
+ABI_FIELD(OtherReport, HeapBreakdown, stamp);
+_Static_assert(O_BUSY == 0 && O_MIXED == 1 && O_FREE == 2 && O_REGION == 3 &&
+               O_EDGES == 4 && O_HEAPS == 5 && O_STACKS == 6 && O_MAPPED == 7 &&
+               O_SAMPLE == 8 && O_UNKNOWN == 9, "statistics.goose heap categories");
 static bool touches(uintptr_t addr, const void *p, size_t bytes) {
     uintptr_t b = (uintptr_t)p;
     return p && bytes && (b > addr ? b - addr < sys.dwPageSize : addr - b < bytes);
@@ -152,7 +161,7 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
     if (n < 0 || (!pages && n))
         return;
     if (n > 1)
-        qsort(pages, n, sizeof(*pages), pageOrder);
+        order_heap_pages(SLICE(HeapPage, pages, n));
     HANDLE heaps[64];
     DWORD nheap = GetProcessHeaps(N(heaps), heaps);
     HANDLE primary = GetProcessHeap();
@@ -189,30 +198,9 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
                         secondary = true;
             }
         }
-        int group = O_UNKNOWN;
-        if (touches(a, buffer, bufferSize))
-            group = O_SAMPLE;
-        else if (bufferEdge(a))
-            group = O_EDGES;
-        else if (other.walked && (inRegion || p->busy || p->idle)) {
-            group = p->busy ? (p->idle ? O_MIXED : O_BUSY) : (p->idle ? O_FREE : O_REGION);
-            other.defaultBytes += sys.dwPageSize;
-            if (p->overlap || (U)p->busy + p->idle > sys.dwPageSize)
-                other.canSum = false;
-            else {
-                other.busy += p->busy;
-                other.idle += p->idle;
-                each (k, 3)
-                    other.bySize[k] += p->bySize[k];
-            }
-        } else if (secondary)
-            group = O_HEAPS;
-        else if (stack)
-            group = O_STACKS;
-        else if (m.Type == MEM_MAPPED)
-            group = O_MAPPED;
-        other.bytes[group] += sys.dwPageSize;
-        other.total += sys.dwPageSize;
+        Ownership_g flags = {touches(a, buffer, bufferSize), bufferEdge(a), inRegion,
+                             secondary, stack, m.Type == MEM_MAPPED};
+        account_other((HeapBreakdown_g *)&other, (HeapPage_g *)p, flags, sys.dwPageSize);
     }
     other.valid = true;
 }

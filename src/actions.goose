@@ -129,3 +129,104 @@ export fn group_includes(members: const Identity[:], pid: u32, start: u64) -> bo
     for member in members { if member.pid == pid && member.birth == start { return true; } }
     false
 }
+
+// All mutations still require a fresh native check on the handle in use.
+// These decisions describe a review or a request, never an authorization.
+enum TargetSet { None, Single, Group, Marked, Tree }
+export fn target_set(command: i32, has_single: bool) -> TargetSet {
+    if command == A_BULK || command == A_MARKED_END { return TargetSet.Marked; }
+    if command == A_GROUP_END || command == A_GROUP_FORCE { return TargetSet.Group; }
+    if !has_single { return TargetSet.None; }
+    if command == A_TREE { return TargetSet.Tree; }
+    if command == A_CLOSE || command == A_FORCE { TargetSet.Single } else { TargetSet.None }
+}
+enum ReviewChoice { Dismiss, Wait, Recheck, Apply, Elevate }
+export fn review_choice(command: i32, reviewing: bool, results: bool, retry: bool,
+                        force: bool, admin_review: bool, elevated: bool) -> ReviewChoice {
+    if reviewing {
+        if command == A_TASK_WAIT && retry { return ReviewChoice.Wait; }
+        if command == A_TASK_KILL && retry { return ReviewChoice.Recheck; }
+        if !retry && command == (if force { A_TASK_KILL } else { A_TASK_END }) {
+            return ReviewChoice.Apply;
+        }
+    }
+    if results && command == A_TASK_ADMIN && !admin_review && !elevated { return ReviewChoice.Elevate; }
+    ReviewChoice.Dismiss
+}
+
+extern fn dialog_title(title: const u8[:]);
+extern fn review_question(force: bool, ready: i32, total: i32);
+export fn review_dialog(kind: i32, retry: bool, force: bool, admin: bool, stalled: bool,
+                        ready: i32, total: i32) {
+    let destructive = force || retry;
+    dialog_title(if retry { "End task    /    Still running" }
+                 else if admin { "Administrator    /    Review processes" }
+                 else if kind == A_TREE { "End process tree" }
+                 else if kind == A_GROUP_FORCE { "Force kill group" }
+                 else if kind == A_BULK { "Bulk kill" }
+                 else if force { "Force kill" } else { "End task" });
+    if retry {
+        help_line(if stalled { "Windows reports an unresponsive window." }
+                  else { "No window to close for the remaining processes." });
+    }
+    if kind == A_TREE { help_line("Includes descendants, even those with different names."); }
+    if admin { help_line("Check each name and PID before continuing."); }
+    if total == 1 {
+        help_line(if destructive { "Force kill this process?" } else { "Ask this application to close?" });
+    } else { review_question(destructive, ready, total); }
+    if destructive { help_line("Unsaved changes may be lost."); }
+    menu(A_DISMISS, "Cancel            Esc");
+    if retry { menu(A_TASK_WAIT, "Wait"); }
+    if destructive { menu(A_TASK_KILL, "Force kill"); } else { menu(A_TASK_END, "End task"); }
+}
+export fn result_actions(items: const Target[:], offer: bool, refused: bool) {
+    if offer { help_line("Review denied processes in a new administrator window."); }
+    else if refused { help_line("Windows denied access. No further action taken."); }
+    if refused {
+        for i in items.len {
+            if items[i].state == denied && items[i].birth == 0 {
+                help_line("Unknown creation time. Select unverified processes manually.");
+                break;
+            }
+        }
+    }
+    menu(A_DISMISS, "Done              Esc");
+    if offer { menu(A_TASK_ADMIN, "Run as administrator..."); }
+}
+
+enum TrimChoice { Ignore, Dismiss, Toggle, Start }
+export fn trim_choice(index: i32, options: i32, selected: i32) -> TrimChoice {
+    if index < 0 || index >= options { return TrimChoice.Ignore; }
+    if index == 0 { return TrimChoice.Dismiss; }
+    if index >= 2 { return TrimChoice.Toggle; }
+    if selected > 0 { TrimChoice.Start } else { TrimChoice.Ignore }
+}
+export fn trim_dialog(cmd: i32) {
+    dialog_title(if cmd == A_GROUP_REDUCE { "Reduce memory    /    Selected group" }
+                 else if cmd == A_REDUCE_ONE { "Reduce memory    /    Selected process" }
+                 else if cmd == A_REDUCE_MARKED { "Reduce memory    /    Marked processes" }
+                 else { "Reduce memory    /    My apps" });
+    help_line("Trim selected working sets once. Apps stay open.");
+    help_line("RAM use may rise again. Switching back may be slower.");
+    help_line("Your session only. Windows and protected processes excluded.");
+    help_line("Working set    /    Largest first");
+    help_line("Space or click  Toggle    /    Home  Actions");
+    menu(A_DISMISS, "Cancel            Esc");
+    menu(A_REDUCE_APPLY, "");
+    menu(A_REDUCE_TOGGLE, "");
+}
+struct TrimStep { index: i32, cursor: i32 }
+export fn trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep {
+    if cursor < 0 || cursor >= items.len || attempted >= 3 || (attempted > 0 && elapsed >= 8) {
+        return TrimStep { -1, cursor };
+    }
+    for i in cursor..items.len {
+        if items[i].selected { return TrimStep { i as i32, (i + 1) as i32 }; }
+    }
+    TrimStep { -1, items.len as i32 }
+}
+struct TrimWait { next: u64, redraw: u64, update: bool }
+export fn trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait {
+    let update = done || tick >= redraw;
+    TrimWait { finished + (if done { 500 } else { 10 }), if update { tick + 75 } else { redraw }, update }
+}

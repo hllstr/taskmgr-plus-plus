@@ -551,6 +551,14 @@ static void changeStartup(void) {
     else
         toast(L"Could not verify state. Check Windows Startup Apps.");
 }
+void dialog_title(sl_u8 title) {
+    decodeText(menuTitle, N(menuTitle), title);
+}
+void review_question(uint8_t force, gs_i32 ready, gs_i32 total) {
+    W line[100];
+    fmt(line, L"%ls %d of %d processes?", force ? L"Force kill" : L"Request close for", ready, total);
+    explain(line);
+}
 void menu(gs_i32 id, sl_u8 text) {
     W s[140];
     decodeText(s, N(s), text);

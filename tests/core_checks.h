@@ -76,6 +76,44 @@ static void coreChecks(void) {
     Scroll_g down = scroll_plan(-1, 9, 10, 2);
     CHECK(up.kept_g == 3 && up.width_g == 6 && down.kept_g == 3);
     CHECK(!scroll_plan(4, 9, 10, 2).kept_g && !scroll_plan(1, 3, 10, 2).kept_g);
+    CHECK(target_set(A_TREE, false).tag == TargetSet_g_None_g_k);
+    CHECK(target_set(A_GROUP_END, false).tag == TargetSet_g_Group_g_k);
+    CHECK(target_set(A_CLOSE, true).tag == TargetSet_g_Single_g_k);
+    CHECK(review_choice(A_TASK_KILL, true, false, false, false, false, false).tag == ReviewChoice_g_Dismiss_g_k);
+    CHECK(review_choice(A_TASK_KILL, true, false, true, false, false, false).tag == ReviewChoice_g_Recheck_g_k);
+    CHECK(review_choice(A_TASK_WAIT, true, false, true, false, false, false).tag == ReviewChoice_g_Wait_g_k);
+    CHECK(review_choice(A_TASK_ADMIN, false, true, false, false, true, false).tag == ReviewChoice_g_Dismiss_g_k);
+    CHECK(review_choice(A_TASK_ADMIN, false, true, false, false, false, false).tag == ReviewChoice_g_Elevate_g_k);
+    CHECK(trim_choice(1, 3, 0).tag == TrimChoice_g_Ignore_g_k);
+    CHECK(trim_choice(1, 4, 1).tag == TrimChoice_g_Start_g_k);
+    Trim_g trim[4] = {{0}, {.selected_g = true}, {0}, {.selected_g = true}};
+    sl_Trim_g list = {trim, N(trim)};
+    CHECK(trim_step(list, 0, 0, 0).index_g == 1 && trim_step(list, 2, 1, 7).index_g == 3);
+    CHECK(trim_step(list, 2, 1, 8).index_g == -1 && trim_step(list, 2, 3, 1).cursor_g == 2);
+    CHECK(trim_wait(true, 100, 104, 999).next_g == 604 && !trim_wait(false, 100, 104, 999).update_g);
+
+    ResidentBytes_g residentTest = {0};
+    ModuleBytes_g modules[11] = {0};
+    PageOwner_g owners[] = {{.index_g = 1}, {.index_g = 9}, {.index_g = 10, .shared_g = 1},
+                            {.index_g = 10, .shared_g = 1}};
+    sl_ModuleBytes_g mapped = {modules, N(modules)};
+    count_pages(&residentTest, mapped, (sl_PageOwner_g){owners, N(owners)}, 4096);
+    CHECK(residentTest.priv_g == 8192 && residentTest.shareable_g == 8192 && residentTest.total_g == 16384);
+    CHECK(residentTest.bytes_g.e[1] == 4096 && residentTest.bytes_g.e[6] == 4096);
+    CHECK(order_modules(mapped, false) == 3 && modules[0].shareable_g == 8192);
+    CHECK(order_modules((sl_ModuleBytes_g){modules, 3}, true) == 3 && modules[2].shareable_g == 8192);
+    CHECK(!sample_report(1949, 1000, false, false, false) && sample_report(1950, 1000, false, false, false));
+    CHECK(!sample_report(3000, 1000, false, true, false) && sample_report(3000, 1000, true, true, false));
+    HeapBreakdown_g totalsTest = {.walked_g = true, .canSum_g = true};
+    HeapPage_g fragment = {.busy_g = 2000, .idle_g = 1000};
+    account_other(&totalsTest, &fragment, (Ownership_g){0}, 4096);
+    CHECK(totalsTest.busy_g == 2000 && totalsTest.bytes_g.e[1] == 4096 && totalsTest.canSum_g);
+    fragment.overlap_g = true;
+    account_other(&totalsTest, &fragment, (Ownership_g){0}, 4096);
+    CHECK(!totalsTest.canSum_g && totalsTest.busy_g == 2000 && totalsTest.total_g == 8192);
+    account_other(&totalsTest, &fragment, (Ownership_g){.sampler_g = true, .edge_g = true}, 4096);
+    CHECK(totalsTest.bytes_g.e[8] == 4096 && totalsTest.defaultBytes_g == 8192);
+
     Wheel_g fractional = wheel_input(55, 120, false, false, false, false, false, false);
     CHECK(fractional.carry_g == 55 && fractional.delta_g == 0);
     Wheel_g wheel = wheel_input(fractional.carry_g + 70, 120, false, false, false, false, false, false);

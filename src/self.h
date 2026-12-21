@@ -24,6 +24,11 @@ typedef struct {
     U total, priv, shareable, bytes[MEM_CLASSES];
     bool valid;
 } Resident;
+ABI_SIZE(Resident, ResidentBytes);
+ABI_FIELD(Resident, ResidentBytes, priv);
+ABI_FIELD(Resident, ResidentBytes, bytes);
+ABI_FIELD(Resident, ResidentBytes, valid);
+_Static_assert(MEM_MODULES == 6 && MEM_CLASSES == 9, "statistics.goose categories");
 static Resident resident;
 static U selfScale, sampleTime;
 static W selfText[54][96];
@@ -34,7 +39,12 @@ typedef struct {
     U priv, shareable;
     W name[48];
 } MapEntry;
+ABI_SIZE(MapEntry, ModuleBytes);
+ABI_FIELD(MapEntry, ModuleBytes, priv);
+ABI_FIELD(MapEntry, ModuleBytes, shareable);
+ABI_FIELD(MapEntry, ModuleBytes, name);
 static MapEntry memoryMap[192];
+_Static_assert(N(memoryMap) <= 256, "PageOwner index width");
 static int mapCount;
 static bool mapOpen, mapPrivate;
 static int mapSlot(HMODULE base) {
@@ -54,6 +64,11 @@ static int mapSlot(HMODULE base) {
         copy(memoryMap[i].name, L"Unnamed image");
     return i;
 }
+uint8_t module_before(sl_u16 a, sl_u16 b) {
+    return _wcsicmp((const W *)a.data, (const W *)b.data) < 0;
+}
+#ifdef QA
+// Independent reference ordering for the verifier.
 static int compareMap(const void *a, const void *b) {
     const MapEntry *x = a, *y = b;
     U first = x->priv + (mapPrivate ? 0 : x->shareable), second = y->priv + (mapPrivate ? 0 : y->shareable);
@@ -61,6 +76,7 @@ static int compareMap(const void *a, const void *b) {
         return first > second ? -1 : 1;
     return _wcsicmp(x->name, y->name);
 }
+#endif
 static void prepareMap(void) {
     mapCount = MEM_CLASSES;
     each (i, MEM_CLASSES) {
@@ -72,12 +88,7 @@ static void prepareMap(void) {
     copy(memoryMap[MEM_OTHER].name, L"Heap, mappings & other");
 }
 static void finishMap(void) {
-    int kept = 0;
-    each (i, mapCount)
-        if (memoryMap[i].priv || memoryMap[i].shareable)
-            memoryMap[kept++] = memoryMap[i];
-    mapCount = kept;
-    qsort(memoryMap, mapCount, sizeof(*memoryMap), compareMap);
+    mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), mapPrivate);
 }
 static void mapValue(W *result, int length, int row, int col) {
     if (row < 0 || row >= mapCount)
@@ -202,7 +213,8 @@ static bool residentSnapshot(Resident *out) {
         PageClassifier c = {0};
         GetCurrentThreadStackLimits(&c.stackLo, &c.stackHi);
         c.image = GetModuleHandleW(NULL);
-        out->total = ws->NumberOfEntries * sys.dwPageSize;
+        PageOwner_g batch[256];
+        int filled = 0;
         for (ULONG_PTR i = 0; i < ws->NumberOfEntries; i++) {
             PSAPI_WORKING_SET_BLOCK p = ws->WorkingSetInfo[i];
             int owner = MEM_OTHER;
@@ -210,17 +222,13 @@ static bool residentSnapshot(Resident *out) {
                 uintptr_t addr = (uintptr_t)p.VirtualPage * sys.dwPageSize;
                 owner = pageOwner(&c, addr);
             }
-            if (p.Shared) {
-                out->shareable += sys.dwPageSize;
-                if (mapOpen)
-                    memoryMap[owner].shareable += sys.dwPageSize;
-            } else {
-                out->bytes[owner >= MEM_CLASSES ? MEM_MODULES : owner] += sys.dwPageSize;
-                if (detailPages && owner == MEM_OTHER)
-                    detailPages[numOther++].addr = (uintptr_t)p.VirtualPage * sys.dwPageSize;
-                out->priv += sys.dwPageSize;
-                if (mapOpen)
-                    memoryMap[owner].priv += sys.dwPageSize;
+            if (!p.Shared && detailPages && owner == MEM_OTHER)
+                detailPages[numOther++].addr = (uintptr_t)p.VirtualPage * sys.dwPageSize;
+            batch[filled++] = (PageOwner_g){(uint8_t)owner, p.Shared != 0};
+            if (filled == N(batch) || i + 1 == ws->NumberOfEntries) {
+                count_pages((ResidentBytes_g *)out, SLICE(ModuleBytes, memoryMap, mapOpen ? mapCount : 0),
+                            SLICE(PageOwner, batch, filled), sys.dwPageSize);
+                filled = 0;
             }
         }
         if (detailPages) {
@@ -312,7 +320,7 @@ static void statisticsSample(U t) {
 static void updateReport(void) {
     if (page == STATISTICS) {
         U t = GetTickCount64();
-        if (requestSample || !sampleTime || (!mapOpen && !otherOpen && t - sampleTime >= 950))
+        if (sample_report(t, sampleTime, requestSample, mapOpen, otherOpen))
             statisticsSample(t);
         reportOffset = min(reportOffset, reportMax());
         requestSample = false;
@@ -378,7 +386,7 @@ static void sortMap(void) {
     if (page != STATISTICS || !mapOpen)
         return;
     mapPrivate = !mapPrivate;
-    qsort(memoryMap, mapCount, sizeof(*memoryMap), compareMap);
+    finishMap();
     reportOffset = 0;
     changed = true;
 }

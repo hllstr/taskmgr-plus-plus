@@ -133,12 +133,7 @@ static void reviewReduction(int cmd, Process *one) {
         return;
     }
     rank_trim(TRIM_ITEMS);
-    startPopup(REDUCE_REVIEW,
-               cmd == A_GROUP_REDUCE    ? L"Reduce memory    /    Selected group"
-               : cmd == A_REDUCE_ONE    ? L"Reduce memory    /    Selected process"
-               : cmd == A_REDUCE_MARKED ? L"Reduce memory    /    Marked processes"
-                                        : L"Reduce memory    /    My apps",
-               -1, -1);
+    startPopup(REDUCE_REVIEW, L"", -1, -1);
     if (reduction.count + REDUCE_ROWS > optionCapacity) {
         Option *more = calloc(reduction.count + REDUCE_ROWS, sizeof(*more));
         if (!more) {
@@ -149,14 +144,7 @@ static void reviewReduction(int cmd, Process *one) {
         opts = more;
         optionCapacity = reduction.count + REDUCE_ROWS;
     }
-    explain(L"Trim selected working sets once. Apps stay open.");
-    explain(L"RAM use may rise again. Switching back may be slower.");
-    explain(L"Your session only. Windows and protected processes excluded.");
-    explain(L"Working set    /    Largest first");
-    explain(L"Space or click  Toggle    /    Home  Actions");
-    option(A_DISMISS, L"Cancel            Esc");
-    option(A_REDUCE_APPLY, L"");
-    option(A_REDUCE_TOGGLE, L"");
+    trim_dialog(cmd);
     each (i, reduction.count) {
         ReduceTarget *t = &reduction.list[i];
         int j = findProc(t->pid);
@@ -250,18 +238,15 @@ static void finishReduction(bool stop) {
     refresh = changed = true;
 }
 static void pickReduction(int index) {
-    if (overlay != REDUCE_REVIEW || index < 0 || index >= no)
+    if (overlay != REDUCE_REVIEW)
         return;
-    if (index == 0) {
-        clearPopup();
-        return;
+    TrimChoice_g request = trim_choice(index, no, reduction.result.selected);
+    switch (request.tag) {
+    case TrimChoice_g_Dismiss_g_k: clearPopup(); return;
+    case TrimChoice_g_Toggle_g_k: updateReductionChoices(index); return;
+    case TrimChoice_g_Start_g_k: break;
+    default: return;
     }
-    if (index >= 2) {
-        updateReductionChoices(index);
-        return;
-    }
-    if (!reduction.result.selected)
-        return;
     startPopup(REDUCE_RUNNING, L"Reduce memory    /    In progress", -1, -1);
     explain(L"Preparing selected processes...");
     explain(L"Stop cancels the remaining requests only.");
@@ -278,22 +263,20 @@ static void advanceReduction(void) {
         finishReduction(false);
         return;
     }
-    int batch = 0;
-    while (reduction.cursor < reduction.count && batch < 3) {
-        ReduceTarget *t = &reduction.list[reduction.cursor++];
-        if (t->selected) {
-            reduceOne(t);
-            batch++;
-            if (GetTickCount64() >= now + 8)
-                break;
-        }
+    for (int batch = 0;; batch++) {
+        TrimStep_g step = trim_step(TRIM_ITEMS, reduction.cursor, batch, GetTickCount64() - now);
+        reduction.cursor = step.cursor_g;
+        if (step.index_g < 0)
+            break;
+        reduceOne(&reduction.list[step.index_g]);
     }
     bool done = reduction.cursor == reduction.count;
-    reduction.next = GetTickCount64() + (done ? 500 : 10);
-    if (done || now >= reduction.redraw) {
+    TrimWait_g wait = trim_wait(done, now, GetTickCount64(), reduction.redraw);
+    reduction.next = wait.next_g;
+    reduction.redraw = wait.redraw_g;
+    if (wait.update_g) {
         fmt(body[0], L"Processed %d of %d    /    %ls", r->attempted, r->selected,
             done ? L"Measuring available RAM..." : L"Trimming working sets...");
-        reduction.redraw = now + 75;
         changed = true;
     }
 }

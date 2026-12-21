@@ -35,7 +35,7 @@ static struct {
     TaskItem *items;
     int count, kind;
     bool force, retry, adminReview, watching, waitQuietly, hadWindow;
-    U next;
+    U next, revision;
     W progress[140];
 } task;
 static const W *const taskStatus[T_STATES] = {
@@ -167,20 +167,7 @@ static void taskResult(void) {
         explain(line);
     }
     bool offer = c[T_DENIED] && !isAdministrator() && !task.adminReview;
-    if (offer)
-        explain(L"Review denied processes in a new administrator window.");
-    else if (c[T_DENIED])
-        explain(L"Windows denied access. No further action taken.");
-    if (c[T_DENIED]) {
-        each (i, task.count)
-            if (task.items[i].state == T_DENIED && !task.items[i].id.start) {
-                explain(L"Unknown creation time. Select unverified processes manually.");
-                break;
-            }
-    }
-    option(A_DISMISS, L"Done              Esc");
-    if (offer)
-        option(A_TASK_ADMIN, L"Run as administrator...");
+    result_actions(SLICE(Target, task.items, task.count), offer, c[T_DENIED] != 0);
     showTaskRows();
 }
 static void reviewTask(void) {
@@ -190,35 +177,8 @@ static void reviewTask(void) {
         taskResult();
         return;
     }
-    bool destructive = task.force || task.retry;
-    const W *title = task.retry                   ? L"End task    /    Still running"
-                     : task.adminReview           ? L"Administrator    /    Review processes"
-                     : task.kind == A_TREE        ? L"End process tree"
-                     : task.kind == A_GROUP_FORCE ? L"Force kill group"
-                     : task.kind == A_BULK        ? L"Bulk kill"
-                     : task.force                 ? L"Force kill"
-                                                  : L"End task";
-    startPopup(TASK_REVIEW, title, -1, -1);
-    W line[180];
-    if (task.retry)
-        explain(c[T_HUNG] ? L"Windows reports an unresponsive window."
-                          : L"No window to close for the remaining processes.");
-    if (task.kind == A_TREE)
-        explain(L"Includes descendants, even those with different names.");
-    if (task.adminReview)
-        explain(L"Check each name and PID before continuing.");
-    if (task.count == 1)
-        copy(line, destructive ? L"Force kill this process?" : L"Ask this application to close?");
-    else
-        fmt(line, L"%ls %d of %d processes?", destructive ? L"Force kill" : L"Request close for", ready,
-            task.count);
-    explain(line);
-    if (destructive)
-        explain(L"Unsaved changes may be lost.");
-    option(A_DISMISS, L"Cancel            Esc");
-    if (task.retry)
-        option(A_TASK_WAIT, L"Wait");
-    option(destructive ? A_TASK_KILL : A_TASK_END, destructive ? L"Force kill" : L"End task");
+    startPopup(TASK_REVIEW, L"", -1, -1);
+    review_dialog(task.kind, task.retry, task.force, task.adminReview, c[T_HUNG] != 0, ready, task.count);
     showTaskRows();
 }
 static bool watchingItem(const TaskItem *t) {
@@ -262,6 +222,7 @@ static void pollTask(U tick) {
         int state = observeTask(t);
         if (state != t->state) {
             t->state = state;
+            task.revision++;
             update = true;
         }
     }
@@ -384,7 +345,8 @@ static void applyTask(void) {
     watchTask();
 }
 static void beginTask(int kind, Process *one) {
-    if (kind == A_BULK || kind == A_MARKED_END) {
+    TargetSet_g source = target_set(kind, one != NULL);
+    if (source.tag == TargetSet_g_Marked_g_k) {
         if (!allocateTask(kind, nm))
             return;
         each (i, nm) {
@@ -392,12 +354,12 @@ static void beginTask(int kind, Process *one) {
             if (p)
                 addTask(identityOf(p));
         }
-    } else if (kind == A_GROUP_END || kind == A_GROUP_FORCE) {
+    } else if (source.tag == TargetSet_g_Group_g_k) {
         if (!allocateTask(kind, groupSelection.count))
             return;
         each (i, groupSelection.count)
             addTask(groupSelection.members[i]);
-    } else if (kind == A_TREE && one) {
+    } else if (source.tag == TargetSet_g_Tree_g_k) {
         if (!allocateTask(kind, count))
             return;
         // Never branch out from an unverified or protected root.
@@ -406,7 +368,7 @@ static void beginTask(int kind, Process *one) {
             each (i, count)
                 if (pr + i != one && inTree(pr + i, one))
                     addTask(identityOf(pr + i));
-    } else if (one && (kind == A_CLOSE || kind == A_FORCE)) {
+    } else if (source.tag == TargetSet_g_Single_g_k) {
         if (!allocateTask(kind, 1))
             return;
         addTask(identityOf(one));
@@ -544,26 +506,28 @@ static bool openReview(const W *args, bool elevated) {
 }
 #endif
 static void chooseTask(int cmd) {
-    if (overlay == TASK_REVIEW && cmd == A_TASK_WAIT && task.retry) {
+    ReviewChoice_g choice = review_choice(cmd, overlay == TASK_REVIEW, overlay == TASK_RESULT,
+        task.retry, task.force, task.adminReview, cmd == A_TASK_ADMIN && isAdministrator());
+    switch (choice.tag) {
+    case ReviewChoice_g_Wait_g_k:
         task.waitQuietly = true;
         watchTask();
-    } else if (overlay == TASK_REVIEW && cmd == (task.force || task.retry ? A_TASK_KILL : A_TASK_END)) {
-        if (task.retry) {
-            // Recheck before accepting a click from the previous frame. A
-            // recovered app, new dialog or changed selection invalidates it.
-            int before[T_STATES], after[T_STATES];
-            taskCounts(before);
-            task.next = 0;
-            pollTask(GetTickCount64());
-            if (!task.retry || overlay != TASK_REVIEW)
-                return;
-            taskCounts(after);
-            if (memcmp(before, after, sizeof(before)))
-                return;
-            task.force = true;
-        }
+        return;
+    case ReviewChoice_g_Recheck_g_k: {
+        // Counts alone could hide two processes exchanging states.
+        U revision = task.revision;
+        task.next = 0;
+        pollTask(GetTickCount64());
+        if (!task.retry || overlay != TASK_REVIEW || task.revision != revision)
+            return;
+        task.force = true;
         applyTask();
-    } else if (overlay == TASK_RESULT && cmd == A_TASK_ADMIN && !task.adminReview && !isAdministrator()) {
+        return;
+    }
+    case ReviewChoice_g_Apply_g_k:
+        applyTask();
+        return;
+    case ReviewChoice_g_Elevate_g_k: {
         W *args = reviewArgs();
         if (!args) {
             clearPopup();
@@ -579,7 +543,8 @@ static void chooseTask(int cmd) {
             toast(L"Review the selection in the administrator window.");
 #endif
         free(args);
-        clearPopup();
-    } else
-        clearPopup();
+        break;
+    }
+    }
+    clearPopup();
 }
