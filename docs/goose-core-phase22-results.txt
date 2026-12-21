@@ -1,0 +1,368 @@
+Taskmgr++ Goose Core, Phase 22
+Windows x64, 4 logical processors, Goose v2026.4, LLVM-MinGW 20261215 UCRT x64
+Portable EXEs SHA-256
+v1.0.0 (base) 8759095A1A6A7C49A1AE9F7F5F2947652EC7436CC8A418DD1B6118B72A02CAF0
+Phase 14      074BC09E5F5C42B8FCBAC6520B7F54ADD9E2761EA941DDE6C84BF1BA4CF1AB0D
+Phase 22      630187A58344E1006DF881294E4E17E1903AEFEC34D9D4EFA0921794C2912F6E
+
+Release QA
+smoke.exe passed
+names.exe passed
+checks.exe passed
+906 assertions passed
+Failures: 0
+Production direct call graph
+Externs 56, exports 216, reachable pairs 0
+
+Fresh five-minute idle repeat, reverse launch order
+candidate
+stage=idle ms=300039.5 cpu=0.1393 private=1.9736 peak=2.3750 total=9.8483 commit=5.1999 handles=278 gdi=15
+phase14
+stage=idle ms=300008.1 cpu=0.1341 private=1.9679 peak=2.3555 total=9.7825 commit=5.1881 handles=278 gdi=15
+base
+stage=idle ms=300051.4 cpu=0.0781 private=2.5786 peak=2.9688 total=11.4094 commit=5.8537 handles=312 gdi=15
+
+base startup (sequential), live (concurrent), stability (concurrent)
+stage=startup n=30 p50=40.8445 p95=47.7958 p99=57.4368
+stage=idle ms=20047.2 cpu=0.0195 private=2.5729 peak=2.9219 total=10.9776 commit=5.8555 handles=303 gdi=15
+stage=active ms=20032.6 cpu=0.0390 private=2.6200 peak=2.9609 total=11.0357 commit=5.9485 handles=304 gdi=15
+stage=scroll ms=20034.3 cpu=0.1365 private=2.8310 peak=3.0312 total=11.1255 commit=6.0164 handles=304 gdi=15 n=598 p50=0.1944 p95=0.8371 p99=2.2209
+stage=performance ms=20031.7 cpu=0.2535 private=2.5662 peak=2.9258 total=10.9998 commit=5.8135 handles=305 gdi=15
+stage=statistics ms=20048.7 cpu=0.5845 private=2.7922 peak=3.1484 total=12.2891 commit=7.1658 handles=329 gdi=15
+stage=mini ms=20048.5 cpu=0.1364 private=2.7596 peak=3.1133 total=12.2616 commit=7.0771 handles=329 gdi=15
+stage=tabs ms=16313.8 cpu=1.3648 private=2.9535 peak=3.3008 total=12.4873 commit=7.2855 handles=332 gdi=15 n=1000 p50=2.1096 p95=5.0124 p99=10.0510
+stage=background ms=20013.8 cpu=0.0195 private=2.9174 peak=2.9570 total=12.4486 commit=7.3265 handles=327 gdi=15
+stage=minimized ms=20029.9 cpu=0.0000 private=2.8191 peak=2.8438 total=12.3504 commit=7.1660 handles=327 gdi=15
+cycles=5 gdi=15 handles=327 commitMiB=7.56 totalWS=12.25 privateWS=2.734
+cycles=10 gdi=15 handles=327 commitMiB=7.05 totalWS=12.25 privateWS=2.734
+cycles=15 gdi=15 handles=327 commitMiB=7.02 totalWS=12.24 privateWS=2.730
+cycles=20 gdi=15 handles=327 commitMiB=7.54 totalWS=12.32 privateWS=2.812
+cycles=25 gdi=15 handles=327 commitMiB=7.55 totalWS=12.35 privateWS=2.840
+cycles=30 gdi=15 handles=329 commitMiB=7.07 totalWS=12.29 privateWS=2.777
+cycles=35 gdi=15 handles=328 commitMiB=7.16 totalWS=12.35 privateWS=2.840
+cycles=40 gdi=15 handles=328 commitMiB=7.12 totalWS=12.33 privateWS=2.816
+duration=36.97 s, resource flags=0
+
+phase14 startup (sequential), live (concurrent), stability (concurrent)
+stage=startup n=30 p50=36.9575 p95=43.6597 p99=48.8668
+stage=idle ms=20032.3 cpu=0.0000 private=1.9780 peak=2.3438 total=9.4429 commit=5.2272 handles=272 gdi=15
+stage=active ms=20056.2 cpu=0.0390 private=1.9952 peak=2.0078 total=9.4711 commit=5.1871 handles=273 gdi=15
+stage=scroll ms=20014.9 cpu=0.3318 private=2.0092 peak=2.3789 total=9.4670 commit=5.1520 handles=273 gdi=15 n=599 p50=0.2567 p95=1.0287 p99=1.6269
+stage=performance ms=20031.9 cpu=0.5265 private=2.1686 peak=2.2148 total=9.6529 commit=5.2739 handles=274 gdi=15
+stage=statistics ms=20048.7 cpu=0.2728 private=2.3332 peak=2.3828 total=11.3324 commit=6.6278 handles=314 gdi=15
+stage=mini ms=20015.0 cpu=0.1756 private=2.3208 peak=2.6875 total=11.3153 commit=6.5275 handles=313 gdi=15
+stage=tabs ms=16464.4 cpu=1.0914 private=2.4155 peak=2.6562 total=11.4233 commit=6.6689 handles=311 gdi=15 n=1000 p50=2.1208 p95=5.0516 p99=9.4406
+stage=background ms=20028.1 cpu=0.0000 private=2.3518 peak=2.3711 total=11.3596 commit=6.5045 handles=311 gdi=15
+stage=minimized ms=20048.4 cpu=0.0000 private=2.3438 peak=2.3438 total=11.3516 commit=6.4961 handles=311 gdi=15
+cycles=5 gdi=15 handles=311 commitMiB=6.51 totalWS=11.30 privateWS=2.293
+cycles=10 gdi=15 handles=311 commitMiB=6.51 totalWS=11.32 privateWS=2.309
+cycles=15 gdi=15 handles=311 commitMiB=6.51 totalWS=11.32 privateWS=2.312
+cycles=20 gdi=15 handles=311 commitMiB=6.46 totalWS=11.30 privateWS=2.289
+cycles=25 gdi=15 handles=311 commitMiB=6.46 totalWS=11.30 privateWS=2.289
+cycles=30 gdi=15 handles=313 commitMiB=6.52 totalWS=11.32 privateWS=2.312
+cycles=35 gdi=15 handles=312 commitMiB=7.01 totalWS=11.40 privateWS=2.395
+cycles=40 gdi=15 handles=309 commitMiB=7.01 totalWS=11.40 privateWS=2.391
+duration=37.05 s, resource flags=0
+
+candidate startup (sequential), live (concurrent), stability (concurrent)
+stage=startup n=30 p50=37.4636 p95=48.3334 p99=49.4006
+stage=idle ms=20017.4 cpu=0.0000 private=1.9992 peak=2.3555 total=9.5247 commit=5.2383 handles=272 gdi=15
+stage=active ms=20034.9 cpu=0.0780 private=2.0129 peak=2.0234 total=9.5681 commit=5.2972 handles=273 gdi=15
+stage=scroll ms=20031.6 cpu=0.1365 private=2.0003 peak=2.0312 total=9.5472 commit=5.2545 handles=273 gdi=15 n=598 p50=0.2367 p95=1.0229 p99=2.1234
+stage=performance ms=20031.7 cpu=0.4485 private=2.1744 peak=2.2266 total=9.7424 commit=5.3036 handles=274 gdi=15
+stage=statistics ms=20046.5 cpu=0.0779 private=2.3472 peak=2.6953 total=11.4424 commit=5.5165 handles=313 gdi=15
+stage=mini ms=20013.3 cpu=0.2342 private=2.3003 peak=2.3047 total=11.4214 commit=5.4821 handles=313 gdi=15
+stage=tabs ms=16398.2 cpu=1.1672 private=2.4045 peak=2.6328 total=11.5295 commit=5.6825 handles=311 gdi=15 n=1000 p50=2.0397 p95=5.1502 p99=9.5133
+stage=background ms=20064.1 cpu=0.0195 private=2.3476 peak=2.3672 total=11.4726 commit=5.4914 handles=311 gdi=15
+stage=minimized ms=20016.1 cpu=0.0390 private=2.3320 peak=2.3320 total=11.4570 commit=5.4805 handles=313 gdi=15
+cycles=5 gdi=15 handles=311 commitMiB=5.49 totalWS=11.46 privateWS=2.332
+cycles=10 gdi=15 handles=311 commitMiB=5.93 totalWS=11.47 privateWS=2.344
+cycles=15 gdi=15 handles=311 commitMiB=5.49 totalWS=11.46 privateWS=2.336
+cycles=20 gdi=15 handles=311 commitMiB=5.47 totalWS=11.45 privateWS=2.320
+cycles=25 gdi=15 handles=314 commitMiB=5.48 totalWS=11.45 privateWS=2.324
+cycles=30 gdi=15 handles=311 commitMiB=5.94 totalWS=11.49 privateWS=2.359
+cycles=35 gdi=15 handles=312 commitMiB=5.59 totalWS=11.54 privateWS=2.406
+cycles=40 gdi=15 handles=306 commitMiB=5.59 totalWS=11.54 privateWS=2.406
+duration=36.84 s, resource flags=0
+
+Sensor replay, independent numeric expectations
+base sensor_cases=9 fields=10 digest=6ba1ee2b1e23c7db
+phase14 sensor_cases=9 fields=10 digest=6ba1ee2b1e23c7db
+candidate sensor_cases=9 fields=10 digest=6ba1ee2b1e23c7db
+
+Candidate live provider checks. Each comparison contains 30 paired reads. Values are rounded.
+The thermal field was requested 18 times in each comparison.
+
+Registry and Perflib
+field count mean_abs_diff max_abs_diff nonzero_diffs
+temp_C 18 0 0 0
+MHz 30 0 0 0
+gpu 30 0.03911 0.1478 25
+disk 30 0.37751 2.84872 30
+read_MiBs 30 0.00949 0.03008 24
+write_MiBs 30 0.04466 0.23873 30
+dedicated_MiB 30 0 0 0
+shared_MiB 30 0 0 0
+stamp_diff_ms 30 0.81292 3.7216 13
+mean_core_diff 30 0.04412 0.252 20
+max_engine_diff 30 0.03799 0.11084 25
+gpu_unmatched 30 0 0 0
+other_unmatched 30 0 0 0
+logical_processors_per_read 4
+
+Control, registry twice
+field count mean_abs_diff max_abs_diff nonzero_diffs
+temp_C 18 0.05556 1 1
+MHz 30 0 0 0
+gpu 30 0.02972 0.09954 29
+disk 30 0.14936 0.42164 30
+read_MiBs 30 0.00295 0.0399 12
+write_MiBs 30 0.02445 0.2197 28
+dedicated_MiB 30 0 0 0
+shared_MiB 30 0.00182 0.05469 1
+stamp_diff_ms 30 1.02904 2.9977 18
+mean_core_diff 30 0.05926 0.26006 26
+max_engine_diff 30 0.02979 0.08326 29
+gpu_unmatched 30 0 0 0
+other_unmatched 30 0 0 0
+logical_processors_per_read 4
+
+Panels, grid benchmark, replay, offscreen GDI and memory probes
+base panels 1
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+phase14 panels 2
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+candidate panels 3
+case=0 panel=0 rows=15 digest=1abc9f6a5d7b3dcd
+case=0 panel=1 rows=13 digest=83d4921d69720bbe
+case=0 panel=2 rows=8 digest=de352073ec77cf97
+case=0 panel=3 rows=12 digest=7b0d0a567f09e8c9
+case=0 panel=4 rows=21 digest=503f891142eb3e55
+case=0 panel=5 rows=10 digest=3aa51e82c95083b6
+case=0 panel=6 rows=9 digest=d2a772fdb2d3f9bb
+case=0 panel=7 rows=14 digest=d432404f76692eff
+case=1 panel=0 rows=26 digest=ebc85e1d9602eedf
+case=1 panel=1 rows=22 digest=f657597ecb2e8bac
+case=1 panel=2 rows=13 digest=64ec30c4d4c55646
+case=1 panel=3 rows=21 digest=f4be1fce34b413c8
+case=1 panel=4 rows=34 digest=d1fe0199e57d7392
+case=1 panel=5 rows=18 digest=4c7a91647a348e1b
+case=1 panel=6 rows=11 digest=f72df32d9335015b
+case=1 panel=7 rows=22 digest=328f79f19a210c70
+case=2 panel=0 rows=12 digest=29b4b8a15b81d6bb
+case=2 panel=1 rows=10 digest=ed074a12cb044a93
+case=2 panel=2 rows=8 digest=93599358aca8df6d
+case=2 panel=3 rows=4 digest=1fb494ff982b86b0
+case=2 panel=4 rows=4 digest=be6a7af10bff753b
+case=2 panel=5 rows=2 digest=f86afbf38c6fbab1
+case=2 panel=6 rows=5 digest=990305b73f229926
+case=2 panel=7 rows=14 digest=b392fd57c1114cef
+phase14 grid_bench 1
+clean_us=2.13901 changed_us=2.65692 reuse_us=0.73855 digest=d72ab2e4
+candidate grid_bench 2
+clean_us=1.48001 changed_us=2.06902 reuse_us=0.91062 digest=d72ab2e4
+candidate grid_bench 3
+clean_us=1.09664 changed_us=1.46429 reuse_us=0.82881 digest=d72ab2e4
+phase14 grid_bench 4
+clean_us=1.41522 changed_us=1.92238 reuse_us=0.82302 digest=d72ab2e4
+candidate grid_bench 5
+clean_us=1.13143 changed_us=1.44070 reuse_us=0.73397 digest=d72ab2e4
+phase14 grid_bench 6
+clean_us=1.28668 changed_us=1.51356 reuse_us=0.74226 digest=d72ab2e4
+phase14 grid_bench 7
+clean_us=1.18432 changed_us=1.44918 reuse_us=0.81412 digest=d72ab2e4
+candidate grid_bench 8
+clean_us=1.22582 changed_us=1.40679 reuse_us=0.75422 digest=d72ab2e4
+base replay 1
+rows=100 loops=10000 mean_ms=0.297831 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.659541 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.655759 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.259782 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=32.011754 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=93.733887 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.211486 digest=afc542775b0c745b
+phase14 replay 2
+rows=100 loops=10000 mean_ms=0.102707 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.242744 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.285491 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.041792 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.751836 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=9.686557 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.073724 digest=afc542775b0c745b
+candidate replay 3
+rows=100 loops=10000 mean_ms=0.090663 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.236325 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.301751 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=0.922435 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.160024 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=8.473927 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.065733 digest=afc542775b0c745b
+candidate replay 4
+rows=100 loops=10000 mean_ms=0.098279 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.232512 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.278794 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=0.940506 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.239750 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=9.288657 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.067589 digest=afc542775b0c745b
+phase14 replay 5
+rows=100 loops=10000 mean_ms=0.093917 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.248166 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.296846 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=0.994462 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.190120 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=9.301183 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.066932 digest=afc542775b0c745b
+base replay 6
+rows=100 loops=10000 mean_ms=0.309113 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.736883 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.655375 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=3.594801 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=43.682474 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=115.761923 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.228459 digest=afc542775b0c745b
+phase14 replay 7
+rows=100 loops=10000 mean_ms=0.104123 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.280119 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.287866 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.054848 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=13.377634 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=20.488153 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.103844 digest=afc542775b0c745b
+candidate replay 8
+rows=100 loops=10000 mean_ms=0.140823 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.379191 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.365203 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=0.975565 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.107940 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=8.885033 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.064602 digest=afc542775b0c745b
+base replay 9
+rows=100 loops=10000 mean_ms=0.204847 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.729305 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.659239 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.773714 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=33.370170 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=88.620977 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.276480 digest=afc542775b0c745b
+base replay 10
+rows=100 loops=10000 mean_ms=0.213687 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.533735 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.646083 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=2.465193 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=31.050648 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=106.048093 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.280971 digest=afc542775b0c745b
+candidate replay 11
+rows=100 loops=10000 mean_ms=0.091649 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.240033 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.283110 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.061694 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=5.469888 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=8.685573 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.073328 digest=afc542775b0c745b
+phase14 replay 12
+rows=100 loops=10000 mean_ms=0.130215 digest=8596fc90490614e6
+rows=250 loops=4000 mean_ms=0.242634 digest=26ad3a65a40f3b53
+rows=300 loops=3000 mean_ms=0.292199 digest=185d400d84f1974c
+rows=1000 loops=500 mean_ms=1.011891 digest=791bcfcf0b5cf92f
+rows=5000 loops=50 mean_ms=6.675148 digest=d38522b095c8279f
+rows=8192 loops=30 mean_ms=15.700683 digest=1de01a8b6c3f2203
+churn=10000 mean_ms=0.088766 digest=afc542775b0c745b
+base render 1
+init_to_grid_ms=31 grid=122x30 processors=4 rows=137
+phase=idle elapsed=60000 frames=74 privateWs=3.04 peakPrivateWs=3.09 totalWS=11.50 commit=5.90 avgCPU=0.033 p95CPU=0.391 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1139 meanInputUs=0.17 meanUpdateUs=307.67 meanPaintUs=10.54
+phase=scroll elapsed=30000 frames=864 privateWs=3.23 peakPrivateWs=3.27 totalWS=12.02 commit=6.27 avgCPU=0.716 p95CPU=1.538 maxCPU=1.539 p95inputMS=3.637 maxinputMS=25.922 GDI=21
+turns=864 meanInputUs=2.41 meanUpdateUs=919.74 meanPaintUs=1031.48
+phase14 render 2
+init_to_grid_ms=31 grid=122x30 processors=4 rows=131
+phase=idle elapsed=60015 frames=73 privateWs=2.41 peakPrivateWs=2.45 totalWS=9.86 commit=5.24 avgCPU=0.052 p95CPU=0.391 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1147 meanInputUs=0.07 meanUpdateUs=318.62 meanPaintUs=10.85
+phase=scroll elapsed=30016 frames=870 privateWs=2.60 peakPrivateWs=2.60 totalWS=10.38 commit=5.41 avgCPU=0.755 p95CPU=1.172 maxCPU=1.538 p95inputMS=3.526 maxinputMS=35.848 GDI=21
+turns=870 meanInputUs=4.92 meanUpdateUs=944.53 meanPaintUs=1064.88
+candidate render 3
+init_to_grid_ms=15 grid=122x30 processors=4 rows=136
+phase=idle elapsed=60000 frames=69 privateWs=2.09 peakPrivateWs=2.43 totalWS=9.82 commit=5.13 avgCPU=0.033 p95CPU=0.379 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1150 meanInputUs=0.08 meanUpdateUs=277.75 meanPaintUs=10.35
+phase=scroll elapsed=30000 frames=880 privateWs=2.32 peakPrivateWs=2.33 totalWS=10.36 commit=5.46 avgCPU=0.938 p95CPU=1.562 maxCPU=1.562 p95inputMS=3.331 maxinputMS=10.162 GDI=21
+turns=880 meanInputUs=7.87 meanUpdateUs=953.15 meanPaintUs=976.70
+candidate render 4
+init_to_grid_ms=31 grid=122x30 processors=4 rows=130
+phase=idle elapsed=60031 frames=67 privateWs=2.42 peakPrivateWs=2.46 totalWS=9.56 commit=5.27 avgCPU=0.046 p95CPU=0.391 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1154 meanInputUs=0.12 meanUpdateUs=246.28 meanPaintUs=9.91
+phase=scroll elapsed=30031 frames=883 privateWs=2.62 peakPrivateWs=2.62 totalWS=10.09 commit=5.41 avgCPU=0.819 p95CPU=1.172 maxCPU=1.562 p95inputMS=3.303 maxinputMS=10.164 GDI=21
+turns=883 meanInputUs=7.13 meanUpdateUs=909.66 meanPaintUs=958.97
+phase14 render 5
+init_to_grid_ms=31 grid=122x30 processors=4 rows=129
+phase=idle elapsed=60000 frames=67 privateWs=2.37 peakPrivateWs=2.42 totalWS=9.48 commit=5.27 avgCPU=0.046 p95CPU=0.385 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1159 meanInputUs=0.09 meanUpdateUs=274.55 meanPaintUs=9.43
+phase=scroll elapsed=30000 frames=886 privateWs=2.56 peakPrivateWs=2.57 totalWS=10.02 commit=5.42 avgCPU=0.716 p95CPU=1.172 maxCPU=1.538 p95inputMS=3.209 maxinputMS=10.858 GDI=21
+turns=886 meanInputUs=6.42 meanUpdateUs=936.85 meanPaintUs=963.38
+base render 6
+init_to_grid_ms=32 grid=122x30 processors=4 rows=134
+phase=idle elapsed=60000 frames=66 privateWs=3.02 peakPrivateWs=3.11 totalWS=11.05 commit=5.86 avgCPU=0.039 p95CPU=0.384 maxCPU=0.391 p95inputMS=0.000 maxinputMS=0.000 GDI=17
+turns=1135 meanInputUs=0.08 meanUpdateUs=328.92 meanPaintUs=17.96
+phase=scroll elapsed=30000 frames=883 privateWs=3.35 peakPrivateWs=3.36 totalWS=11.72 commit=6.28 avgCPU=0.807 p95CPU=1.562 maxCPU=1.562 p95inputMS=3.258 maxinputMS=12.300 GDI=21
+turns=883 meanInputUs=4.27 meanUpdateUs=926.29 meanPaintUs=976.53
+base memory
+stage=idle processes=133 rows=135 chars=7742 capacity=65536 privateKiB=2612 commitKiB=5940 gooseStackKiB=1024 group0=104 group1=148 group2=40 group3=20 group4=72 group5=224 group6=940 group7=76 group8=988
+phase=view loops=100 requests=0 bytes=0
+phase=sample loops=20 requests=0 bytes=0
+stage=return processes=133 rows=135 chars=7577 capacity=65536 privateKiB=2788 commitKiB=7372 gooseStackKiB=2048 group0=104 group1=172 group2=40 group3=20 group4=72 group5=236 group6=1024 group7=92 group8=1028
+phase14 memory
+stage=idle processes=131 rows=133 chars=3130 capacity=4096 privateKiB=2080 commitKiB=5404 gooseStackKiB=1024 group0=48 group1=32 group2=16 group3=20 group4=72 group5=188 group6=756 group7=24 group8=924
+phase=view loops=100 requests=0 bytes=0
+phase=sample loops=20 requests=0 bytes=0
+stage=return processes=131 rows=133 chars=2898 capacity=4096 privateKiB=2404 commitKiB=6732 gooseStackKiB=2048 group0=48 group1=56 group2=16 group3=20 group4=72 group5=200 group6=924 group7=32 group8=1036
+candidate memory
+stage=idle processes=131 rows=133 chars=3126 capacity=4096 privateKiB=2124 commitKiB=5440 gooseStackKiB=1028 group0=48 group1=32 group2=16 group3=20 group4=72 group5=204 group6=756 group7=32 group8=944
+phase=view loops=100 requests=0 bytes=0
+phase=sample loops=20 requests=0 bytes=0
+stage=return processes=131 rows=133 chars=2905 capacity=4096 privateKiB=2408 commitKiB=5688 gooseStackKiB=1028 group0=48 group1=52 group2=16 group3=20 group4=72 group5=212 group6=924 group7=32 group8=1032

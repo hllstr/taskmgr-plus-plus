@@ -2,7 +2,7 @@
 
 Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external configuration format and Windows dependencies of v1.0.0. This branch is an experiment. Its Windows file version and About page identify it as `2.0.0-experimental`. The stable release and tag remain separate.
 
-[Current measurements and limitations](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
+[Current measurements and limitations](GOOSE-CORE-PHASE22.md) · [Phase 14](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
 
 ## What moved
 
@@ -10,10 +10,10 @@ Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external co
 | --- | --- | --- |
 | Inventory | PID lookup, identity changes, lifetime of highlights, history totals, deltas | Windows snapshots, Toolhelp fallback, open handles, UTF-16 names |
 | Processes and Details | Record construction, family membership, aggregation, filtering, sorting, folds, selection, frozen order, ordinary numeric formatting and UTF-16 buffer sizing | Virtual memory, ordinal searches, fallback number formatting, image path and working-set queries |
-| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, provider fallback, GPU instance parsing, ACPI zone identity, counter rates, disk latency, graph history, all eight Performance detail models, Statistics totals, map ordering and Other private accounting | ETW callbacks, raw data extraction, firmware and device queries, resident page walks |
-| Application | Frame plans, typed transitions, table layout, secondary page models, reports, Unicode serialization and row activation | Message loop, Windows snapshots, data lifetimes and side effects |
-| Interaction | Keyboard and pointer routing, popups, shortcuts, text editing, dashboard, palettes, glyphs and grid reuse | Window callbacks, clipboard ownership, fonts, profile I/O, GDI, field access and native capture |
-| Process actions | Group snapshots, ancestry, property lines, command routing, review-list parsing, closure progress, trim ordering and batch decisions | Rechecking identity and access, process handles, dialog execution, UAC, service control and working-set operations |
+| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, provider fallback, GPU instance parsing, ACPI zone identity, counter rates, disk latency, graph history, all eight Performance detail models, Statistics totals, page attribution, map ordering and Other private accounting | ETW callbacks, raw data extraction, firmware and device queries, resident page walks |
+| Application | Frame plans, typed transitions, settings schema, table layout, secondary rows, reports, Unicode serialization and row activation | Message loop, Windows snapshots, data lifetimes and side effects |
+| Interaction | Keyboard and pointer routing, popups, shortcuts, text editing, dashboard, theme parsing, palettes, grid composition, text runs, glyph geometry and grid reuse | Window callbacks, clipboard ownership, fonts, profile I/O, GDI, field access and native capture |
+| Process actions | Group snapshots, ancestry, property lines, command routing, review-list parsing, closure progress, trim ordering, batch decisions and service restart polling deadlines | Rechecking identity and access, process handles, dialog execution, UAC, service control and working-set operations |
 
 ### Why grouping changes the result
 
@@ -24,7 +24,7 @@ The new algorithm and the language changed together. A faster replay measures th
 ### Boundary and safety
 
 - The [compiled ABI checks](../src/bridge.h) compare shared native records with the generated Goose layouts. The host commits enough table storage before passing a slice. The model stores text offsets, so addresses do not outlive a growing UTF-16 arena.
-- The UI thread owns the Goose runtime. ETW worker callbacks use native buffers and a lock. They never call Goose.
+- The UI thread owns the Goose runtime. The [boundary check](../scripts/check-boundary.ps1) rejects direct call chains that could re-enter Goose through the host. Indirect calls and Windows callbacks need separate review. ETW worker callbacks use native buffers and a lock. They never call Goose.
 - Keys retain selection across refreshes. Only Windows process handles and verified PID plus creation-time pairs authorize actions. The review flow never infers consent from elapsed time. QA exercises disposable children and simulates administrator review.
 - C still owns the Windows message loop, provider decoders, buffers and resource lifetimes. It also retains parts of field presentation, dialog orchestration, command execution, counters and collection loops. The project has not reached a WinAPI-only C layer. No files have been hidden from language statistics.
 - The implementation follows the [Goose language reference](https://github.com/aardappel/goose/blob/master/docs/reference.md) shipped with v2026.4 for slice operations, enum payloads, bounds checks and exported functions. The application keeps the normal runtime checks. Native code remains responsible for every pointer, length and lifetime passed to Goose.
@@ -152,7 +152,7 @@ $baseline = 'C:\releases\TaskmgrPP-1.0.0\Taskmgr++.exe'
 
 The [runner](../scripts/benchmark.ps1) checks the original EXE and tag, creates isolated directories under `build`, and never replaces a user's configuration. Run one suite with `-Suite replay`, `-Suite render`, `-Suite memory`, `-Suite live` or `-Suite stability`. Use a comma-separated list to run multiple suites with the same reference builds. The optional `-Suite idle` repeats only the first live stage with a fresh process and reverse launch order. The optional extended profiles are `-Suite live -Seconds 300` and `-Suite stability -SoakSeconds 3600`. The latter runs for one hour **per binary**. Each run has its own logs.
 
-To include the first Goose Core revision, add `-IncludePrior`. The runner builds it from `526dc46`. An archived copy with the exact historical fingerprint can be used with `-PriorExe` instead. A fresh link may have a different PE timestamp. For Phase 6, use `-IncludePhase6` to rebuild the source tree at `7801743`, or `-Phase6Exe` to verify an archived EXE. The two revision options are independent. To repeat the longer comparison, run the following from the same shell.
+To include the first Goose Core revision, add `-IncludePrior`. The runner builds it from `526dc46`. An archived copy with the exact historical fingerprint can be used with `-PriorExe` instead. A fresh link may have a different PE timestamp. For Phase 6, use `-IncludePhase6` to rebuild the source tree at `7801743`, or `-Phase6Exe` to verify an archived EXE. For Phase 14, use `-IncludePhase14` to build `a16d844` or `-Phase14Exe` for its archived binary. The reference options work independently. To repeat the longer comparison, run the following from the same shell.
 
 ```powershell
 .\scripts\benchmark.ps1 -BaselineExe $baseline -IncludePrior -IncludePhase6 -Suite replay,memory -ReplayRounds 4
