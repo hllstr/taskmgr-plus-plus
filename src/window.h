@@ -824,9 +824,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     if (rawOn)
         rawClose();
     if (thermalQ)
-        PdhCloseQuery(thermalQ);
+        api_PdhCloseQuery(thermalQ);
     if (q)
-        PdhCloseQuery(q);
+        api_PdhCloseQuery(q);
     each (i, count)
         if (pr[i].handle)
             CloseHandle(pr[i].handle);

@@ -265,6 +265,7 @@ static void changeMini(void);
 #else
 #define MEMSTEP(name) ((void)0)
 #endif
+#include "platform.h"
 #include "sampling.h"
 #include "io.h"
 #include "pages.h"

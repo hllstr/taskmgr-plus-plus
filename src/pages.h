@@ -157,25 +157,27 @@ static void startupData(void) {
         }
         RegCloseKey(h);
     }
-    each (k, 2) {
-        W path2[MAX_PATH], pat[400];
-        if (FAILED(SHGetFolderPathW(NULL, k ? CSIDL_COMMON_STARTUP : CSIDL_STARTUP, NULL,
-                                    SHGFP_TYPE_CURRENT, path2)))
-            continue;
-        fmt(pat, L"%ls\\*", path2);
-        WIN32_FIND_DATAW data;
-        HANDLE h = FindFirstFileW(pat, &data);
-        if (h == INVALID_HANDLE_VALUE)
-            continue;
-        do {
-            if ((data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) ||
-                !_wcsicmp(data.cFileName, L"desktop.ini"))
+    if (shellApi()) {
+        each (k, 2) {
+            W path2[MAX_PATH], pat[400];
+            if (FAILED(api_SHGetFolderPathW(NULL, k ? CSIDL_COMMON_STARTUP : CSIDL_STARTUP, NULL,
+                                        SHGFP_TYPE_CURRENT, path2)))
                 continue;
-            Row *r = appendRow(uid(data.cFileName, 20 + k), data.cFileName);
-            startup_row((Record_g *)r, 3 + k, readStatus(3 + k, data.cFileName));
-            printcol(r, 3, 0, L"%ls\\%ls", path2, data.cFileName);
-        } while (FindNextFileW(h, &data));
-        FindClose(h);
+            fmt(pat, L"%ls\\*", path2);
+            WIN32_FIND_DATAW data;
+            HANDLE h = FindFirstFileW(pat, &data);
+            if (h == INVALID_HANDLE_VALUE)
+                continue;
+            do {
+                if ((data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) ||
+                    !_wcsicmp(data.cFileName, L"desktop.ini"))
+                    continue;
+                Row *r = appendRow(uid(data.cFileName, 20 + k), data.cFileName);
+                startup_row((Record_g *)r, 3 + k, readStatus(3 + k, data.cFileName));
+                printcol(r, 3, 0, L"%ls\\%ls", path2, data.cFileName);
+            } while (FindNextFileW(h, &data));
+            FindClose(h);
+        }
     }
     copy(emptymessage, L"No startup apps found.");
 }
@@ -280,19 +282,19 @@ gs_i64 process_session(gs_u32 pid) {
 static void users(void) {
     WTS_SESSION_INFOW *sessions = NULL;
     DWORD n = 0;
-    if (!WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &sessions, &n))
+    if (!sessionsApi() || !api_WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &sessions, &n))
         return;
     each (i, n) {
         W *name = NULL;
         DWORD b = 0, s = sessions[i].SessionId;
-        WTSQuerySessionInformationW(NULL, s, WTSUserName, &name, &b);
+        api_WTSQuerySessionInformationW(NULL, s, WTSUserName, &name, &b);
         Row *r = appendRow((U)s + 1, name && *name ? name : L"System");
         if (name)
-            WTSFreeMemory(name);
+            api_WTSFreeMemory(name);
         session_row((Record_g *)r, s, sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected);
         cell(r, 6, sessions[i].pWinStationName);
     }
-    WTSFreeMemory(sessions);
+    api_WTSFreeMemory(sessions);
     session_totals(RECORDS, SAMPLES);
 }
 static int eventLevel, eventHours;
@@ -306,21 +308,21 @@ static void events(void) {
         eventHours == 1 ? L"3600000]"
         : eventHours    ? L"86400000]"
                         : L"");
-    EVT_HANDLE result =
-        EvtQuery(NULL, logNames[eventKind], filter, EvtQueryChannelPath | EvtQueryReverseDirection);
+    EVT_HANDLE result = eventApi() ? api_EvtQuery(NULL, logNames[eventKind], filter,
+                                                   EvtQueryChannelPath | EvtQueryReverseDirection) : NULL;
     if (!result) {
         copy(emptymessage, L"Event log unavailable.");
         return;
     }
     if (eventOffset)
-        EvtSeek(result, eventOffset, NULL, 0, EvtSeekRelativeToFirst);
-    EVT_HANDLE context = EvtCreateRenderContext(0, NULL, EvtRenderContextSystem), ev[50];
+        api_EvtSeek(result, eventOffset, NULL, 0, EvtSeekRelativeToFirst);
+    EVT_HANDLE context = api_EvtCreateRenderContext(0, NULL, EvtRenderContextSystem), ev[50];
     DWORD n = 0;
-    if (context && EvtNext(result, 50, ev, 200, 0, &n)) {
+    if (context && api_EvtNext(result, 50, ev, 200, 0, &n)) {
         each (i, n) {
             DWORD bytes = 0, props = 0;
             EVT_VARIANT data[256];
-            if (EvtRender(context, ev[i], EvtRenderEventValues, sizeof(data), data, &bytes, &props)) {
+            if (api_EvtRender(context, ev[i], EvtRenderEventValues, sizeof(data), data, &bytes, &props)) {
                 FILETIME ft, loc;
                 SYSTEMTIME ts = {0};
                 memcpy(&ft, &data[EvtSystemTimeCreated].FileTimeVal, 8);
@@ -334,12 +336,12 @@ static void events(void) {
                 cell(r, 3, data[EvtSystemProviderName].StringVal);
                 cell(r, 4, logNames[eventKind]);
             }
-            EvtClose(ev[i]);
+            api_EvtClose(ev[i]);
         }
     }
     if (context)
-        EvtClose(context);
-    EvtClose(result);
+        api_EvtClose(context);
+    api_EvtClose(result);
 }
 void table_schema(sl_u8 labels, sl_i32 sizes) {
     W names[600];

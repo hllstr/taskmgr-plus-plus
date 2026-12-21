@@ -188,7 +188,7 @@ static void clip(const W *s) {
     CloseClipboard();
 }
 static void shell(const W *target, const W *args) {
-    if ((INT_PTR)ShellExecuteW(win, L"open", target, args, NULL, SW_SHOWNORMAL) <= 32)
+    if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"open", target, args, NULL, SW_SHOWNORMAL) <= 32)
         toast(L"Windows could not open this item.");
 }
 #ifdef QA
@@ -606,7 +606,7 @@ static void action(int cmd) {
             return;
         }
         if (cmd == A_ADMIN) {
-            if ((INT_PTR)ShellExecuteW(win, L"runas", exe, NULL, folder, SW_SHOWNORMAL) <= 32)
+            if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"runas", exe, NULL, folder, SW_SHOWNORMAL) <= 32)
                 toast(L"Administrator window cancelled.");
             return;
         }

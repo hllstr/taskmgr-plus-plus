@@ -537,7 +537,7 @@ static void chooseTask(int cmd) {
 #ifdef QA
         toast(L"Administrator launch disabled in tests.");
 #else
-        if ((INT_PTR)ShellExecuteW(win, L"runas", exe, *args ? args : NULL, folder, SW_SHOWNORMAL) <= 32)
+        if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"runas", exe, *args ? args : NULL, folder, SW_SHOWNORMAL) <= 32)
             toast(L"Administrator window cancelled.");
         else
             toast(L"Review the selection in the administrator window.");

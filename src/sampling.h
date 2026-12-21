@@ -420,28 +420,28 @@ static void initPdh(void) {
                         L"\\PhysicalDisk(*)\\Disk Read Bytes/sec",
                         L"\\PhysicalDisk(*)\\Disk Write Bytes/sec",
                         L"\\Thermal Zone Information(*)\\Temperature"};
-    if (PdhOpenQueryW(NULL, 0, &q))
+    if (!performanceCounters() || api_PdhOpenQueryW(NULL, 0, &q))
         return;
-    if (PdhOpenQueryW(NULL, 0, &thermalQ))
+    if (api_PdhOpenQueryW(NULL, 0, &thermalQ))
         thermalQ = NULL;
     each (i, N(paths))
         if ((i >= 2 || !nativeInventory) &&
-            PdhAddEnglishCounterW(i == 10 && thermalQ ? thermalQ : q, paths[i], 0, &pd[i]))
+            api_PdhAddEnglishCounterW(i == 10 && thermalQ ? thermalQ : q, paths[i], 0, &pd[i]))
             pd[i] = NULL;
-    PdhCollectQueryData(q);
+    api_PdhCollectQueryData(q);
 }
 static PDH_FMT_COUNTERVALUE_ITEM_W *allValues(int i, DWORD *size) {
     DWORD b = 0;
     *size = 0;
     if (!pd[i] ||
-        PdhGetFormattedCounterArrayW(pd[i], PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &b, size, NULL) !=
+        api_PdhGetFormattedCounterArrayW(pd[i], PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &b, size, NULL) !=
             (PDH_STATUS)PDH_MORE_DATA ||
         !b) {
         *size = 0;
         return NULL;
     }
     PDH_FMT_COUNTERVALUE_ITEM_W *items = malloc(b);
-    if (!items || PdhGetFormattedCounterArrayW(pd[i], PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &b, size, items)) {
+    if (!items || api_PdhGetFormattedCounterArrayW(pd[i], PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &b, size, items)) {
         free(items);
         *size = 0;
         return NULL;
@@ -529,7 +529,7 @@ static void slowCounters(void) {
         initPdh();
         return;
     }
-    if (!rawOn && (!q || PdhCollectQueryData(q)))
+    if (!rawOn && (!q || api_PdhCollectQueryData(q)))
         return;
     double prevGpu[MAXR];
     each (i, count) {
@@ -568,12 +568,12 @@ static void slowCounters(void) {
         free(ws);
         free(ids);
 
-        if (sampleTemp && thermalQ && PdhCollectQueryData(thermalQ))
+        if (sampleTemp && thermalQ && api_PdhCollectQueryData(thermalQ))
             sampleTemp = false;
         for (int k = 2; k <= (sampleTemp ? 10 : 9); k++) {
             if (k == 6) {
                 PDH_FMT_COUNTERVALUE v;
-                if (pd[k] && !PdhGetFormattedCounterValue(pd[k], PDH_FMT_DOUBLE, NULL, &v) &&
+                if (pd[k] && !api_PdhGetFormattedCounterValue(pd[k], PDH_FMT_DOUBLE, NULL, &v) &&
                     v.CStatus <= 1)
                     frequency = v.doubleValue;
                 continue;
