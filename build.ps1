@@ -56,8 +56,10 @@ if ($HeapProfile) {
 }
 if ($Tests) {
     $replay = $flags | Where-Object { $_ -notin '-mwindows','-municode','src/host.c' }
-    clang @replay -iquote src tests/replay.c -o build/replay.exe
-    Confirm-NativeExit
+    foreach ($test in 'replay','panels','grid_bench','names') {
+        clang @replay -iquote src "tests/$test.c" -o "build/$test.exe"
+        Confirm-NativeExit
+    }
     clang -mwindows -Os -s tests/dummy.c -o build/qa-child.exe
     Confirm-NativeExit
     clang -Wall -s -O2 tests/profile.c -o build/profile-app.exe -luser32 -lpsapi

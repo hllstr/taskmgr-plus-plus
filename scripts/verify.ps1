@@ -41,6 +41,7 @@ function Invoke-LocalCheck([string] $Name) {
 
 Invoke-LocalCheck 'smoke.exe'
 if ($Full) {
+    Invoke-LocalCheck 'names.exe'
     Invoke-LocalCheck 'checks.exe'
     $log = Join-Path $bin 'checks.log'
     if (!(Select-String -LiteralPath $log -Pattern '^Failures: 0$' -Quiet)) {

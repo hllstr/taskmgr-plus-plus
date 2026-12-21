@@ -148,8 +148,8 @@ int main(int argc, char **argv) {
     now = 500000;
     wallClock = 6000000000ULL;
     sensors();
-    const int sizes[] = {100, 1000, 5000, MAXR};
-    const int repetitions[] = {10000, 500, 50, 30};
+    const int sizes[] = {100, 250, 300, 1000, 5000, MAXR};
+    const int repetitions[] = {10000, 4000, 3000, 500, 50, 30};
     each (s, N(sizes)) {
         fixture(sizes[s]);
         digest = 1;
