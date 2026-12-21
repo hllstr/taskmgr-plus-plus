@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import monitor;
+import view;
+import navigation;
+import model;
+import commands;
+
+// Compute the work for one turn, then return to the host. The host may
+// receive nested window messages while acquiring or displaying Windows data.
+struct Activity {
+    tick: u64, last_input: u64, started: u64, page: i32,
+    adaptive: bool, hidden: bool, background: bool, providers: bool,
+    refresh: bool, searching: bool, complete: bool, reorder: bool
+}
+struct Frame { interval: i32, initialize: bool, work: Refresh }
+export fn frame_plan(a: Activity) -> Frame {
+    let mode = update_mode(a.tick, a.last_input, a.adaptive, a.hidden, a.background);
+    let events = schedule(a.tick, mode);
+    let init = !a.providers && a.tick > a.started + 350;
+    let work = plan_refresh(a.tick, events as i32, init, a.page, a.refresh, a.searching, a.complete, a.reorder);
+    Frame { pace(mode) as i32, init, work }
+}
+
+// Keep selection and position tied to a process key, including while a
+// view is frozen. An expired key must not select the process now at its row.
+struct TableState {
+    key: u64, tick: u64, page: i32, column: i32, folds: i32,
+    cursor: i32, top: i32, height: i32, descending: bool, locked: bool, highlights: bool
+}
+struct TableView { count: i32, cursor: i32, top: i32 }
+export fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:], frozen: const u64[:],
+                    samples: const Sample[:], state: TableState) -> TableView {
+    var count: i32 = 0;
+    if state.locked {
+        count = frozen_view(rows, out, dead, frozen, state.tick);
+    } else {
+        count = ordered_view(rows, out, state.page, state.column, state.descending, state.folds);
+        if (state.page == 0 || state.page == 5) && state.highlights {
+            count = insert_exits(out, count, dead, samples, state.tick);
+        }
+    }
+    let cursor = if state.key != 0 { selected_index(rows, out[..count], state.key) } else { state.cursor };
+    let pos = viewport(cursor, state.top, count, state.height, false);
+    TableView { count, if state.key != 0 && cursor < 0 { -1 } else { pos.cursor }, pos.top }
+}
+
+enum OpenRow { None, End, Panel, Header, Expand, Properties, Setting, Startup, Menu, Details }
+export fn open_row(page: i32, twice: bool, selected: bool, group: bool, header: bool) -> OpenRow {
+    let processes = page == 0 || page == 5;
+    if !twice && processes { return OpenRow.End; }
+    if page == 1 { return OpenRow.Panel; }
+    if !selected { return if header { OpenRow.Header } else { OpenRow.None }; }
+    if group { return OpenRow.Expand; }
+    if processes { return OpenRow.Properties; }
+    match page {
+        10 => OpenRow.Setting, 3 => OpenRow.Startup, 6 => OpenRow.Menu, 7 => OpenRow.Menu, 9 => OpenRow.Menu, _ => OpenRow.Details
+    }
+}
+enum RowClick { Ignore, Fold { bit: i32 }, Command { id: i32 }, Extend, Open }
+export fn click_row(page: i32, row: i32, group: bool, ctrl: bool, shift: bool, frozen: bool,
+                    searching: bool, twice: bool) -> RowClick {
+    if row < 0 {
+        if row >= -3 && !frozen && !searching { return RowClick.Fold { 1 << (-row - 1) }; }
+        return RowClick.Ignore;
+    }
+    if group { return RowClick.Command { A_EXPAND }; }
+    if page == 0 || page == 5 {
+        if ctrl { return RowClick.Command { A_MARK }; }
+        if shift { return RowClick.Extend; }
+    }
+    if page == 10 || twice { RowClick.Open } else { RowClick.Ignore }
+}
+export fn extend_marks(rows: const Record[:], order: const i32[:], marks: u64[:],
+                       count: i32, anchor: i32, cursor: i32) -> i32 {
+    var n = count;
+    let lo = if cursor < anchor { cursor } else { anchor };
+    let hi = if cursor > anchor { cursor } else { anchor };
+    for j in order.len {
+        if j < lo || j > hi { continue; }
+        let i = order[j];
+        if i < 0 || i >= rows.len || rows[i].child < 0 || n >= marks.len { continue; }
+        let key = rows[i].key;
+        if find_key(marks[..n], key) < 0 { marks[n] = key; n++; }
+    }
+    n
+}

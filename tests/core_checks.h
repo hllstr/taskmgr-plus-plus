@@ -114,6 +114,21 @@ static void coreChecks(void) {
     account_other(&totalsTest, &fragment, (Ownership_g){.sampler_g = true, .edge_g = true}, 4096);
     CHECK(totalsTest.bytes_g.e[8] == 4096 && totalsTest.defaultBytes_g == 8192);
 
+    CHECK(open_row(0, true, true, false, false).tag == OpenRow_g_Properties_g_k);
+    CHECK(open_row(0, false, true, false, false).tag == OpenRow_g_End_g_k);
+    CHECK(open_row(0, true, false, false, false).tag == OpenRow_g_None_g_k);
+    CHECK(open_row(3, true, true, false, false).tag == OpenRow_g_Startup_g_k);
+    CHECK(click_row(0, -2, false, false, false, false, false, false).u.v_Fold_g.bit_g == 2);
+    CHECK(click_row(0, -101, false, false, false, false, false, false).tag == RowClick_g_Ignore_g_k);
+    CHECK(click_row(5, 0, false, true, false, false, false, false).u.v_Command_g.id_g == A_MARK);
+    CHECK(click_row(0, 0, true, true, false, false, false, false).u.v_Command_g.id_g == A_EXPAND);
+    int ids[] = {-1, 0, -100, 1, 2};
+    U selectedKeys[3] = {0};
+    Record_g candidates[3] = {{.key_g = 12}, {.key_g = 42, .child_g = -1}, {.key_g = 87}};
+    sl_Record_g options = {candidates, 3};
+    CHECK(extend_marks(options, INTS(ids, 5), KEYS(selectedKeys, 3), 0, -1, 4) == 2);
+    CHECK(selectedKeys[0] == 12 && selectedKeys[1] == 87);
+    CHECK(extend_marks(options, INTS(ids, 5), KEYS(selectedKeys, 3), 2, 4, 0) == 2);
     Wheel_g fractional = wheel_input(55, 120, false, false, false, false, false, false);
     CHECK(fractional.carry_g == 55 && fractional.delta_g == 0);
     Wheel_g wheel = wheel_input(fractional.carry_g + 70, 120, false, false, false, false, false, false);

@@ -499,20 +499,13 @@ static void retireOldRows(void) {
         needView = changed = true;
 }
 static void rebuildView(void) {
-    sl_i32 out = INTS(views, N(views));
-    if (orderLocked())
-        nv = frozen_view(RECORDS, out, DEPARTED, KEYS(frozenKeys, frozenN), now);
-    else {
-        nv = ordered_view(RECORDS, out, page, sortcol, desc, *query ? 0 : folds);
-        if (orderedPage() && highlights)
-            nv = insert_exits(out, nv, DEPARTED, SAMPLES, now);
-    }
-    if (keySel)
-        cur = selected_index(RECORDS, INTS(views, nv), keySel);
-    bool lost = keySel && cur < 0;
-    clampView();
-    if (lost)
-        cur = -1;
+    TableState_g state = {keySel, now, page, sortcol, *query ? 0 : folds, cur, top,
+                          pageRows(), desc != 0, orderLocked(), highlights};
+    TableView_g result = make_view(RECORDS, INTS(views, N(views)), DEPARTED,
+                                   KEYS(frozenKeys, frozenN), SAMPLES, state);
+    nv = result.count_g;
+    cur = result.cursor_g;
+    top = result.top_g;
     needView = false;
     changed = true;
 }

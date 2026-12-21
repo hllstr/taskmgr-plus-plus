@@ -305,65 +305,45 @@ static void hit(int id, bool twice) {
         cur = id - 1000;
         Row *r = selected();
         reveal();
-        if (!r) {
-            if (viewRow(cur) >= -3 && !freeze && !query[0]) {
-                releaseHold();
-                clearExits();
-                folds ^= 1 << (-viewRow(cur) - 1);
-                needView = true;
-            }
-            return;
+        RowClick_g click = click_row(page, viewRow(cur), r && r->child < 0,
+                                     GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0,
+                                     freeze, query[0] != 0, twice);
+        if (r)
+            targetKey = r->key;
+        switch (click.tag) {
+        case RowClick_g_Fold_g_k:
+            releaseHold();
+            clearExits();
+            folds ^= click.u.v_Fold_g.bit_g;
+            needView = true;
+            break;
+        case RowClick_g_Command_g_k: action(click.u.v_Command_g.id_g); break;
+        case RowClick_g_Extend_g_k:
+            nm = extend_marks(RECORDS, INTS(views, nv), KEYS(marks, N(marks)), nm, prev, cur);
+            break;
+        case RowClick_g_Open_g_k: hit(11, true); break;
         }
-        targetKey = r->key;
-        if ((page == 0 || page == 5) && r->child >= 0) {
-            if (GetKeyState(VK_CONTROL) < 0) {
-                action(A_MARK);
-                return;
-            }
-            if (GetKeyState(VK_SHIFT) < 0) {
-                for (int i = min(cur, prev); i <= max(cur, prev); i++)
-                    if (at(i) && at(i)->child >= 0 && nm < MAXR && has(marks, nm, at(i)->key) < 0)
-                        marks[nm++] = at(i)->key;
-                return;
-            }
-        }
-        if (r->child < 0) {
-            action(A_EXPAND);
-            return;
-        }
-        if (page == 10 || twice)
-            hit(11, true);
         return;
     }
     if (id == 11) {
-        if (!twice && (page == 0 || page == 5)) {
-            endSelection(false);
-            return;
-        }
         Row *r = selected();
-        if (page == 1) {
-            hit(50 + panel, false);
-            return;
+        OpenRow_g intent = open_row(page, twice, r != NULL, r && r->child < 0,
+                                    cur >= 0 && cur < nv && viewRow(cur) >= -3);
+        switch (intent.tag) {
+        case OpenRow_g_End_g_k: endSelection(false); return;
+        case OpenRow_g_Panel_g_k: hit(50 + panel, false); return;
+        case OpenRow_g_Header_g_k: hit(1000 + cur, false); return;
         }
-        if (!r) {
-            if (cur >= 0 && cur < nv && viewRow(cur) >= -3)
-                hit(1000 + cur, false);
+        if (!r)
             return;
-        }
         targetKey = r->key;
-        if (r->child < 0) {
-            action(A_EXPAND);
-            return;
-        }
-        if (page == 0 || page == 5)
-            action(A_PROPS);
-        else if (page == 10) {
-            setOption(r->ref);
-        } else if (page == 3)
-            requestStartup(r);
-        else if (page == 6 || page == 7 || page == 9)
-            menuOpen(MENU, -1, -1);
-        else {
+        switch (intent.tag) {
+        case OpenRow_g_Expand_g_k: action(A_EXPAND); break;
+        case OpenRow_g_Properties_g_k: action(A_PROPS); break;
+        case OpenRow_g_Setting_g_k: setOption(r->ref); break;
+        case OpenRow_g_Startup_g_k: requestStartup(r); break;
+        case OpenRow_g_Menu_g_k: menuOpen(MENU, -1, -1); break;
+        case OpenRow_g_Details_g_k:
             startPopup(PROPERTIES, L"Details", -1, -1);
             each (i, ncol) {
                 W s[600];
@@ -475,9 +455,11 @@ static void inputKey(int k) {
     }
     }
 }
+#ifdef QA
 static int cadence(U t) {
     return update_mode(t, lastInput, adaptive, hidden, background);
 }
+#endif
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
     return next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
@@ -494,9 +476,10 @@ static void housekeeping(void) {
     expireHold(now, overlay || pressed || dragscroll);
     if (orderedPage())
         retireOldRows();
-    updateMode = cadence(now);
-    refreshMs = (int)pace(updateMode);
-    int mask = (int)schedule(now, updateMode);
+    Activity_g activity = {now, lastInput, firstStart, page, adaptive, hidden, background, q || pdReady,
+                           refresh, query[0] != 0, nrows >= count, needView};
+    Frame_g frame = frame_plan(activity);
+    refreshMs = frame.interval_g;
     if (waitRestart && (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0 || now > restartTimeout)) {
         if (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0)
             shell(restartPath, NULL);
@@ -505,14 +488,12 @@ static void housekeeping(void) {
         CloseHandle(waitRestart);
         waitRestart = NULL;
     }
-    bool initializing = !q && now - firstStart > 350 && !pdReady;
-    if (initializing) {
+    if (frame.initialize_g) {
         initCounters();
         MEMSTEP("initCounters");
         pdReady = true;
     }
-    Refresh_g plan = plan_refresh(now, mask, initializing, page, refresh, query[0] != 0,
-                                  nrows >= count, needView);
+    Refresh_g plan = frame.work_g;
     if (plan.discover_g)
         discover();
     MEMSTEP("discover");

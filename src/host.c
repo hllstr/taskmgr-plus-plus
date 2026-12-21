@@ -69,7 +69,7 @@ static int page, detail = -1, panel, cur, top, first = 1, sortcol, desc, folds, 
 static W exe[MAX_PATH * 2], folder[MAX_PATH * 2], cfg[640], theme[640], notice[500], query[192];
 static U now, noticeEnd, firstStart, lastInput, holdUntil;
 static bool autoFreeze = true, highlights = true, adaptive = true, background = false;
-static int updateMode, refreshMs = 250;
+static int refreshMs = 250;
 static bool onReport(void) {
     return page == STATISTICS || page == ABOUT;
 }
