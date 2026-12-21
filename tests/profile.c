@@ -116,9 +116,13 @@ static int navigate(int tabs) {
             return 0;
     return 1;
 }
-static int exercise(int seconds) {
+static int exercise(int seconds, int idleOnly) {
     Sleep(5300);
-    if (!run_stage("idle", seconds, 0, 0, 0) || !run_stage("active", seconds, 0, 0, 1) ||
+    if (!run_stage("idle", seconds, 0, 0, 0))
+        return 0;
+    if (idleOnly)
+        return 1;
+    if (!run_stage("active", seconds, 0, 0, 1) ||
         !run_stage("scroll", min(120, seconds), 1, 0, 0) || !navigate(1) ||
         !run_stage("performance", seconds, 0, 0, 1) || !navigate(10) ||
         !run_stage("statistics", seconds, 0, 0, 1) || !navigate(2) || !press(VK_F8) ||
@@ -146,9 +150,12 @@ int main(int argc, char **argv) {
         puts("");
         return 0;
     }
-    int seconds = argc == 2 ? atoi(argv[1]) : 15;
+    int idleOnly = argc == 3 && !strcmp(argv[1], "--idle");
+    if (argc > 2 && !idleOnly)
+        return 1;
+    int seconds = idleOnly ? atoi(argv[2]) : argc == 2 ? atoi(argv[1]) : 15;
     if (seconds < 5 || seconds > 300)
         return 1;
-    int success = launch() && exercise(seconds);
+    int success = launch() && exercise(seconds, idleOnly);
     return finish() && success ? 0 : 3;
 }

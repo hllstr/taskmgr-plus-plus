@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Used in place of the timing driver in isolated test builds only.
 uint64_t requests, requested;
+uint64_t stackCommitKiB(void);
 static int memoryCheckpoint(FILE *f, const char *stage) {
+    PROCESS_MEMORY_COUNTERS_EX m = {sizeof(m)};
+    U stacks = stackCommitKiB();
+    if (stacks == UINT64_MAX || !GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&m, sizeof(m)))
+        return 0;
     Resident r;
     if (!residentSnapshot(&r) || !r.valid)
         return 0;
     fprintf(f, "stage=%s processes=%d rows=%d chars=%d capacity=%d privateKiB=%llu", stage, count,
             nrows, used, capacity, r.priv / 1024);
+    fprintf(f, " commitKiB=%llu gooseStackKiB=%llu", (U)m.PrivateUsage / 1024, stacks);
     each (i, MEM_CLASSES)
         fprintf(f, " group%d=%llu", i, r.bytes[i] / 1024);
     fprintf(f, "\n");

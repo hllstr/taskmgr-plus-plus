@@ -144,14 +144,30 @@ int main(int argc, char **argv) {
         rc = resourceErrors ? 5 : 0;
         goto cleanup;
     }
-    if (argc == 2 && !strcmp(argv[1], "--pages")) {
-        for (int j = 0; j < 14; j++) {
+    if (argc == 2 && (!strcmp(argv[1], "--pages") || !strcmp(argv[1], "--page-cycles"))) {
+        // Keep the original cold-start threshold. A second series compares
+        // repeated visits against the first return to Processes.
+        int repeat = !strcmp(argv[1], "--page-cycles");
+        for (int j = 0; j <= 13; j++) {
             if (j > 0 && !press(VK_TAB))
                 goto cleanup;
             Sleep(3200);
             printf("page=%d ", j % 13);
             if (!sample(pi.hProcess, j))
                 goto cleanup;
+        }
+        DWORD cold = resourceErrors;
+        if (repeat) {
+            gdiBase = handleBase = 0;
+            for (int j = 0; j <= 5 * 13; ++j) {
+                if (j > 0 && !press(VK_TAB))
+                    goto cleanup;
+                Sleep(3200);
+                printf("tour=%d page=%d ", 1 + j / 13, j % 13);
+                if (!sample(pi.hProcess, j))
+                    goto cleanup;
+            }
+            printf("cold_flags=%lu warm_flags=%lu\n", cold, resourceErrors - cold);
         }
         rc = resourceErrors ? 5 : 0;
         goto cleanup;

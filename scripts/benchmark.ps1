@@ -5,10 +5,12 @@ param(
     [Parameter(Mandatory)][string]$BaselineExe,
     [string]$PriorExe,
     [switch]$IncludePrior,
+    [string]$Phase6Exe,
+    [switch]$IncludePhase6,
     [ValidateRange(1,10)][int]$ReplayRounds = 1,
     [switch]$Concurrent,
     [ValidateRange(5,300)][int]$Seconds = 15,
-    [ValidateSet('all','replay','render','live','stability')][string]$Suite = 'all',
+    [ValidateSet('all','replay','render','memory','live','idle','stability')][string[]]$Suite = 'all',
     [ValidateRange(0,10800)][int]$SoakSeconds = 0
 )
 $ErrorActionPreference = 'Stop'
@@ -22,7 +24,7 @@ if (!(Test-Path -LiteralPath $candidate)) { throw 'Build the candidate with -Tes
 $run = Join-Path $build ('ab-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Output "Results $run"
-# The middle executable is optional and was never part of the stable release.
+# Both intervening revisions are optional. Their release-mode binaries were experimental.
 $executables = [ordered]@{base = $original}
 $revisions = [ordered]@{base = '4966d336ed17ee85d2c6c6a929c9d9f56c85668b'}
 $bins = @{candidate = $build}
@@ -56,6 +58,19 @@ if ($PriorExe) {
 } elseif ($IncludePrior) {
     Initialize-Reference 'prior'
     $executables.prior = Join-Path $bins.prior 'Taskmgr++.exe'
+}
+if ($IncludePhase6 -or $Phase6Exe) {
+    $revisions.phase6 = '7801743354d9321f4462d927e17333f44c900acd'
+}
+if ($Phase6Exe) {
+    $phase6 = (Resolve-Path -LiteralPath $Phase6Exe).Path
+    if ((Get-FileHash -LiteralPath $phase6).Hash -ne 'D24E4F14BA7FD171961F992AFA5F3C16D5E8882C8BA57CC9F62AE706114384AD') {
+        throw 'Unexpected Phase 6 executable.'
+    }
+    $executables.phase6 = $phase6
+} elseif ($IncludePhase6) {
+    Initialize-Reference 'phase6'
+    $executables.phase6 = Join-Path $bins.phase6 'Taskmgr++.exe'
 }
 $executables.candidate = $candidate
 $sides = @($executables.Keys)
@@ -99,16 +114,48 @@ function Invoke-Observer([string]$Tool, [string]$Label, [string]$Argument) {
     if ($failed.Count) { throw "$Label failed for $failed" }
 }
 
-if ($Suite -in 'all','replay','render') {
+# Isolate the allocation probe from every production and timing build.
+# Instrument the generated translation unit and native adapter identically.
+function Invoke-MemoryProbe([string]$Side) {
+    $dir = Join-Path $run $Side
+    $sourceRoot = Split-Path -Parent $bins[$Side]
+    Copy-Item -LiteralPath (Join-Path $sourceRoot 'src') -Destination $dir -Recurse
+    $testDir = New-Item -ItemType Directory -Path (Join-Path $dir 'tests')
+    Copy-Item -LiteralPath (Join-Path $root 'tests/memory_bench.h') -Destination (Join-Path $testDir.FullName 'bench.h')
+    $flags = @('-std=c17','-O2','-D_WIN32_WINNT=0x0A00','-include',(Join-Path $root 'tests/track_alloc.h'),
+               '-ffunction-sections','-fdata-sections')
+    $obj = Join-Path $dir 'probe-core.o'
+    $exe = Join-Path $dir 'memory.exe'
+    clang @flags -iquote $bins[$Side] -c (Join-Path $root 'tests/probe_stack.c') -o $obj
+    if ($LASTEXITCODE) { throw "Failed to instrument Goose for $Side." }
+    clang @flags -Wall -DBENCH -mwindows -municode "-I$($bins[$Side])" (Join-Path $dir 'src/host.c') `
+        $obj (Join-Path $bins[$Side] 'resources.o') -o $exe '-Wl,--gc-sections' '-Wl,--stack,4194304' -s -static `
+        -luser32 -lgdi32 -ladvapi32 -lshell32 -lpsapi -lpdh -lws2_32 -liphlpapi -lwtsapi32 -lwevtapi -lsetupapi
+    if ($LASTEXITCODE) { throw "Failed to instrument the adapter for $Side." }
+    $p = Start-Process -FilePath $exe -WorkingDirectory $dir -WindowStyle Hidden -Wait -PassThru
+    if ($p.ExitCode) { throw "Memory probe failed for $Side." }
+    $lines = @(Get-Content -LiteralPath (Join-Path $dir 'memory.log'))
+    if ($lines.Count -ne 4 -or $lines[0] -notmatch '^stage=idle ' -or $lines[1] -notmatch '^phase=view loops=100 ' -or
+        $lines[2] -notmatch '^phase=sample loops=20 ' -or $lines[3] -notmatch '^stage=return ') {
+        throw "Incomplete memory probe for $Side."
+    }
+    Write-Output "$Side memory"
+    $lines
+}
+
+$replay = 'all' -in $Suite -or 'replay' -in $Suite
+$render = 'all' -in $Suite -or 'render' -in $Suite
+$memory = 'all' -in $Suite -or 'memory' -in $Suite
+if ($replay -or $render -or $memory) {
     $tag = git -C $root rev-parse 'v1.0.0^{commit}'
     if ($tag -ne $revisions.base) { throw 'Unexpected v1.0.0 tag.' }
     foreach ($side in $revisions.Keys) {
         Initialize-Reference $side
         Push-Location -LiteralPath (Split-Path -Parent $bins[$side])
         try {
-            if ($Suite -in 'all','replay') {
+            if ($replay) {
                 $drivers = @('replay','panels')
-                if ($side -eq 'prior') { $drivers += 'grid_bench' }
+                if ($side -ne 'base') { $drivers += 'grid_bench' }
                 foreach ($name in $drivers) {
                     $driver = Join-Path $root "tests/$name.c"
                     clang -std=c17 -Wall -O2 -iquote src -Ibuild '-Wl,--gc-sections' '-Wl,--stack,4194304' -s -static `
@@ -120,8 +167,8 @@ if ($Suite -in 'all','replay','render') {
         } finally { Pop-Location }
     }
     foreach ($test in 'panels','grid_bench','replay','render') {
-        if ($Suite -eq 'render' -and $test -ne 'render') { continue }
-        if ($Suite -eq 'replay' -and $test -eq 'render') { continue }
+        if (!$replay -and $test -ne 'render') { continue }
+        if (!$render -and $test -eq 'render') { continue }
         $tool = if ($test -eq 'render') { 'bench.exe' } else { "$test.exe" }
         $signature = $null
         $iteration = 0
@@ -164,10 +211,19 @@ if ($Suite -in 'all','replay','render') {
         }
     }
 }
-if ($Suite -in 'all','live') {
+if ($memory) {
+    foreach ($side in $sides) { Invoke-MemoryProbe $side }
+}
+if ('all' -in $Suite -or 'live' -in $Suite) {
     Invoke-Observer 'profile-app.exe' 'startup' '--startup'
     Invoke-Observer 'profile-app.exe' 'live' "$Seconds"
 }
-if ($Suite -in 'all','stability') {
+# A separate repeat omits the remaining live stages and reverses launch order.
+if ('idle' -in $Suite) {
+    [array]::Reverse($sides)
+    try { Invoke-Observer 'profile-app.exe' 'idle' "--idle $Seconds" }
+    finally { [array]::Reverse($sides) }
+}
+if ('all' -in $Suite -or 'stability' -in $Suite) {
     Invoke-Observer 'stability.exe' 'stability' "$SoakSeconds"
 }
