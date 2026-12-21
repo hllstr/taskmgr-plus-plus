@@ -18,13 +18,14 @@ export fn reuse_rows(grid: u32[:], stride: i32, sidebar: i32, s: Scroll) {
         let j = if up { k } else { s.kept - 1 - k };
         let a = (s.src + j) * stride + sidebar;
         let b = (s.dst + j) * stride + sidebar;
-        for i in s.width { grid[b + i] = grid[a + i]; }
+        grid[b..b + s.width].move_from(grid[a..a + s.width]);
     }
     let gap = if up { s.src - s.dst } else { s.dst - s.src };
     let start = if up { 4 + s.kept } else { 4 };
     for k in gap {
         let b = (start + k) * stride + sidebar;
-        for i in s.width { grid[b + i] = 0; }
+        let line = grid[b..b + s.width];
+        for i in line.len { line[i] = 0; }
     }
 }
 
@@ -32,13 +33,15 @@ extern fn invalidate_cells(left: i32, y: i32, right: i32);
 export fn dirty_grid(front: const u32[:], back: const u32[:], width: i32, height: i32) {
     for y in height {
         let start = width * y;
-        var left = start;
-        var right = start + width;
-        while left < right && front[left] == back[left] { left++; }
-        if left < right {
-            while right > left && front[right - 1] == back[right - 1] { right--; }
-            invalidate_cells(left - start, y, right - start);
-        }
+        let end = start + width;
+        let a = front[start..end];
+        let b = back[start..end];
+        if a == b { continue; }
+        var left = 0;
+        while left < a.len && a[left] == b[left] { left++; }
+        var right = b.len;
+        while right > left && a[right - 1] == b[right - 1] { right--; }
+        invalidate_cells(left as i32, y, right as i32);
     }
 }
 struct Region { x: i32, y: i32, w: i32, h: i32, id: i32 }

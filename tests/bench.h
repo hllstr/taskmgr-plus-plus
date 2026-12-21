@@ -30,7 +30,8 @@ static int run_bench(void) {
     HBITMAP img = NULL;
     HGDIOBJ old = NULL;
     each (phase, 2) {
-        int ns = 0, nl = 0, ncycles = 0;
+        int ns = 0, nl = 0, ncycles = 0, turns = 0;
+        LONGLONG input = 0, refreshTicks = 0, paint = 0;
         double samples[90] = {0}, lat[2400] = {0};
         U t = GetTickCount64(), tick = t, start = t;
         double cpu = cpuUS(), initial = cpu;
@@ -47,11 +48,13 @@ static int run_bench(void) {
             memset(testRows, 0, sizeof(testRows));
         }
         while ((t = GetTickCount64()) < until) {
-            LARGE_INTEGER a, b;
+            LARGE_INTEGER a, b, dispatched, updated;
             QueryPerformanceCounter(&a);
             if (phase)
                 procedure(win, WM_MOUSEWHEEL, MAKEWPARAM(0, ((i++ / 28) % 2 == 0) ? -120 : 120), 0);
+            QueryPerformanceCounter(&dispatched);
             housekeeping();
+            QueryPerformanceCounter(&updated);
             RECT r = testArea;
             if (!IsRectEmpty(&r)) {
                 SetRectEmpty(&testArea);
@@ -83,6 +86,10 @@ static int run_bench(void) {
                 memset(testRows, 0, sizeof(testRows));
             }
             QueryPerformanceCounter(&b);
+            input += dispatched.QuadPart - a.QuadPart;
+            refreshTicks += updated.QuadPart - dispatched.QuadPart;
+            paint += b.QuadPart - updated.QuadPart;
+            turns++;
             if (phase && nl < N(lat))
                 lat[nl++] = 1000. * (b.QuadPart - a.QuadPart) / freq.QuadPart;
             if (t - tick >= 1000) {
@@ -106,6 +113,9 @@ static int run_bench(void) {
                 stats.WorkingSetSize / 1048576., stats.PrivateUsage / 1048576., avg, samples[ns * 95 / 100],
                 samples[max(0, ns - 1)], lat[nl * 95 / 100], lat[max(0, nl - 1)],
                 GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS));
+        double us = 1000000. / (freq.QuadPart * (double)max(turns, 1));
+        fprintf(f, "turns=%d meanInputUs=%.2f meanUpdateUs=%.2f meanPaintUs=%.2f\n",
+                turns, input * us, refreshTicks * us, paint * us);
         fflush(f);
     }
     if (old)
