@@ -99,7 +99,12 @@ static void changeMini(void) {
     syncLayout();
 }
 static void choose(void) {
-    if (overlay == SEARCH) {
+    findOptions();
+    int index = shownOpts ? mapOpts[choice] : 0;
+    int i = shownOpts ? opts[index].id : 0;
+    switch (popup_choice(overlay, shownOpts, groupCommand(i)).tag) {
+    case PopupChoice_g_Ignore_g_k: return;
+    case PopupChoice_g_Search_g_k:
         copy(query, entry);
         top = cur = 0;
         keySel = 0;
@@ -108,8 +113,7 @@ static void choose(void) {
         clearPopup();
         refresh = true;
         return;
-    }
-    if (overlay == RUN) {
+    case PopupChoice_g_Run_g_k: {
         W path[2048];
         copy(path, entry);
         clearPopup();
@@ -117,19 +121,9 @@ static void choose(void) {
             shell(path, NULL);
         return;
     }
-    findOptions();
-    if (!shownOpts)
-        return;
-    if (overlay == REDUCE_REVIEW) {
-        pickReduction(mapOpts[choice]);
-        return;
-    }
-    int i = opts[mapOpts[choice]].id;
-    if (overlay == TASK_REVIEW || overlay == TASK_RESULT) {
-        chooseTask(i);
-        return;
-    }
-    if (groupCommand(i)) {
+    case PopupChoice_g_Reduction_g_k: pickReduction(index); return;
+    case PopupChoice_g_Task_g_k: chooseTask(i); return;
+    case PopupChoice_g_Group_g_k: {
         // Transfer the menu snapshot for this one command only.
         GroupSelection saved = groupSelection;
         groupSelection = (GroupSelection){0};
@@ -139,8 +133,8 @@ static void choose(void) {
         releaseGroup();
         return;
     }
-    clearPopup();
-    action(i);
+    case PopupChoice_g_Command_g_k: clearPopup(); action(i); return;
+    }
 }
 static void help(void) {
     startPopup(HELP, L"Help    /    Keyboard shortcuts", -1, -1);
@@ -148,161 +142,68 @@ static void help(void) {
 }
 static void hit(int id, bool twice) {
     changed = true;
-    if (overlay) {
-        if (id >= 30000) {
-            choice = id - 30000;
-            choose();
-        } else if (id != 991)
-            clearPopup();
-        return;
-    }
-    if (id == 1) {
-        ShowWindow(win, SW_MINIMIZE);
-        return;
-    }
-    if (id == 2) {
+    HitContext_g ctx = {overlay != 0, nv, ncol, PAGE_COUNT, pageRows(), cy, hwVisible};
+    Dispatch_g d = route_hit(screenState(), id, ctx);
+    int v = d.value_g;
+    applyScreen(d.state_g);
+    switch (d.route_g.tag) {
+    case Route_g_Pick_g_k: choice = v; choose(); return;
+    case Route_g_Dismiss_g_k: clearPopup(); return;
+    case Route_g_Minimize_g_k: ShowWindow(win, SW_MINIMIZE); return;
+    case Route_g_Maximize_g_k:
         if (mini)
             changeMini();
         ShowWindow(win, IsZoomed(win) ? SW_RESTORE : SW_MAXIMIZE);
         return;
-    }
-    if (id == 3) {
-        PostMessageW(win, WM_CLOSE, 0, 0);
-        return;
-    }
-    if (id == 4) {
-        collapse = !collapse;
-        return;
-    }
-    if (id == 60 && page == 1 && detail == 1) {
-        action(A_REDUCE);
-        return;
-    }
-    if (page == ABOUT && id == 19) {
-        showLicenses();
-        return;
-    }
-    if (id == 16) {
-        toggleMap();
-        return;
-    }
-    if (id == 18) {
-        toggleOther();
-        return;
-    }
-    if (id == 17) {
-        sortMap();
-        return;
-    }
-    if (id == 14) {
-        if (page == 1 || page == 8)
+    case Route_g_Close_g_k: PostMessageW(win, WM_CLOSE, 0, 0); return;
+    case Route_g_Command_g_k: action(v); return;
+    case Route_g_Licenses_g_k: showLicenses(); return;
+    case Route_g_Map_g_k: toggleMap(); return;
+    case Route_g_Other_g_k: toggleOther(); return;
+    case Route_g_SortMap_g_k: sortMap(); return;
+    case Route_g_Refresh_g_k:
+        if (v == 1)
             nextGpuTemp = 0;
         if (page == 1 && detail >= 0)
             nextInfo[detail] = 0;
-        if (onReport())
+        if (v == 2)
             requestSample = true;
-        refresh = true;
         return;
-    }
-    if (onReport() && id == 15) {
-        copyReport();
-        return;
-    }
-    if (id == 5) {
-        if (page == 1 || page == 10 || onReport()) {
-            toast(L"Freeze is for tables.");
-            return;
-        }
-        if (freeze) {
-            unlockOrder();
-            refresh = true;
-        } else {
-            if (!holdUntil)
-                captureOrder();
-            holdUntil = 0;
-            freeze = true;
-        }
-        toast(freeze ? L"Order frozen. Values still update." : L"Live sorting restored.");
-        return;
-    }
-    if (id == 6) {
-        changeMini();
-        return;
-    }
-    if (id == 7) {
-        if (onReport()) {
-            menuOpen(PALETTE, -1, -1);
-            return;
-        }
-        if (page == 1) {
-            toast(L"Select a hardware tile.");
-            return;
-        }
+    case Route_g_CopyReport_g_k: copyReport(); return;
+    case Route_g_RejectFreeze_g_k: toast(L"Freeze is for tables."); return;
+    case Route_g_Capture_g_k: captureOrder(); // fall through
+    case Route_g_Frozen_g_k: toast(L"Order frozen. Values still update."); return;
+    case Route_g_Live_g_k: toast(L"Live sorting restored."); return;
+    case Route_g_Mini_g_k: changeMini(); return;
+    case Route_g_Palette_g_k: menuOpen(PALETTE, -1, -1); return;
+    case Route_g_SelectTile_g_k: toast(L"Select a hardware tile."); return;
+    case Route_g_Search_g_k:
         startPopup(SEARCH, L"Search    /    Text or PID", -1, -1);
         copy(entry, query);
         return;
-    }
-    if (id == 8 || id == 9) {
-        first = CLAMP(first + (id == 9 ? 1 : -1), 1, max(1, ncol - 1));
-        return;
-    }
-    if (id == 10 && page == 1 && detail >= 0) {
-        hwScrollTo(cy);
-        return;
-    }
-    if (page == 1 && id == 58) {
-        hwScroll(-hwVisible);
-        return;
-    }
-    if (page == 1 && id == 59) {
-        hwScroll(hwVisible);
-        return;
-    }
-    if (id == 10) {
-        top = scroll_thumb(cy, pageRows(), nv);
-        return;
-    }
-    if (id == 12) {
-        menuOpen(PALETTE, -1, -1);
-        return;
-    }
-    if (id == 13) {
-        help();
-        return;
-    }
-    if (id >= 20 && id < 20 + PAGE_COUNT) {
-        pageTo(id - 20);
-        return;
-    }
-    if (id >= 49 && id <= 57) {
+    case Route_g_HardwareThumb_g_k: hwScrollTo(v); return;
+    case Route_g_HardwareScroll_g_k: hwScroll(v); return;
+    case Route_g_Help_g_k: help(); return;
+    case Route_g_Page_g_k: pageTo(v); return;
+    case Route_g_Tile_g_k:
         if (mini)
             changeMini();
         if (page != 1)
             pageTo(1);
         hwOffset = 0;
-        detail = id - 50;
-        if (detail >= 0)
-            panel = detail;
+        detail = v;
+        if (v >= 0)
+            panel = v;
         metricsUI();
         return;
-    }
-    if (id >= 70 && id < 86) {
-        int c = id - 70;
-        SortChoice_g order = sort_choice(page, sortcol, desc, c);
-        desc = order.descending_g;
-        sortcol = c;
-        unlockOrder();
+    case Route_g_Sort_g_k:
+    case Route_g_Regroup_g_k:
         clearExits();
-        needView = true;
-        top = cur = 0;
-        keySel = 0;
-        if (order.regroup_g)
+        if (d.route_g.tag == Route_g_Regroup_g_k)
             buildRows();
         return;
-    }
-    if (id >= 1000 && id < 1000 + nv) {
-        int prev = cur;
-        cur = id - 1000;
+    case Route_g_Row_g_k: {
+        int prev = v;
         Row *r = selected();
         reveal();
         RowClick_g click = click_row(page, viewRow(cur), r && r->child < 0,
@@ -325,7 +226,7 @@ static void hit(int id, bool twice) {
         }
         return;
     }
-    if (id == 11) {
+    case Route_g_Open_g_k: {
         Row *r = selected();
         OpenRow_g intent = open_row(page, twice, r != NULL, r && r->child < 0,
                                     cur >= 0 && cur < nv && viewRow(cur) >= -3);
@@ -352,6 +253,7 @@ static void hit(int id, bool twice) {
             }
             option(A_DISMISS, L"Close");
         }
+    }
     }
 }
 static void inputKey(int k) {

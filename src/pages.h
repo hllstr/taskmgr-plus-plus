@@ -477,13 +477,13 @@ static void captureOrder(void) {
     frozenN = nv;
     snapshot_order(RECORDS, INTS(views, nv), DEPARTED, KEYS(frozenKeys, nv));
 }
+static Screen_g screenState(void);
 static void interact(U t) {
-    if (!autoFreeze || freeze || !orderedPage() || mini || hidden || !nv)
-        return;
-    if (!holdUntil)
+    Hold_g plan = hold_order(screenState(), t, autoFreeze, hidden || mini, nv);
+    if (plan.capture_g)
         captureOrder();
-    holdUntil = t + 1500;
-    changed = true;
+    changed |= holdUntil != plan.until_g;
+    holdUntil = plan.until_g;
 }
 static void releaseHold(void) {
     if (holdUntil) {
@@ -493,7 +493,7 @@ static void releaseHold(void) {
     }
 }
 static void expireHold(U t, bool busy) {
-    if (holdUntil && t >= holdUntil && !busy)
+    if (hold_expired(holdUntil, t, busy))
         releaseHold();
 }
 static void retireOldRows(void) {
@@ -529,28 +529,41 @@ static void refreshProcessTimes(void) {
     if (sortcol == 2 || needView)
         rebuildView();
 }
+static Screen_g screenState(void) {
+    return (Screen_g){page, panel, detail, sortcol, first, top, cur, keySel, holdUntil,
+                      desc != 0, freeze, collapse, refresh, needView};
+}
+static void applyScreen(Screen_g s) {
+    page = s.page_g;
+    panel = s.panel_g;
+    detail = s.detail_g;
+    sortcol = s.column_g;
+    first = s.first_g;
+    top = s.top_g;
+    cur = s.cursor_g;
+    keySel = s.selected_g;
+    holdUntil = s.hold_g;
+    desc = s.descending_g;
+    freeze = s.frozen_g;
+    collapse = s.sidebar_g;
+    refresh = s.refresh_g;
+    needView = s.reorder_g;
+}
 static void pageTo(int p) {
-    if (p < 0 || p >= PAGE_COUNT)
+    PageChange_g change = switch_page(screenState(), p, PAGE_COUNT);
+    if (!change.valid_g)
         return;
-    page = p;
-    if (p == 1)
+    applyScreen(change.state_g);
+    if (change.performance_g)
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
-    if (onReport())
+    if (change.report_g)
         enterReport();
-    detail = -1;
-    panel = 0;
-    unlockOrder();
     clearExits();
     nm = 0;
-    first = 1;
     query[0] = 0;
-    top = cur = sortcol = 0;
-    desc = p == 9;
-    keySel = 0;
     eventOffset = 0;
     noticeEnd = 0;
     buildRows();
-    if (page == 0 && nv > 1)
-        cur = 1;
+    cur = initial_cursor(page, nv);
     reveal();
 }
