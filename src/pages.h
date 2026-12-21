@@ -426,21 +426,7 @@ static void tabdata(void) {
     if (page != 0 && page != 5 && query[0])
         filter_rows(RECORDS, ncol);
 }
-gs_i64 prop(gs_i64 i, gs_i64 c) {
-    if (i < 0)
-        return widths[c];
-    if (c >= 10) {
-        Row *r = at(i);
-        if (!r)
-            return viewRow(i) <= -100 ? 4 : 1;
-        if (c == 10)
-            return has(marks, nm, r->key) >= 0 ? 2 : 0;
-        if (!heat || page != 0)
-            return 0;
-        return (I)(r->val[c - 20] * 1000.);
-    }
-    return 0;
-}
+
 // Negative IDs -1..-3 describe headers, -100 is a frozen placeholder,
 // lower values are temporary, inert exits. None can resolve to a live Row.
 #ifdef QA

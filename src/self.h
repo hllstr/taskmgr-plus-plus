@@ -90,17 +90,7 @@ static void prepareMap(void) {
 static void finishMap(void) {
     mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), mapPrivate);
 }
-static void mapValue(W *result, int length, int row, int col) {
-    if (row < 0 || row >= mapCount)
-        return;
-    const MapEntry *e = memoryMap + row;
-    if (!col)
-        lstrcpynW(result, e->name, length);
-    else {
-        Words_g data = map_size((ModuleBytes_g *)e, col);
-        lstrcpynW(result, (W *)data.units_g.e, length);
-    }
-}
+
 
 static int reportOffset;
 static bool requestSample;
@@ -258,6 +248,8 @@ Words_g report_word(gs_i32 index) {
         return nativeText(otherLabel[index - 70]);
     if (index >= 80 && index < 80 + MEM_CLASSES)
         return nativeText(memoryLabels[index - 80]);
+    if (index >= 100 && index < 100 + O_COUNT)
+        return nativeText(otherNote[index - 100]);
     if (index >= 90 && index < 90 + N(activityLabels))
         return nativeText(activityLabels[index - 90]);
     return nativeText(NULL);
@@ -305,27 +297,7 @@ static void updateReport(void) {
     about_report(about, nativeText(APP_VERSION), nativeText(APP_DEVELOPER), nativeText(osBuild),
                  nativeText(iniName), nativeText(resolvedFace));
 }
-gs_i64 self_metric(gs_i64 key) {
-    if (key == 0)
-        return reportOffset;
-    if (key == 1)
-        return reportRows();
-    if (key == 2)
-        return memory_level(resident.valid, resident.priv);
-    if (key == 3)
-        return selfScale;
-    if (key >= 4 && key < 4 + MEM_CLASSES)
-        return resident.priv ? resident.bytes[key - 4] * 1000 / resident.priv : 0;
-    if (key == 13)
-        return mapOpen;
-    if (key == 14)
-        return mapPrivate;
-    if (key == 15)
-        return otherOpen;
-    if (key >= 20 && key < 80)
-        return resident_point(sampleTime / 1000, 79 - key);
-    return 0;
-}
+
 
 static void inspectView(int command) {
     Inspector_g view = inspect_view(page, command, mapOpen, otherOpen, mapPrivate);

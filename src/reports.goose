@@ -34,7 +34,7 @@ fn stamp(clock: u32) -> Words {
     let minutes = suffix(integer_text(clock / 60 % 60, 2), ":");
     join_text(join_text(hours, minutes), integer_text(clock % 60, 2))
 }
-export fn map_size(item: const ModuleBytes&, column: i32) -> Words {
+fn map_size(item: const ModuleBytes&, column: i32) -> Words {
     let n = if column == 1 { item.priv } else if column == 2 { item.shareable } else { item.priv + item.shareable };
     kib_count(n, 8)
 }
@@ -155,7 +155,7 @@ fn heap_column(h: const HeapBreakdown&, private_bytes: u64, i: i32, column: i32)
     if denom == 0 { unavailable() } else { padded(share_of(h.bytes[i], denom), 6) }
 }
 
-export fn heap_field(h: const HeapBreakdown&, private_bytes: u64, i: i32, column: i32) -> Words {
+fn heap_field(h: const HeapBreakdown&, private_bytes: u64, i: i32, column: i32) -> Words {
     heap_column(h, private_bytes, i, column)
 }
 

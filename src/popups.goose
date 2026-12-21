@@ -2,14 +2,16 @@
 import navigation;
 import commands;
 
-extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);
-extern fn box(x: i64, y: i64, w: i64, h: i64, c: i64);
-extern fn zone(x: i64, y: i64, w: i64, h: i64, cmd: i64);
-
+import grid;
 // Text remains in its original UTF-16 storage. No references to it survive a frame.
 extern fn note_size(index: i32) -> i32;
 extern fn note_unit(index: i32, pos: i32) -> u16;
-extern fn popup_text(x: i32, y: i32, width: i32, style: i32, index: i32, start: i32, units: i32);
+extern fn popup_units(out: u16[:], index: i32, start: i32, units: i32) -> i32;
+fn popup_text(target: Surface&, x: i32, y: i32, w: i32, style: i32, index: i32, start: i32, units: i32) {
+    var buf: u16[2048] = [0; 2048];
+    let n = popup_units(buf, index, start, units);
+    write_cells(target, x, y, w, style, buf[..n]);
+}
 extern fn option_id(index: i32) -> i32;
 extern fn option_unchecked(index: i32) -> bool;
 struct Popup {
@@ -48,7 +50,8 @@ fn note_chunk(i: i32, start: i32, left: i32, width: i32, prose: bool) -> i32 {
     }
     width
 }
-export fn draw_popup(p: Popup) -> PopupView {
+export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> PopupView {
+    var surface = Surface { pixels, p.width, hits, 0 };
     let edit: i32 = if p.mode >= D_PALETTE && p.mode <= D_RUN { 1 } else { 0 };
     let target: i32 = if p.mode == D_MENU { 38 } else if p.mode == D_PALETTE { 52 } else if p.license { 84 } else { 78 };
     let w = within(target, 5, p.width - 4);
@@ -77,20 +80,20 @@ export fn draw_popup(p: Popup) -> PopupView {
     let x = if p.x < 0 { (p.width - w) / 2 } else { within(p.x, 0, p.width - w) };
     let y = within(if p.y < 0 { (p.height - h) / 2 } else { p.y }, 1, p.height - h);
     let style = title_style(p);
-    box(x, y, w, h, 10);
-    zone(x, y, w, h, 991);
-    box(x, y, w, 1, style);
-    popup_text(x + 2, y, w - 6, style, -1, 0, 0);
-    draw_txt(x + w - 4, y, 4, style, "  ×");
-    zone(x + w - 4, y, 4, 1, 990);
+    box(surface, x, y, w, h, 10);
+    zone(surface, x, y, w, h, 991);
+    box(surface, x, y, w, 1, style);
+    popup_text(surface, x + 2, y, w - 6, style, -1, 0, 0);
+    draw_txt(surface, x + w - 4, y, 4, style, "  ×");
+    zone(surface, x + w - 4, y, 4, 1, 990);
     var line = y + 1;
     if edit != 0 {
         let start = within(p.entry - w + 8, 0, p.entry);
-        box(x + 1, line, w - 2, 1, 12);
-        draw_txt(x + 2, line, 2, 12, "› ");
-        popup_text(x + 4, line, w - 6, 12, -2, start, 0);
-        draw_txt(x + 4 + p.entry - start, line, 1, 12, "▏");
-        zone(x + 1, line, w - 2, 1, 991);
+        box(surface, x + 1, line, w - 2, 1, 12);
+        draw_txt(surface, x + 2, line, 2, 12, "› ");
+        popup_text(surface, x + 4, line, w - 6, 12, -2, start, 0);
+        draw_txt(surface, x + 4 + p.entry - start, line, 1, 12, "▏");
+        zone(surface, x + 1, line, w - 2, 1, 991);
         line++;
     }
     var skip = scroll;
@@ -103,25 +106,26 @@ export fn draw_popup(p: Popup) -> PopupView {
             let step = note_chunk(i, start, length - start, wrap, p.license);
             if skip > 0 { skip--; }
             else {
-                popup_text(x + 2, line, wrap, 10, i, start, step);
+                popup_text(surface, x + 2, line, wrap, 10, i, start, step);
                 remaining--;
                 line++;
             }
             start += step;
         }
     }
-    if limit != 0 { draw_txt(x + 2, line, wrap, 9, str("PgUp / PgDn    ", scroll + 1, "–", scroll + page, " of ", total)); }
+    if limit != 0 { draw_txt(surface, x + 2, line, wrap, 9, str("PgUp / PgDn    ", scroll + 1, "–", scroll + page, " of ", total)); }
     line++;
     for index in shown {
         let j = first + index;
         if j >= p.visible { break; }
         let tone = option_style(p, j);
-        box(x + 1, line, w - 2, 1, tone);
-        popup_text(x + 3, line, w - 5, tone, j, 0, 0);
-        zone(x + 1, line, w - 2, 1, 30000 + j);
+        box(surface, x + 1, line, w - 2, 1, tone);
+        popup_text(surface, x + 3, line, w - 5, tone, j, 0, 0);
+        zone(surface, x + 1, line, w - 2, 1, 30000 + j);
         line++;
     }
-    if p.visible > shown { draw_txt(x + w - 14, y, 10, 3, str(" ", p.cursor + 1, " / ", p.visible, " ")); }
-    if p.mode == D_SEARCH || p.mode == D_RUN { draw_txt(x + 2, y + h - 1, w - 4, 10, "Enter  Confirm     Esc  Cancel"); }
+    if p.visible > shown { draw_txt(surface, x + w - 14, y, 10, 3, str(" ", p.cursor + 1, " / ", p.visible, " ")); }
+    if p.mode == D_SEARCH || p.mode == D_RUN { draw_txt(surface, x + 2, y + h - 1, w - 4, 10, "Enter  Confirm     Esc  Cancel"); }
+    count = surface.count;
     PopupView { w, h, shown, first, page, limit, scroll }
 }

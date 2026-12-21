@@ -82,9 +82,11 @@ static void applyThermal(Zones_g s) {
 static void beginThermalSample(void) {
     applyThermal(reset_zones(ZONES, thermalState()));
 }
+#ifdef QA
 static int temperatureTone(double c) {
     return c >= 0 ? (int)temperature_level((int)(c + .5)) : 0;
 }
+#endif
 static const W *cpuEstimate(void) {
     static W value[24];
     if (cpuZone < 0 || zonesACPI[cpuZone].current < 0)

@@ -779,7 +779,7 @@ static int run_checks(void) {
                 sum += resident.bytes[k];
             CHECK(sum == resident.priv);
             CHECK(resident.bytes[MEM_PROCESSES] > 0 && resident.bytes[MEM_ROWS] > 0);
-            CHECK(self_metric(79) == resident.priv && selfScale >= resident.priv);
+            CHECK(resident_point(sampleTime / 1000, 0) == resident.priv && selfScale >= resident.priv);
             fprintf(report, "Statistics private=%.3f total=%.3f MiB\n", resident.priv / MIB,
                     resident.total / MIB);
             CHECK(hitAt(45, Ht - 1) == 16);

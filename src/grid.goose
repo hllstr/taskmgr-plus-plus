@@ -58,6 +58,9 @@ export fn hit_test(zones: const Region[:], x: i32, y: i32) -> i32 {
 // Only the current frame is borrowed. Clip before taking a slice and avoid
 // computing a pointer for a negative column or for an offscreen row.
 export fn clear_cells(grid: u32[:], stride: i32, x: i32, y: i32, w: i32, h: i32, color: u32) {
+    clear_cells_impl(grid, stride, x, y, w, h, color);
+}
+fn clear_cells_impl(grid: u32[:], stride: i32, x: i32, y: i32, w: i32, h: i32, color: u32) {
     if stride <= 0 || w <= 0 || h <= 0 { return; }
     let height = grid.len / stride;
     let top = if y < 0 { 0 } else { y };
@@ -72,6 +75,9 @@ export fn clear_cells(grid: u32[:], stride: i32, x: i32, y: i32, w: i32, h: i32,
     }
 }
 export fn text_cells(grid: u32[:], stride: i32, x: i32, y: i32, width: i32, color: u32, text: const u16[:]) {
+    text_cells_impl(grid, stride, x, y, width, color, text);
+}
+fn text_cells_impl(grid: u32[:], stride: i32, x: i32, y: i32, width: i32, color: u32, text: const u16[:]) {
     if stride <= 0 || x >= stride || y < 0 || y >= grid.len / stride || width <= 0 { return; }
     let end = if x + width < stride { x + width } else { stride };
     let row = grid[y * stride..(y + 1) * stride];
@@ -105,4 +111,31 @@ export fn plan_paint(page: i32, width: i32, height: i32, top: i32, collapsed: bo
     let button = if !popup && pressed == hot && pressed >= 1 && pressed <= 3 { pressed } else { 0 };
     previous_frame = PreviousFrame { page, width, height, sidebar, top, popup || mini };
     PaintPlan { previous_frame, delta, report && !mini, page == 1 && detail >= 0 && !mini, button }
+}
+
+// Each render borrows the host's back buffer and hit regions until it returns.
+struct Surface { pixels: u32[:], stride: i32, hits: Region[:], count: i32 }
+fn zone(s: Surface&, x: i64, y: i64, w: i64, h: i64, id: i64) {
+    if s.count >= s.hits.len { return; }
+    s.hits[s.count] = Region { x as i32, y as i32, w as i32, h as i32, id as i32 };
+    s.count++;
+}
+fn box(s: Surface&, x: i64, y: i64, w: i64, h: i64, style: i64) {
+    clear_cells_impl(s.pixels, s.stride, x as i32, y as i32, w as i32, h as i32, style as u32);
+}
+fn write_cells(s: Surface&, x: i64, y: i64, w: i64, style: i64, units: const u16[:]) {
+    text_cells_impl(s.pixels, s.stride, x as i32, y as i32, w as i32, style as u32, units);
+}
+fn nul_length(units: const u16[:]) -> i64 {
+    for c, i in units { if c == 0 { return i; } }
+    units.len
+}
+fn write_label(s: Surface&, x: i64, y: i64, w: i64, style: i64, units: const u16[:]) {
+    write_cells(s, x, y, w, style, units[..nul_length(units)]);
+}
+extern fn utf16_into(out: u16[:], source: const u8[:]) -> i32;
+fn draw_txt(s: Surface&, x: i64, y: i64, w: i64, style: i64, text: const u8[:]) {
+    var buf: u16[1024] = [0; 1024];
+    let n = utf16_into(buf, text);
+    write_cells(s, x, y, w, style, buf[..n]);
 }

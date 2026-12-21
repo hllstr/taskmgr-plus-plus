@@ -91,6 +91,9 @@ fn equals_ascii(s: const u16[:], literal: const u8[:]) -> bool {
     true
 }
 export fn status_level(p: i32, col: i32, s: const u16[:]) -> i32 {
+    status_level_impl(p, col, s)
+}
+fn status_level_impl(p: i32, col: i32, s: const u16[:]) -> i32 {
     if s.len == 0 { return -1; }
     if equals_ascii(s, "N/A") || (s.len == 1 && s[0] == 0x2026) { return 0; }
     if p == 4 && col == 2 { return if equals_ascii(s, "Active") { 1 } else { 0 }; }
@@ -125,7 +128,7 @@ export fn row_prefix(marked: bool, child: i32, expanded: bool, flash: i32) -> Wo
 }
 
 struct Decorated { label: Words, style: i32 }
-export fn process_prefix(row: const Record&, marked: const u64[:], opened: const u64[:],
+fn process_prefix(row: const Record&, marked: const u64[:], opened: const u64[:],
                          query: bool, pulses: bool, style: i32) -> Decorated {
     let selected = find_key(marked, row.key) >= 0;
     let expanded = row.child < 0 && (query || find_key(opened, row.key) >= 0);
@@ -135,6 +138,10 @@ export fn process_prefix(row: const Record&, marked: const u64[:], opened: const
     Decorated { if row.pin { suffix(prefix, "* ") } else { prefix }, ink }
 }
 export fn special_row(view: i32, column: i32, page: i32, style: i32, tick: u64,
+                      dead: const Departed[:], counts: const i32[:], folds: i32, query: bool) -> Decorated {
+    special_row_impl(view, column, page, style, tick, dead, counts, folds, query)
+}
+fn special_row_impl(view: i32, column: i32, page: i32, style: i32, tick: u64,
                       dead: const Departed[:], counts: const i32[:], folds: i32, query: bool) -> Decorated {
     let blank = Decorated { Words { [0; 144] }, style };
     if view <= -100 {

@@ -49,27 +49,8 @@ static void hwScrollTo(int y) {
     hwOffset = hwMax() * CLAMP(y - start, 0, track) / track;
     changed = true;
 }
-static const W *hwString(int part, int row) {
-    if (row == -4)
-        return hwTitle;
-    const HWCell *c;
-    if (row < 0 && row >= -3)
-        c = lead + (-1 - row);
-    else if (row < 0 || row >= hwCount)
-        return L"";
-    else
-        c = &hwRows[row].side[part / 2];
-    return part % 2 ? c->value : c->key;
-}
-gs_i64 perf_cell(gs_i64 row, gs_i64 side) {
-    if (row >= -3 && row <= -1)
-        return thermalColors ? lead[-1 - row].tone : 0;
-    if (row < 0 || row >= hwCount)
-        return -1;
-    if (side < 0)
-        return hwRows[row].kind;
-    return hwRows[row].side[side == 1].load;
-}
+
+
 
 // No borrowed native strings cross a call. The adapters return flat records
 // from the generated header, never pointers into rolling format buffers.

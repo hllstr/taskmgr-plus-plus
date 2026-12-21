@@ -208,20 +208,3 @@ static W otherText[10][112];
 static void describeOther(void) {
     heap_report((HeapBreakdown_g *)&other, resident.priv);
 }
-static void otherValue(W *buf, int len, int i, int column) {
-    if (column == 0) {
-        if (i >= 0 && i < N(otherText))
-            lstrcpynW(buf, otherText[i], len);
-        return;
-    }
-    if (i < 0 || i >= O_COUNT)
-        return;
-    if (column == 1)
-        lstrcpynW(buf, otherLabel[i], len);
-    else if (column == 5)
-        lstrcpynW(buf, otherNote[i], len);
-    else {
-        Words_g value = heap_field((HeapBreakdown_g *)&other, resident.priv, i, column);
-        lstrcpynW(buf, (W *)value.units_g.e, len);
-    }
-}

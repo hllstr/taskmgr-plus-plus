@@ -22,7 +22,7 @@ static void temperatureColorsCheck(void) {
     remember();
     hit(56, false);
     paintGrid();
-    CHECK(!datum(23) && lead[0].tone == 0 && front[2 * Wd + 7].u == L' ');
+    CHECK(!cpu_graph() && lead[0].tone == 0 && front[2 * Wd + 7].u == L' ');
     knownZones = 0;
     busy = 24;
     const int curve[] = {53, 54, 56, 55, 53, 54, 58, 57, 59, 63, 65, 68, 71, 73, 77, 79, 76, 74, 72, 69,

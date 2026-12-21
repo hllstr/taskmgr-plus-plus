@@ -17,77 +17,21 @@ static int hitAt(int x, int y) {
     ABI_FIELD(Hit, Region, id);
     return hit_test(SLICE(Region, zones, nz), x, y);
 }
-void zone(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 h, gs_i64 id) {
-    if (nz < N(zones))
-        zones[nz++] = (Hit){(int)x, (int)y, (int)w, (int)h, (int)id};
+gs_i32 utf16_into(sl_u16 out, sl_u8 source) {
+    if (!out.len || !source.len)
+        return 0;
+    return MultiByteToWideChar(CP_UTF8, 0, (const char *)source.data, (int)source.len, (W *)out.data, (int)out.len);
 }
-void box(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 h, gs_i64 color) {
-    clear_cells((sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, x, y, w, h, color);
-}
-static void label(int x, int y, int w, int c, const W *t) {
-    if (t)
-        text_cells((sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, x, y, w, c, (sl_u16){(gs_u16 *)t, wcslen(t)});
-}
-void draw_txt(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 c, sl_u8 t) {
-    W s[2048];
-    decodeText(s, N(s), t);
-    label(x, y, w, c, s);
+static int copyUnits(sl_u16 dst, const W *src, size_t count) {
+    size_t n = min((size_t)dst.len, count);
+    if (n)
+        memcpy(dst.data, src, n * sizeof(W));
+    return (int)n;
 }
 #include "device_info.h"
 #include "performance.h"
-gs_i64 datum(gs_i64 k) {
-    switch (k) {
-    case 0:
-        return page;
-    case 1:
-        return mini;
-    case 2:
-        return nv;
-    case 3:
-        return top;
-    case 4:
-        return cur;
-    case 5:
-        return ncol;
-    case 6:
-        return first;
-    case 7:
-        return detail;
-    case 8:
-        return sortcol;
-    case 9:
-        return desc;
-    case 10:
-        return hot;
-    case 11:
-        return graphmode;
-    case 12:
-        return span;
-    case 13:
-        return IsZoomed(win);
-    case 14:
-        return sw;
-    case 15:
-        return freeze;
-    case 17:
-        return panel;
-    case 18:
-        return (I)ramTotal;
-    case 19:
-        return hwOffset;
-    case 20:
-        return hwCount;
-    case 21:
-        return hwPlot;
-    case 22:
-        return hwVisible;
-    case 23:
-        return cpuZone >= 0 && graphZone == cpuZone;
-    case 24:
-        return thermalColors;
-    default:
-        return 0;
-    }
+gs_i64 cpu_graph(void) {
+    return cpuZone >= 0 && graphZone == cpuZone;
 }
 gs_i64 metric(gs_i64 k) {
     return (U)k < N(counters) ? counters[k] : 0;
@@ -110,90 +54,23 @@ static void metricsUI(void) {
     copy(memoryUsed, (W *)size.units_g.e);
 }
 // Only state columns can carry a status. A process name is always plain text.
-static int statusLevel(int which, int col, const W *s) {
-    return status_level(which, col, (sl_u16){(gs_u16 *)s, wcslen(s)});
-}
-void field(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 style, gs_i64 row, gs_i64 col) {
-    const W *t = L"";
-    W tmp[900] = {0};
-    if (row == -24) {
-        if (!wcscmp(memoryUsed, NA) || counters[1] < 0)
-            t = NA;
-        else {
-            int length = (int)(wcslen(memoryUsed) + wcslen(metricval[1]));
-            fmt(tmp, length + 3 < w ? L"%ls (%ls)" : L"%ls %ls", memoryUsed, metricval[1]);
-            t = tmp;
-        }
-    } else if (row == -23) {
-        if (cpuZone >= 0) {
-            if (w >= 11 && zonesACPI[cpuZone].current >= 0) {
-                fmt(tmp, L"ACPI ~%.0f°C", zonesACPI[cpuZone].current);
-                t = tmp;
-            } else
-                t = cpuEstimate();
-        }
-    } else if (row == -1)
-        t = metricval[col];
-    else if (row == -2) {
-        t = col == 3 ? emptymessage : col == 1 ? summary[7] : statline;
-    } else if (row <= -19 && row >= -22) {
-        t = hwString(-19 - row, col);
-        if (thermalColors && col >= 0 && col < hwCount && (row == -20 || row == -22)) {
-            int tone = hwRows[col].side[row == -22].tone;
-            if (tone)
-                style = (style == 8 ? 32 : 24) + tone;
-        }
-    } else if (row == -4) {
-        t = summary[col];
-        if (col == 0 && thermalColors && cpuZone >= 0) {
-            int tone = temperatureTone(zonesACPI[cpuZone].current);
-            if (tone) {
-                // Tint only the estimate prefix. Clock and core counts stay neutral.
-                label((int)x, (int)y, (int)w, (int)style, t);
-                label((int)x, (int)y, (int)w, (style == 20 ? 36 : 32) + tone, cpuEstimate());
-                return;
-            }
-        }
-    } else if (row == -5)
-        t = cols[col];
-    else if (row == -6 && col >= 0 && col < N(selfText))
-        t = selfText[col];
-    else if (row == -7 && col >= 0 && col < MEM_CLASSES)
-        t = memoryLabels[col];
-    else if (row == -8 && col >= 0 && col < N(activityLabels))
-        t = activityLabels[col];
-    else if (row <= -13 && row >= -18) {
-        otherValue(tmp, N(tmp), col, -13 - row);
-        t = tmp;
-    } else if (row <= -9 && row >= -12) {
-        mapValue(tmp, N(tmp), col, -9 - row);
-        t = tmp;
-    } else if (row >= 0) {
-        int i = viewRow(row);
-        if (i < 0) {
-            Decorated_g cell = special_row(i, col, page, style, now, DEPARTED, INTS(ngroup, N(ngroup)),
-                                           folds, *query != 0);
-            label(x, y, w, cell.style_g, (const W *)cell.label_g.units_g.e);
-            return;
-        } else if (i < nrows && (unsigned)col < MAX_FIELDS) {
-            Row *r = rows + i;
-            t = value(r, (int)col);
-            if (col && (style == 0 || style == 4 || style == 12)) {
-                int level = thermalColors && col == 1 && r->valueTone ? r->valueTone
-                                                                      : statusLevel(page, (int)col, t);
-                style = cell_tint(style, level, false);
-            }
-            if (!col && (page == 0 || page == 5)) {
-                Decorated_g prefix = process_prefix((Record_g *)r, KEYS(marks, nm), KEYS(collapsed, ncollapsed),
-                                                    *query != 0, highlights, style);
-                style = prefix.style_g;
-                fmt(tmp, L"%ls%.400ls", (const W *)prefix.label_g.units_g.e, t);
-                t = tmp;
-            }
-        }
+gs_i32 caption(gs_i32 row, gs_i32 col, sl_u16 out) {
+    const W *s = L"";
+    switch (row) {
+    case -24: s = memoryUsed; break;
+    case -23: s = cpuEstimate(); break;
+    case -1: if ((unsigned)col < N(metricval)) s = metricval[col]; break;
+    case -2: s = col == 3 ? emptymessage : col == 1 ? summary[7] : statline; break;
+    case -4: if ((unsigned)col < N(summary)) s = summary[col]; break;
+    case -5: if ((unsigned)col < ncol) s = cols[col]; break;
     }
-    label((int)x, (int)y, (int)w, (int)style, t);
+    return copyUnits(out, s, wcslen(s));
 }
+#ifdef QA
+static int statusLevel(int which, int col, const W *s) {
+    return status_level(which, col, wideSpan(s));
+}
+#endif
 static int mapOpts[MAXR + REDUCE_ROWS], shownOpts;
 static void findOptions(void) {
     shownOpts = 0;
@@ -216,15 +93,15 @@ gs_i32 option_id(gs_i32 i) {
 uint8_t option_unchecked(gs_i32 i) {
     return i >= REDUCE_ROWS && !reduction.list[i - REDUCE_ROWS].selected;
 }
-void popup_text(gs_i32 x, gs_i32 y, gs_i32 width, gs_i32 color, gs_i32 i, gs_i32 start, gs_i32 units) {
-    if (units) {
-        W line[81];
-        lstrcpynW(line, noteText[i] + start, min(units + 1, N(line)));
-        label(x, y, width, color, line);
-    } else {
-        const W *s = i == -1 ? menuTitle : i == -2 ? entry : opts[mapOpts[i]].text;
-        label(x, y, width, color, s + start);
-    }
+gs_i32 popup_units(sl_u16 out, gs_i32 i, gs_i32 start, gs_i32 units) {
+    if (start < 0 || units < 0)
+        return 0;
+    if (units)
+        return i >= 0 && i < nbod ? copyUnits(out, noteText[i] + start, units) : 0;
+    const W *s = i == -1 ? menuTitle : i == -2 ? entry :
+                 i >= 0 && i < shownOpts ? opts[mapOpts[i]].text : L"";
+    size_t n = wcslen(s);
+    return (size_t)start < n ? copyUnits(out, s + start, n - start) : 0;
 }
 static void popupGrid(void) {
     findOptions();
@@ -233,7 +110,7 @@ static void popupGrid(void) {
                  licenseText != NULL, task.force, task.retry, task.adminReview,
                  lastReduction.failed || lastReduction.skipped || lastReduction.stopped,
                  reduction.result.selected != 0};
-    PopupView_g v = draw_popup(p);
+    PopupView_g v = draw_popup(p, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), &nz);
     ow = v.width_g;
     oh = v.height_g;
     onscreen = v.lines_g;
@@ -310,21 +187,25 @@ static void paintGrid(void) {
     if (plan.shift_g)
         shiftTable(plan.shift_g);
     wheelPending = false;
-    box(0, 0, Wd, Ht, 0);
     if (plan.report_g)
         updateReport();
     sw = plan.next_g.sidebar_g;
     if (plan.hardware_g)
         buildHardware();
     writeStatus();
-    render_grid(Wd, Ht);
+    Presentation_g state = {page, mini, nv, top, cur, ncol, first, detail, sortcol, desc, hot,
+                            graphmode, span, IsZoomed(win), sw, freeze, panel, (I)ramTotal, hwOffset,
+                            hwCount, hwPlot, hwVisible, cpu_graph(), thermalColors, plan.button_g, now,
+                            cpuZone >= 0 ? zonesACPI[cpuZone].current : -1, cpuZone >= 0, *query != 0,
+                            highlights, heat, folds, reportOffset, reportRows(), selfScale, sampleTime / 1000,
+                            mapOpen, mapPrivate, otherOpen};
+    nz = render_grid(Wd, Ht, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), state,
+                     RECORDS, INTS(views, nv), (sl_u16){(gs_u16 *)arena, used}, INTS(widths, ncol),
+                     KEYS(marks, nm), KEYS(collapsed, ncollapsed), DEPARTED, INTS(ngroup, N(ngroup)),
+                     (Details_g *)&detailView, (ResidentBytes_g *)&resident, (HeapBreakdown_g *)&other,
+                     SLICE(ModuleBytes, memoryMap, mapCount));
     if (overlay)
         popupGrid();
-    if (plan.button_g) {
-        int x = Wd - 15 + (plan.button_g - 1) * 5;
-        box(x, 0, 5, 1, 4);
-        label(x + 2, 0, 1, 4, pressed == 1 ? L"─" : pressed == 2 ? L"□" : L"×");
-    }
     Glyph *t = front;
     front = back;
     back = t;
