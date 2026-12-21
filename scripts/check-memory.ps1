@@ -15,7 +15,7 @@ try {
         '-liphlpapi','-lwtsapi32','-lwevtapi','-lsetupapi')
     clang @flags -c build/core.c -o "$out/core.o"
     if ($LASTEXITCODE) { throw 'Goose core instrumentation failed.' }
-    foreach ($name in 'names','panels','grid_bench','replay') {
+    foreach ($name in 'names','panels','sensor_replay','grid_bench','replay') {
         clang @flags -Wall -iquote src -Ibuild "tests/$name.c" "$out/core.o" build/resources.o `
             '-Wl,--gc-sections' '-Wl,--stack,4194304' @libs -o "$out/$name.exe"
         if ($LASTEXITCODE) { throw "Driver build failed for $name." }

@@ -7,6 +7,8 @@ param(
     [switch]$IncludePrior,
     [string]$Phase6Exe,
     [switch]$IncludePhase6,
+    [string]$Phase14Exe,
+    [switch]$IncludePhase14,
     [ValidateRange(1,10)][int]$ReplayRounds = 1,
     [switch]$Concurrent,
     [ValidateRange(5,300)][int]$Seconds = 15,
@@ -24,7 +26,7 @@ if (!(Test-Path -LiteralPath $candidate)) { throw 'Build the candidate with -Tes
 $run = Join-Path $build ('ab-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Output "Results $run"
-# Both intervening revisions are optional. Their release-mode binaries were experimental.
+# Earlier experimental revisions are optional. Their release-mode binaries were experimental.
 $executables = [ordered]@{base = $original}
 $revisions = [ordered]@{base = '4966d336ed17ee85d2c6c6a929c9d9f56c85668b'}
 $bins = @{candidate = $build}
@@ -71,6 +73,19 @@ if ($Phase6Exe) {
 } elseif ($IncludePhase6) {
     Initialize-Reference 'phase6'
     $executables.phase6 = Join-Path $bins.phase6 'Taskmgr++.exe'
+}
+if ($IncludePhase14 -or $Phase14Exe) {
+    $revisions.phase14 = 'a16d84412d0635a58debcfe91a0280140b673cf9'
+}
+if ($Phase14Exe) {
+    $phase14 = (Resolve-Path -LiteralPath $Phase14Exe).Path
+    if ((Get-FileHash -LiteralPath $phase14).Hash -ne '074BC09E5F5C42B8FCBAC6520B7F54ADD9E2761EA941DDE6C84BF1BA4CF1AB0D') {
+        throw 'Unexpected Phase 14 executable.'
+    }
+    $executables.phase14 = $phase14
+} elseif ($IncludePhase14) {
+    Initialize-Reference 'phase14'
+    $executables.phase14 = Join-Path $bins.phase14 'Taskmgr++.exe'
 }
 $executables.candidate = $candidate
 $sides = @($executables.Keys)
@@ -154,7 +169,7 @@ if ($replay -or $render -or $memory) {
         Push-Location -LiteralPath (Split-Path -Parent $bins[$side])
         try {
             if ($replay) {
-                $drivers = @('replay','panels')
+                $drivers = @('replay','panels','sensor_replay')
                 if ($side -ne 'base') { $drivers += 'grid_bench' }
                 foreach ($name in $drivers) {
                     $driver = Join-Path $root "tests/$name.c"
@@ -166,7 +181,7 @@ if ($replay -or $render -or $memory) {
             }
         } finally { Pop-Location }
     }
-    foreach ($test in 'panels','grid_bench','replay','render') {
+    foreach ($test in 'panels','sensor_replay','grid_bench','replay','render') {
         if (!$replay -and $test -ne 'render') { continue }
         if (!$render -and $test -eq 'render') { continue }
         $tool = if ($test -eq 'render') { 'bench.exe' } else { "$test.exe" }
@@ -174,7 +189,7 @@ if ($replay -or $render -or $memory) {
         $iteration = 0
         # Rotate first position between balanced forward / reverse blocks.
         $order = @($sides)
-        if ($test -ne 'panels') {
+        if ($test -notin 'panels','sensor_replay') {
             $pool = @($sides | Where-Object { $_ -ne 'base' -or $test -ne 'grid_bench' })
             $rounds = if ($test -eq 'render') { 1 } else { $ReplayRounds }
             $order = @()
@@ -201,7 +216,7 @@ if ($replay -or $render -or $memory) {
                 if ($LASTEXITCODE) { throw "$test failed for $side." }
                 $hashes = @(Select-String -LiteralPath $log -Pattern 'digest=([a-f0-9]{8,16})$' |
                     ForEach-Object { $_.Matches[0].Groups[1].Value })
-                $expectedCount = @{panels = 24; grid_bench = 1; replay = 7}
+                $expectedCount = @{panels = 24; sensor_replay = 1; grid_bench = 1; replay = 7}
                 if ($hashes.Count -ne $expectedCount[$test]) { throw "Incomplete $test." }
                 $key = $hashes -join ','
                 if (!$signature) { $signature = $key }
