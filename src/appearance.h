@@ -37,37 +37,9 @@ static void nextTheme(void) {
     }
     copy(iniName, next[0] ? next : presets[0].name);
 }
-static COLORREF blend(COLORREF a, COLORREF b, int percent) {
-    return RGB((GetRValue(a) * percent + GetRValue(b) * (100 - percent)) / 100,
-               (GetGValue(a) * percent + GetGValue(b) * (100 - percent)) / 100,
-               (GetBValue(a) * percent + GetBValue(b) * (100 - percent)) / 100);
-}
-static void style(int i, COLORREF fg, COLORREF bg) {
-    ink[i] = fg;
-    paper[i] = bg;
-}
 static void colors(void) {
-    enum {
-        BG,
-        SIDE,
-        PANEL,
-        TEXT,
-        MUTED,
-        BRIGHT,
-        SELECTED,
-        ONTOP,
-        HOVER,
-        ACCENT,
-        SUBTLE,
-        GOOD,
-        WARN,
-        CRIT,
-        LOW,
-        MID,
-        HIGH,
-        ROLE_COUNT
-    };
-    _Static_assert(ROLE_COUNT == N(roleNames), "palette keys out of sync");
+    enum { ROLE_COUNT = N(roleNames) };
+    _Static_assert(ROLE_COUNT == 17, "palette keys out of sync");
     if (!*iniName || wcspbrk(iniName, L"\\/:*?"))
         copy(iniName, L"Carbon");
     fmt(theme, L"%ls\\themes\\%ls.ini", folder, iniName);
@@ -86,53 +58,8 @@ static void colors(void) {
             a = wcstoul(s, NULL, 16);
         c[i] = a == 0xffffffff ? CLR_INVALID : RGB((a >> 16) & 255, (a >> 8) & 255, a & 255);
     }
-    bool classic = c[GOOD] == CLR_INVALID;
-    thermalColors = !classic && c[WARN] != CLR_INVALID && c[CRIT] != CLR_INVALID;
-    int defaults[] = {BRIGHT, MUTED, BRIGHT, BRIGHT, BRIGHT, SIDE, PANEL, HOVER};
-    for (int i = ACCENT; i < ROLE_COUNT; i++)
-        if (c[i] == CLR_INVALID)
-            c[i] = c[defaults[i - ACCENT]];
-    each (i, N(ink))
-        style(i, c[TEXT], c[BG]);
-    style(1, c[MUTED], c[BG]);
-    style(2, c[MUTED], c[SIDE]);
-    style(3, c[BRIGHT], c[SIDE]);
-    style(4, c[ONTOP], c[SELECTED]);
-    each (i, 3)
-        style(5 + i, classic ? c[TEXT] : c[GOOD + i], c[LOW + i]);
-    style(8, c[MUTED], c[PANEL]);
-    style(9, c[BRIGHT], c[PANEL]);
-    style(10, c[TEXT], c[PANEL]);
-    style(11, c[SUBTLE], c[BG]);
-    style(12, c[BRIGHT], c[HOVER]);
-    style(13, c[ACCENT], c[PANEL]);
-    style(14, c[ONTOP], c[SELECTED]);
-    style(15, c[BRIGHT], classic ? c[SELECTED] : c[ACCENT]);
-    style(16, RGB(255, 255, 255), RGB(162, 42, 54));
-    style(17, c[ACCENT], c[SIDE]);
-    style(18, c[ACCENT], c[SELECTED]);
-    style(19, blend(c[MUTED], c[PANEL], 46), c[PANEL]);
-    style(20, c[MUTED], c[HOVER]);
-    style(21, c[SUBTLE], c[PANEL]);
-    style(22, c[ACCENT], c[BG]);
-    style(23, c[TEXT], c[PANEL]);
-    // In each set of four, index zero means neutral or unknown.
-    each (i, 4) {
-        COLORREF v = i ? c[GOOD + i - 1] : c[BRIGHT];
-        style(24 + i, i ? v : c[MUTED], c[BG]);
-        style(28 + i, classic ? c[ONTOP] : v, c[SELECTED]);
-        style(32 + i, v, c[PANEL]);
-        style(36 + i, v, c[HOVER]);
-        style(40 + i, classic ? v : blend(v, c[PANEL], 66), c[PANEL]);
-        style(44 + i, classic ? v : blend(v, c[HOVER], 71), c[HOVER]);
-        style(48 + i, v, c[HOVER]);
-        style(52 + i, c[TEXT], blend(c[HOVER], c[BG], 32 * i));
-        style(56 + i, v, c[SIDE]);
-    }
-    // Classic retains its neutral accents, with signs for state changes.
-    each (i, 3) {
-        style(60 + i, classic ? c[BRIGHT] : c[GOOD + i], c[BG]);
-    }
+    thermalColors = build_palette((sl_u32){(gs_u32 *)c, N(c)}, (sl_u32){(gs_u32 *)ink, N(ink)},
+                                  (sl_u32){(gs_u32 *)paper, N(paper)});
     if (win)
         InvalidateRect(win, NULL, FALSE);
     changed = true;

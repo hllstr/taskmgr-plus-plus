@@ -14,12 +14,12 @@ import details;
 import statistics;
 import application;
 import session;
+import paint;
+import popups;
+import dashboard;
 import commands;
 
-extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);
-extern fn box(x: i64, y: i64, w: i64, h: i64, c: i64);
 extern fn field(x: i64, y: i64, w: i64, c: i64, row: i64, col: i64);
-extern fn zone(x: i64, y: i64, w: i64, h: i64, cmd: i64);
 extern fn datum(k: i64) -> i64;
 extern fn perf_cell(row: i64, side: i64) -> i64;
 extern fn self_metric(key: i64) -> i64;

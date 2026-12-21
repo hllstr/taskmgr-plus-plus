@@ -54,3 +54,55 @@ export fn hit_test(zones: const Region[:], x: i32, y: i32) -> i32 {
     }
     0
 }
+
+// Only the current frame is borrowed. Clip before taking a slice and avoid
+// computing a pointer for a negative column or for an offscreen row.
+export fn clear_cells(grid: u32[:], stride: i32, x: i32, y: i32, w: i32, h: i32, color: u32) {
+    if stride <= 0 || w <= 0 || h <= 0 { return; }
+    let height = grid.len / stride;
+    let top = if y < 0 { 0 } else { y };
+    let bottom = if y + h > height { height } else { (y + h) as i64 };
+    let left = if x < 0 { 0 } else { x };
+    let end = if x + w > stride { stride } else { x + w };
+    if end <= left || bottom <= top { return; }
+    let cell = (color << 16) | 32;
+    for row in (top as i64)..bottom {
+        let line = grid[row * stride + left..row * stride + end];
+        for i in line.len { line[i] = cell; }
+    }
+}
+export fn text_cells(grid: u32[:], stride: i32, x: i32, y: i32, width: i32, color: u32, text: const u16[:]) {
+    if stride <= 0 || x >= stride || y < 0 || y >= grid.len / stride || width <= 0 { return; }
+    let end = if x + width < stride { x + width } else { stride };
+    let row = grid[y * stride..(y + 1) * stride];
+    let ink = color << 16;
+    var col = x;
+    for u in text {
+        if col >= end {
+            if width > 3 && col > 1 { row[col - 1] = ink | 0x2026; }
+            break;
+        }
+        if col >= 0 {
+            let glyph: u32 = if u < 32 || u == 127 { 32 } else { u };
+            row[col] = ink | glyph;
+        }
+        col++;
+    }
+}
+struct PreviousFrame {
+    page: i32, width: i32, height: i32, sidebar: i32, top: i32, covered: bool
+}
+struct PaintPlan { next: PreviousFrame, shift: i32, report: bool, hardware: bool, button: i32 }
+var previous_frame: PreviousFrame = PreviousFrame { -1, 0, 0, 0, 0, false };
+export fn plan_paint(page: i32, width: i32, height: i32, top: i32, collapsed: bool,
+                     mini: bool, popup: bool, wheel: bool, detail: i32, pressed: i32, hot: i32) -> PaintPlan {
+    let report = page == 11 || page == 12;
+    let sidebar: i32 = if collapsed || width < 90 { 4 } else { 18 };
+    let old = previous_frame;
+    let reuse = wheel && !mini && !popup && !old.covered && !report && page != 1 &&
+                old.page == page && old.width == width && old.height == height && old.sidebar == sidebar;
+    let delta = if reuse { top - old.top } else { 0 };
+    let button = if !popup && pressed == hot && pressed >= 1 && pressed <= 3 { pressed } else { 0 };
+    previous_frame = PreviousFrame { page, width, height, sidebar, top, popup || mini };
+    PaintPlan { previous_frame, delta, report && !mini, page == 1 && detail >= 0 && !mini, button }
+}

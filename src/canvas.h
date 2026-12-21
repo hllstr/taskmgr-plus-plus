@@ -22,24 +22,11 @@ void zone(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 h, gs_i64 id) {
         zones[nz++] = (Hit){(int)x, (int)y, (int)w, (int)h, (int)id};
 }
 void box(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 h, gs_i64 color) {
-    for (int j = max(0, y); j < min(Ht, y + h); j++)
-        for (int i = max(x, 0); i < min(Wd, x + w); i++)
-            back[j * Wd + i] = (Glyph){L' ', (unsigned short)color};
+    clear_cells((sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, x, y, w, h, color);
 }
 static void label(int x, int y, int w, int c, const W *t) {
-    if (y < 0 || y >= Ht || x >= Wd || !t || w <= 0)
-        return;
-    int end = min(x + w, Wd);
-    while (x < end && *t) {
-        W u = *t++;
-        if (u < 32 || u == 127)
-            u = ' ';
-        if (x >= 0)
-            back[y * Wd + x] = (Glyph){u, (unsigned short)c};
-        x++;
-    }
-    if (*t && x > 1 && w > 3)
-        back[y * Wd + x - 1] = (Glyph){L'…', (unsigned short)c};
+    if (t)
+        text_cells((sl_u32){(gs_u32 *)back, Wd * Ht}, Wd, x, y, w, c, (sl_u16){(gs_u16 *)t, wcslen(t)});
 }
 void draw_txt(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 c, sl_u8 t) {
     W s[2048];
@@ -106,99 +93,25 @@ gs_i64 metric(gs_i64 k) {
     return k < 8 ? counters[k] : 0;
 }
 static W memoryUsed[32];
+void publish_metric(gs_i32 k, gs_i32 value, Words_g title, Words_g description) {
+    if ((unsigned)k >= N(counters))
+        return;
+    counters[k] = value;
+    copy(metricval[k], (W *)title.units_g.e);
+    copy(summary[k], (W *)description.units_g.e);
+}
 static void metricsUI(void) {
-    W a[60], b[60];
-    U secs = now / 1000;
-    double values[] = {busy,
-                       ramPct,
-                       sysGpu,
-                       diskPct,
-                       netRx >= 0 ? 100. * max(netRx, netTx) / netPeak : -1,
-                       power.BatteryLifePercent <= 100 ? power.BatteryLifePercent : -1,
-                       temp,
-                       -1};
-    each (i, 8) {
-        counters[i] = signal_percent(values[i]);
-        if (counters[i] < 0) {
-            copy(metricval[i], NA);
-        } else
-            fmt(metricval[i], L"%.0f%%", values[i]);
-    }
-    if (netRx >= 0) {
-        RATE(a, netRx + netTx);
-        copy(metricval[4], a);
-    }
-    if (temp >= 0)
-        fmt(metricval[6], cpuZone >= 0 ? L"%.0f °C" : L"%.1f °C", temp);
-    fmt(metricval[7], L"%llud %02llu:%02llu:%02llu", secs / 86400, secs / 3600 % 24, secs / 60 % 60,
-        secs % 60);
-    fmt(summary[0], L"%d cores    %lu logical processors", nphysical, sys.dwNumberOfProcessors);
-    HR(a, ramUsed);
-    if (ramTotal <= 0 || ramUsed < 0)
-        copy(memoryUsed, NA);
-    else if (ramUsed < 1073741824.)
-        fmt(memoryUsed, L"%.0f MB", ramUsed / 1048576.);
-    else
-        copy(memoryUsed, a);
-    HR(b, ramTotal);
-    fmt(summary[1], L"%ls / %ls", a, b);
-    copy(summary[2], display);
-    RATE(a, drate);
-    RATE(b, dwrite);
-    fmt(summary[3], L"R %ls    W %ls", a, b);
-    RATE(a, netRx);
-    RATE(b, netTx);
-    fmt(summary[4], L"↓ %ls    ↑ %ls", a, b);
-    fmt(summary[5], L"%ls    %d packs",
-        power.ACLineStatus == 1   ? L"AC power"
-        : power.ACLineStatus == 0 ? L"On battery"
-                                  : NA,
-        nb);
-    copy(summary[6], L"ACPI thermal zones");
-    fmt(summary[7], L"%lu processes   %d threads", pids, threadcount);
-    if (frequency > 0)
-        fmt(summary[0], L"%.2f GHz    %d cores    %lu logical", frequency / 1000, nphysical,
-            sys.dwNumberOfProcessors);
-    if (cpuZone >= 0) {
-        if (frequency > 0)
-            fmt(summary[0], L"%ls ACPI est.   %.2f GHz   %dC / %luT", cpuEstimate(), frequency / 1000.,
-                nphysical, sys.dwNumberOfProcessors);
-        else
-            fmt(summary[0], L"%ls ACPI est.   %d cores   %lu logical", cpuEstimate(), nphysical,
-                sys.dwNumberOfProcessors);
-        fmt(summary[6], L"CPU estimate    /    ACPI %ls", zoneLeaf(zonesACPI[cpuZone].name));
-    } else if (knownZones)
-        fmt(summary[6], L"ACPI thermal zone    /    %d detected", knownZones);
+    Dashboard_g data = {now / 1000, busy, ramPct, sysGpu, diskPct, netRx, netTx, netPeak,
+                        power.BatteryLifePercent, power.ACLineStatus, nb, nphysical, sys.dwNumberOfProcessors,
+                        pids, threadcount, knownZones, temp, frequency, ramUsed, ramTotal, drate, dwrite,
+                        cpuZone >= 0};
+    Words_g size = update_dashboard(data, nativeText(display), nativeText(cpuEstimate()),
+                                   nativeText(cpuZone >= 0 ? zoneLeaf(zonesACPI[cpuZone].name) : NULL));
+    copy(memoryUsed, (W *)size.units_g.e);
 }
 // Only state columns can carry a status. A process name is always plain text.
 static int statusLevel(int which, int col, const W *s) {
-    if (!*s)
-        return -1;
-    if (!wcscmp(s, NA) || !wcscmp(s, L"…"))
-        return 0;
-    if (which == 0 && col == 1)
-        return !wcscmp(s, L"Not responding") ? 3 : 0;
-    if (which == 3 && col == 1)
-        return !wcscmp(s, L"Enabled") ? 1 : 0;
-    if (which == 4 && col == 2)
-        return !wcscmp(s, L"Active") ? 1 : 0;
-    if (which == 6 && col == 1) {
-        if (!wcscmp(s, L"Running"))
-            return 1;
-        return !wcscmp(s, L"Stopped") || !wcscmp(s, L"Unknown") ? 0 : 2;
-    }
-    if (which == 7 && col == 5)
-        return !wcscmp(s, L"Established") ? 1 : 0;
-    if (which == 9 && col == 1) {
-        if (!wcscmp(s, L"Warning"))
-            return 2;
-        if (!wcscmp(s, L"Critical") || !wcscmp(s, L"Error"))
-            return 3;
-        return 0;
-    }
-    if (which == 10 && col == 1 && (!wcscmp(s, L"On") || !wcscmp(s, L"ETW active")))
-        return 1;
-    return -1;
+    return status_level(which, col, (sl_u16){(gs_u16 *)s, wcslen(s)});
 }
 void field(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 style, gs_i64 row, gs_i64 col) {
     const W *t = L"";
@@ -286,28 +199,16 @@ void field(gs_i64 x, gs_i64 y, gs_i64 w, gs_i64 style, gs_i64 row, gs_i64 col) {
             if (col && (style == 0 || style == 4 || style == 12)) {
                 int level = thermalColors && col == 1 && r->valueTone ? r->valueTone
                                                                       : statusLevel(page, (int)col, t);
-                if (level >= 0)
-                    style = style == 4 ? 28 + level : style == 12 ? 48 + level : level ? 24 + level : 11;
+                style = cell_tint(style, level, false);
             }
             if (!col && (page == 0 || page == 5)) {
-                const W *prefix =
-                    has(marks, nm, r->key) >= 0 ? L"▪ "
-                    : r->child < 0 ? ((has(collapsed, ncollapsed, r->key) >= 0 || *query) ? L"⌄ " : L"› ")
-                    : r->child     ? L"   └ "
-                                   : L"  ";
-                if (r->flash && highlights && has(marks, nm, r->key) < 0) {
-                    if (style == 0)
-                        style = 59 + r->flash;
-                    else if (style == 4)
-                        style = 28 + r->flash;
-                    else if (style == 12)
-                        style = 48 + r->flash;
-                    if (r->child >= 0)
-                        prefix = r->flash == 1 ? L"+ " : L"! ";
-                    else
-                        prefix = r->flash == 1 ? L"+› " : L"!› ";
-                }
-                fmt(tmp, L"%ls%ls%.400ls", prefix, r->pin ? L"* " : L"", t);
+                bool marked = has(marks, nm, r->key) >= 0;
+                bool expanded = r->child < 0 && (*query || has(collapsed, ncollapsed, r->key) >= 0);
+                int flash = highlights && !marked ? r->flash : 0;
+                if (flash)
+                    style = cell_tint(style, flash, true);
+                Words_g prefix = row_prefix(marked, r->child, expanded, flash);
+                fmt(tmp, L"%ls%ls%.400ls", (W *)prefix.units_g.e, r->pin ? L"* " : L"", t);
                 t = tmp;
             }
         }
@@ -325,114 +226,43 @@ static void findOptions(void) {
 }
 // Wrap license prose at word boundaries. Process paths and command lines
 // keep their exact character positions, including spaces.
-static int noteChunk(const W *s, int left, int width) {
-    if (left <= width)
-        return left;
-    if (licenseText)
-        for (int i = width; i > width / 2; i--)
-            if (s[i - 1] == L' ')
-                return i;
-    return width;
+gs_i32 note_size(gs_i32 i) {
+    return (int)wcslen(noteText[i]);
+}
+gs_u16 note_unit(gs_i32 i, gs_i32 pos) {
+    return noteText[i][pos];
+}
+gs_i32 option_id(gs_i32 i) {
+    return opts[mapOpts[i]].id;
+}
+uint8_t option_unchecked(gs_i32 i) {
+    return i >= REDUCE_ROWS && !reduction.list[i - REDUCE_ROWS].selected;
+}
+void popup_text(gs_i32 x, gs_i32 y, gs_i32 width, gs_i32 color, gs_i32 i, gs_i32 start, gs_i32 units) {
+    if (units) {
+        W line[81];
+        lstrcpynW(line, noteText[i] + start, min(units + 1, N(line)));
+        label(x, y, width, color, line);
+    } else {
+        const W *s = i == -1 ? menuTitle : i == -2 ? entry : opts[mapOpts[i]].text;
+        label(x, y, width, color, s + start);
+    }
 }
 static void popupGrid(void) {
     findOptions();
     nz = 0;
-    bool edit = overlay == PALETTE || overlay == RUN || overlay == SEARCH;
-    int width = min(Wd - 4, overlay == MENU ? 38 : overlay == PALETTE ? 52 : licenseText ? 84 : 78);
-    int wrap = max(1, width - 4), totalLines = 0;
-    int lengths[N(noteText)];
-    each (i, nbod) {
-        lengths[i] = (int)wcslen(noteText[i]);
-        if (!licenseText)
-            totalLines += (lengths[i] + wrap - 1) / wrap;
-        else
-            for (int j = 0; j < lengths[i]; j += noteChunk(noteText[i] + j, lengths[i] - j, wrap))
-                totalLines++;
-    }
-    notePage = min(totalLines, max(1, Ht - 6 - min(4, no)));
-    noteLimit = totalLines - notePage;
-    noteOffset = CLAMP(noteOffset, 0, noteLimit);
-    int notes = notePage;
-    int linesMax = max(1, Ht - 6 - notes - edit);
-    onscreen = min(linesMax, max(edit ? 0 : 1, shownOpts));
-    if (choice < baseopt)
-        baseopt = choice;
-    if (choice >= baseopt + onscreen)
-        baseopt = choice - onscreen + 1;
-    baseopt = CLAMP(baseopt, 0, max(0, shownOpts - onscreen));
-    int height = 3 + notes + edit + onscreen;
-    int x = ox < 0 ? (Wd - width) / 2 : CLAMP(ox, 0, Wd - width),
-        y = oy < 0 ? max(1, (Ht - height) / 2) : CLAMP(oy, 1, Ht - height);
-    ow = width;
-    oh = height;
-    box(x, y, width, height, 10);
-    zone(x, y, width, height, 991);
-    bool destructive = overlay == TASK_REVIEW && (task.force || task.retry);
-    int titleStyle = destructive ? 59 : overlay == CONFIRM ? 58 : 3;
-    if (overlay == REDUCE_REVIEW || overlay == TASK_RESULT || (overlay == TASK_REVIEW && task.adminReview && !task.force))
-        titleStyle = 58;
-    if (overlay == REDUCE_RESULT)
-        titleStyle = lastReduction.failed || lastReduction.skipped || lastReduction.stopped ? 58 : 57;
-    box(x, y, width, 1, titleStyle);
-    label(x + 2, y, width - 6, titleStyle, menuTitle);
-    label(x + width - 4, y, 4, titleStyle, L"  ×");
-    zone(x + width - 4, y, 4, 1, 990);
-    int cursor = y + 1;
-    if (edit) {
-        box(x + 1, cursor, width - 2, 1, 12);
-        label(x + 2, cursor, 2, 12, L"› ");
-        int start = max(0, (int)wcslen(entry) - width + 8);
-        label(x + 4, cursor, width - 6, 12, entry + start);
-        label(x + 4 + (int)wcslen(entry + start), cursor, 1, 12, L"▏");
-        zone(x + 1, cursor, width - 2, 1, 991);
-        cursor++;
-    }
-    int skip = noteOffset, remaining = notes;
-    each (i, nbod) {
-        for (int j = 0, step; j < lengths[i] && remaining; j += step) {
-            step = noteChunk(noteText[i] + j, lengths[i] - j, wrap);
-            if (skip) {
-                skip--;
-                continue;
-            }
-            W line[81];
-            lstrcpynW(line, noteText[i] + j, step + 1);
-            label(x + 2, cursor++, wrap, 10, line);
-            remaining--;
-        }
-    }
-    if (noteLimit) {
-        W hint[80];
-        fmt(hint, L"PgUp / PgDn    %d–%d of %d", noteOffset + 1, noteOffset + notes, totalLines);
-        label(x + 2, cursor, wrap, 9, hint);
-    }
-    cursor++;
-    each (i, onscreen) {
-        int j = i + baseopt;
-        int c = j == choice ? 4 : 10;
-        if (j >= shownOpts)
-            break;
-        int command = opts[mapOpts[j]].id;
-        if (command == A_FORCE || command == A_BULK || command == A_TREE || command == A_TASK_KILL ||
-            command == A_GROUP_FORCE || command == A_GROUP_TREE)
-            c = j == choice ? 31 : 35;
-        if (overlay == REDUCE_REVIEW && j != choice) {
-            if (command == A_REDUCE_APPLY)
-                c = reduction.result.selected ? 33 : 8;
-            if (j >= REDUCE_ROWS && !reduction.list[j - REDUCE_ROWS].selected)
-                c = 8;
-        }
-        box(x + 1, cursor + i, width - 2, 1, c);
-        label(x + 3, cursor + i, width - 5, c, opts[mapOpts[j]].text);
-        zone(x + 1, cursor + i, width - 2, 1, 30000 + j);
-    }
-    if (shownOpts > onscreen) {
-        W msg[45];
-        fmt(msg, L" %d / %d ", choice + 1, shownOpts);
-        label(x + width - 14, y, 10, 3, msg);
-    }
-    if (overlay == SEARCH || overlay == RUN)
-        label(x + 2, y + height - 1, width - 4, 10, L"Enter  Confirm     Esc  Cancel");
+    Popup_g p = {overlay, Wd, Ht, ox, oy, no, shownOpts, choice, baseopt, nbod, noteOffset, (int)wcslen(entry),
+                 licenseText != NULL, task.force, task.retry, task.adminReview,
+                 lastReduction.failed || lastReduction.skipped || lastReduction.stopped,
+                 reduction.result.selected != 0};
+    PopupView_g v = draw_popup(p);
+    ow = v.width_g;
+    oh = v.height_g;
+    onscreen = v.lines_g;
+    baseopt = v.first_g;
+    notePage = v.page_g;
+    noteLimit = v.limit_g;
+    noteOffset = v.scroll_g;
 }
 static void writeStatus(void) {
     if (task.watching && !overlay) {
@@ -447,54 +277,14 @@ static void writeStatus(void) {
         fmt(statline, L"Filter  %.110ls    /    %d rows    Esc  Clear", query, nv);
         return;
     }
-    if (page == 0 || page == 5) {
-        W end[100];
-        W marked[32] = {0};
-        if (nm)
-            fmt(marked, L"%d marked    ", nm);
-        fmt(end, L"%ls%ls%u ms", marked, freeze ? L"Frozen    " : holdUntil ? L"Hold    " : L"", refreshMs);
-        fmt(statline, L"%lu processes    %d threads    %ls    %ls", pids, threadcount, metricval[7], end);
-    } else if (page == 1 && detail >= 0 && hwMax() > 0)
-        fmt(statline, L"Rows %d–%d of %d    /    ↑ ↓ Scroll    ← → Switch", hwOffset + 1,
-            min(hwOffset + hwVisible, hwCount), hwCount);
-    else if (page == 1 && detail >= 0)
-        statline[0] = 0;
-    else if (page == 1)
-        fmt(statline, L"%d s history    /    %ls", span, graphNames[graphmode]);
-    else if (page == 2)
-        copy(statline, L"* Sampled peak per process    /    I/O includes devices");
-    else if (page == 3) {
-        Row *item = selected();
-        if (!item)
-            statline[0] = 0;
-        else if (!item->val[1])
-            copy(statline, L"Enter  Open Windows Startup Apps");
-        else
-            copy(statline, item->val[1] == 1 ? L"Enter  Review disabling this app at startup"
-                                            : L"Enter  Review enabling this app at startup");
-    } else if (page == 9)
-        fmt(statline, L"%ls    %ls    %ls    /    Page %d    [ ]    /    Right-click for filters",
-            logNames[eventKind], eventLevel == 1 ? L"Errors" : eventLevel ? L"Warnings" : L"All levels",
-            eventHours == 1 ? L"1 h" : eventHours ? L"24 h" : L"All time", eventOffset + 1);
-    else if (onReport()) {
-        if (page == STATISTICS && (!resident.valid || (otherOpen && !other.valid)))
-            copy(statline, L"Sample unavailable. Press F5 to retry.");
-        else if (page == STATISTICS && mapOpen)
-            fmt(statline, L"Rows %d–%d of %d    /    Esc  Back", reportOffset + 1,
-                min(reportOffset + Ht - 8, mapCount), mapCount);
-        else if (reportMax() > 0)
-            fmt(statline, L"Rows %d–%d of %d    /    ↑ ↓ Scroll", reportOffset + 1,
-                min(reportOffset + Ht - 5, reportRows()), reportRows());
-        else if (page == STATISTICS && otherOpen)
-            copy(statline, L"Esc  Back");
-        else
-            statline[0] = 0;
-    } else if (page == 10)
-        statline[0] = 0;
-    else {
-        const W *item = page == 4 ? L"session" : page == 6 ? L"service" : page == 7 ? L"endpoint" : L"item";
-        fmt(statline, L"%d %ls%ls    /    ← → Columns", nv, item, nv == 1 ? L"" : L"s");
-    }
+    Row *item = page == 3 ? selected() : NULL;
+    Footer_g data = {page, nv, pids, threadcount, nm, refreshMs, span, graphmode,
+                     item ? (int)item->val[1] : -1, eventKind, eventLevel, eventHours, eventOffset,
+                     hwOffset, hwVisible, hwCount, reportOffset, Ht, reportRows(), freeze, holdUntil != 0,
+                     detail >= 0, resident.valid && (!otherOpen || other.valid), mapOpen, otherOpen,
+                     reportMax() > 0};
+    Words_g line = status_text(data, nativeText(metricval[7]));
+    copy(statline, (W *)line.units_g.e);
 }
 #ifdef BENCH
 static RECT testArea;
@@ -537,32 +327,26 @@ static void paintGrid(void) {
         return;
     changed = false;
     nz = 0;
-    static int lastTop, previousPage, previousW, previousH, previousSidebar;
-    static bool hadPopup;
-    if (wheelPending && !hadPopup && previousPage == page && previousW == Wd && previousH == Ht &&
-        previousSidebar == sw)
-        shiftTable(top - lastTop);
+    PaintPlan_g plan = plan_paint(page, Wd, Ht, top, collapse, mini, overlay != 0, wheelPending,
+                                  detail, pressed, hot);
+    if (plan.shift_g)
+        shiftTable(plan.shift_g);
     wheelPending = false;
-    lastTop = top;
-    previousPage = page;
-    previousW = Wd;
-    previousH = Ht;
-    hadPopup = overlay || mini;
     box(0, 0, Wd, Ht, 0);
-    if (!mini && onReport())
+    if (plan.report_g)
         updateReport();
-    sw = collapse || Wd < 90 ? 4 : 18;
-    if (page == 1 && detail >= 0 && !mini)
+    sw = plan.next_g.sidebar_g;
+    if (plan.hardware_g)
         buildHardware();
     writeStatus();
-    previousSidebar = sw;
     render_grid(Wd, Ht);
     if (overlay)
         popupGrid();
-    if (!overlay && pressed && pressed == hot && pressed <= 3)
-        box(Wd - 15 + (pressed - 1) * 5, 0, 5, 1, 4);
-    if (!overlay && pressed && pressed == hot && pressed <= 3)
-        label(Wd - 13 + (pressed - 1) * 5, 0, 1, 4, pressed == 1 ? L"─" : pressed == 2 ? L"□" : L"×");
+    if (plan.button_g) {
+        int x = Wd - 15 + (plan.button_g - 1) * 5;
+        box(x, 0, 5, 1, 4);
+        label(x + 2, 0, 1, 4, pressed == 1 ? L"─" : pressed == 2 ? L"□" : L"×");
+    }
     Glyph *t = front;
     front = back;
     back = t;

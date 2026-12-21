@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import navigation;
+import commands;
+import details;
+import monitor;
+
+let BG: i64 = 0;
+let SIDE: i64 = 1;
+let PANEL: i64 = 2;
+let TEXT: i64 = 3;
+let MUTED: i64 = 4;
+let BRIGHT: i64 = 5;
+let SELECTED: i64 = 6;
+let ONTOP: i64 = 7;
+let HOVER: i64 = 8;
+let ACCENT: i64 = 9;
+let SUBTLE: i64 = 10;
+let GOOD: i64 = 11;
+let WARN: i64 = 12;
+let CRIT: i64 = 13;
+let LOW: i64 = 14;
+let MID: i64 = 15;
+let HIGH: i64 = 16;
+fn blend(a: u32, b: u32, percent: i64) -> u32 {
+    var result: u32 = 0;
+    for i in 3 {
+        let bit = i * 8;
+        let x = ((a >> bit) & 255) as i64;
+        let y = ((b >> bit) & 255) as i64;
+        result |= (((x * percent + y * (100 - percent)) / 100) as u32) << bit;
+    }
+    result
+}
+fn put_style(ink: u32[:], paper: u32[:], slot: i64, fg: u32, bg: u32) {
+    ink[slot] = fg;
+    paper[slot] = bg;
+}
+export fn build_palette(c: u32[:], ink: u32[:], paper: u32[:]) -> bool {
+    let classic = c[GOOD] == 0xffffffff;
+    let thermal = !classic && c[WARN] != 0xffffffff && c[CRIT] != 0xffffffff;
+    let defaults = [BRIGHT, MUTED, BRIGHT, BRIGHT, BRIGHT, SIDE, PANEL, HOVER];
+    for fallback, i in defaults {
+        if c[ACCENT + i] == 0xffffffff { c[ACCENT + i] = c[fallback]; }
+    }
+    for index in ink.len { put_style(ink, paper, index, c[TEXT], c[BG]); }
+    put_style(ink, paper, 1, c[MUTED], c[BG]);
+    put_style(ink, paper, 2, c[MUTED], c[SIDE]);
+    put_style(ink, paper, 3, c[BRIGHT], c[SIDE]);
+    put_style(ink, paper, 4, c[ONTOP], c[SELECTED]);
+    for i in 3 { put_style(ink, paper, 5 + i, if classic { c[TEXT] } else { c[GOOD + i] }, c[LOW + i]); }
+    put_style(ink, paper, 8, c[MUTED], c[PANEL]);
+    put_style(ink, paper, 9, c[BRIGHT], c[PANEL]);
+    put_style(ink, paper, 10, c[TEXT], c[PANEL]);
+    put_style(ink, paper, 11, c[SUBTLE], c[BG]);
+    put_style(ink, paper, 12, c[BRIGHT], c[HOVER]);
+    put_style(ink, paper, 13, c[ACCENT], c[PANEL]);
+    put_style(ink, paper, 14, c[ONTOP], c[SELECTED]);
+    put_style(ink, paper, 15, c[BRIGHT], if classic { c[SELECTED] } else { c[ACCENT] });
+    put_style(ink, paper, 16, 0xffffff, 0x362aa2);
+    put_style(ink, paper, 17, c[ACCENT], c[SIDE]);
+    put_style(ink, paper, 18, c[ACCENT], c[SELECTED]);
+    put_style(ink, paper, 19, blend(c[MUTED], c[PANEL], 46), c[PANEL]);
+    put_style(ink, paper, 20, c[MUTED], c[HOVER]);
+    put_style(ink, paper, 21, c[SUBTLE], c[PANEL]);
+    put_style(ink, paper, 22, c[ACCENT], c[BG]);
+    put_style(ink, paper, 23, c[TEXT], c[PANEL]);
+    // In each set of four, index zero means neutral or unknown.
+    for i in 4 {
+        let v = if i != 0 { c[GOOD + i - 1] } else { c[BRIGHT] };
+        put_style(ink, paper, 24 + i, if i != 0 { v } else { c[MUTED] }, c[BG]);
+        put_style(ink, paper, 28 + i, if classic { c[ONTOP] } else { v }, c[SELECTED]);
+        put_style(ink, paper, 32 + i, v, c[PANEL]);
+        put_style(ink, paper, 36 + i, v, c[HOVER]);
+        put_style(ink, paper, 40 + i, if classic { v } else { blend(v, c[PANEL], 66) }, c[PANEL]);
+        put_style(ink, paper, 44 + i, if classic { v } else { blend(v, c[HOVER], 71) }, c[HOVER]);
+        put_style(ink, paper, 48 + i, v, c[HOVER]);
+        put_style(ink, paper, 52 + i, c[TEXT], blend(c[HOVER], c[BG], 32 * i));
+        put_style(ink, paper, 56 + i, v, c[SIDE]);
+    }
+    // Classic retains its neutral accents, with signs for state changes.
+    for i in 3 {
+        put_style(ink, paper, 60 + i, if classic { c[BRIGHT] } else { c[GOOD + i] }, c[BG]);
+    }
+    thermal
+}
+
+fn equals_ascii(s: const u16[:], literal: const u8[:]) -> bool {
+    if s.len != literal.len { return false; }
+    for b, i in literal { if s[i] != b { return false; } }
+    true
+}
+export fn status_level(p: i32, col: i32, s: const u16[:]) -> i32 {
+    if s.len == 0 { return -1; }
+    if equals_ascii(s, "N/A") || (s.len == 1 && s[0] == 0x2026) { return 0; }
+    if p == 4 && col == 2 { return if equals_ascii(s, "Active") { 1 } else { 0 }; }
+    if p == 7 && col == 5 { return if equals_ascii(s, "Established") { 1 } else { 0 }; }
+    if col != 1 { return -1; }
+    match p {
+        0 => if equals_ascii(s, "Not responding") { 3 } else { 0 },
+        3 => if equals_ascii(s, "Enabled") { 1 } else { 0 },
+        6 => if equals_ascii(s, "Running") { 1 }
+             else if equals_ascii(s, "Stopped") || equals_ascii(s, "Unknown") { 0 } else { 2 },
+        9 => if equals_ascii(s, "Warning") { 2 }
+             else if equals_ascii(s, "Critical") || equals_ascii(s, "Error") { 3 } else { 0 },
+        10 => if equals_ascii(s, "On") || equals_ascii(s, "ETW active") { 1 } else { -1 },
+        _ => -1
+    }
+}
+export fn cell_tint(style: i32, level: i32, flash: bool) -> i32 {
+    if level < 0 { return style; }
+    if style == 4 { return 28 + level; }
+    if style == 12 { return 48 + level; }
+    if style != 0 { return style; }
+    if flash { 59 + level } else if level != 0 { 24 + level } else { 11 }
+}
+export fn row_prefix(marked: bool, child: i32, expanded: bool, flash: i32) -> Words {
+    if marked { return literal_text("▪ "); }
+    if flash > 0 {
+        if child < 0 { return literal_text(if flash == 1 { "+› " } else { "!› " }); }
+        return literal_text(if flash == 1 { "+ " } else { "! " });
+    }
+    if child < 0 { return literal_text(if expanded { "⌄ " } else { "› " }); }
+    literal_text(if child != 0 { "   └ " } else { "  " })
+}
