@@ -8,7 +8,7 @@ extern fn compare_text(left: i32, right: i32) -> i32;
 // numeric values need an ordinal comparison in the host.
 fn before(rows: const Record[:], a: i32, b: i32, page: i64, col: i64, desc: bool) -> bool {
     if page == 0 && col != 0 {
-        if col >= 2 && col <= 6 {
+        if col >= col_cpu && col <= col_gpu {
             let missing = rows[a].val[col] < 0.0;
             if missing != (rows[b].val[col] < 0.0) { return !missing; }
         }
@@ -70,7 +70,7 @@ export fn frozen_view(rows: const Record[:], view: i32[:], dead: const Departed[
     let size = slot_count(rows.len);
     let mask = size - 1;
     var map: i32[>..] = [];
-    for i in size { map.push(-1); }
+    map.resize(size, -1);
     for i in rows.len {
         var j = key_slot(rows[i].key, mask);
         while map[j] >= 0 { j = (j + 1) & mask; }
@@ -101,8 +101,7 @@ export fn insert_exits(view: i32[:], length: i32, dead: const Departed[:],
         }
         if live { continue; }
         let at = if dead[k].position < n { dead[k].position } else { n };
-        var i = n;
-        while i > at { view[i] = view[i - 1]; i--; }
+        view[at + 1..n + 1].move_from(view[at..n]);
         view[at] = -101 - (k as i32);
         n++;
     }

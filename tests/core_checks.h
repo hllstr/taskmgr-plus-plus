@@ -66,10 +66,10 @@ static void coreChecks(void) {
     CHECK(window_state(T_HUNG, true, true, false, true) == T_PROMPT);
     CHECK(window_state(T_HUNG, false, false, false, true) == T_EXITED);
     int pending[T_STATES] = {[T_WINDOWLESS] = 1};
-    CHECK(task_progress(INTS(pending, T_STATES), true, false) == 0);
-    CHECK(task_progress(INTS(pending, T_STATES), false, false) == 1);
+    CHECK(task_progress(INTS(pending, T_STATES), true, false).tag == Progress_g_Done_g_k);
+    CHECK(task_progress(INTS(pending, T_STATES), false, false).tag == Progress_g_OfferReview_g_k);
     pending[T_PROMPT] = 1;
-    CHECK(task_progress(INTS(pending, T_STATES), false, false) == 2);
+    CHECK(task_progress(INTS(pending, T_STATES), false, false).tag == Progress_g_UserPrompt_g_k);
     CHECK(next_wakeup(40, 300, true, 42, true, 50, 49, false) == 2);
     CHECK(next_wakeup(40, 300, false, 0, false, 0, 39, true) == 300);
     Scroll_g up = scroll_plan(1, 9, 10, 2);

@@ -41,22 +41,23 @@ export fn window_state(previous: i32, alive: bool, valid: bool, enabled: bool, s
     if previous == prompt { return reopened; }
     if stalled { hung } else { closing }
 }
-// 0 finish, 1 offer explicit review, 2 wait for input, 3 pending force,
-// 4 quiet wait, 5 waiting for normal close.
-export fn task_progress(c: const i32[:], had_window: bool, quiet: bool) -> i32 {
+enum Progress { Done, OfferReview, UserPrompt, AwaitExit, Quiet, Closing }
+enum Outcome { Summary, WindowClosed, AllExited }
+
+export fn task_progress(c: const i32[:], had_window: bool, quiet: bool) -> Progress {
     let no_window = c[windowless] != 0 && !had_window;
     let trouble = c[hung] != 0 || no_window;
-    if c[prompt] != 0 { return 2; }
-    if !quiet && c[closing] == 0 && trouble { return 1; }
-    if c[stopping] != 0 { return 3; }
-    if trouble { return 4; }
-    if c[closing] != 0 { 5 } else { 0 }
+    if c[prompt] != 0 { return Progress.UserPrompt; }
+    if !quiet && c[closing] == 0 && trouble { return Progress.OfferReview; }
+    if c[stopping] != 0 { return Progress.AwaitExit; }
+    if trouble { return Progress.Quiet; }
+    if c[closing] != 0 { Progress.Closing } else { Progress.Done }
 }
-export fn task_result(c: const i32[:], count: i32, force: bool) -> i32 {
+export fn task_result(c: const i32[:], count: i32, force: bool) -> Outcome {
     let remaining = c[closed] != 0 || c[reopened] != 0 || c[windowless] != 0;
     if !force && remaining && c[denied] == 0 && c[failed] == 0 &&
-       c[protected_state] == 0 && c[missing] == 0 { return 1; }
-    if count > 0 && c[exited] == count { 2 } else { 0 }
+       c[protected_state] == 0 && c[missing] == 0 { return Outcome.WindowClosed; }
+    if count > 0 && c[exited] == count { Outcome.AllExited } else { Outcome.Summary }
 }
 
 // A child cannot predate its parent. The bound also stops corrupt cycles.

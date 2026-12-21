@@ -94,9 +94,10 @@ export fn next_wakeup(tick: u64, next_sample: u64, watching: bool, task: u64,
     let b = earlier(tick, a, trimming, trim);
     earlier(tick, b, hold != 0 && !interacting, hold) as u32
 }
+enum Redraw { None, CpuColumn, Rows, Order }
 struct Refresh {
     discover: bool, measure: bool, slow: bool, battery: bool, metrics: bool,
-    record: bool, redraw: i32, gaps: u64
+    record: bool, redraw: Redraw, gaps: u64
 }
 var last_second: u64 = 0;
 export fn plan_refresh(tick: u64, mask: i32, initializing: bool, page: i32, refresh: bool,
@@ -114,12 +115,12 @@ export fn plan_refresh(tick: u64, mask: i32, initializing: bool, page: i32, refr
     }
     let processes = page == 0 || page == 5 || page == 2;
     let system = page == 4 || page == 6 || page == 7 || page == 8;
-    var redraw: i32 = 0;
+    var redraw = Redraw.None;
     if fast && !inventory && !slow && page == 0 && !refresh && !searching && complete {
-        redraw = 1;
+        redraw = Redraw.CpuColumn;
     } else if ((fast || inventory || slow) && processes) || ((mask & 16) != 0 && system) || refresh {
-        redraw = 2;
-    } else if reorder { redraw = 3; }
+        redraw = Redraw.Rows;
+    } else if reorder { redraw = Redraw.Order; }
     Refresh { inventory, fast, slow, (mask & 8) != 0, metrics, record, redraw, gaps }
 }
 

@@ -565,12 +565,12 @@ static void housekeeping(void) {
         changed = true;
     }
     MEMSTEP("metricsUI");
-    if (plan.redraw_g == 1)
+    if (plan.redraw_g.tag == Redraw_g_CpuColumn_g_k)
         refreshProcessTimes();
-    else if (plan.redraw_g == 2) {
+    else if (plan.redraw_g.tag == Redraw_g_Rows_g_k) {
         buildRows();
         refresh = false;
-    } else if (plan.redraw_g == 3)
+    } else if (plan.redraw_g.tag == Redraw_g_Order_g_k)
         rebuildView();
     if (changed && !hidden)
         paintGrid();

@@ -15,6 +15,29 @@ struct Sample {
 struct Totals {
     name: u16[260], ticks: u64, rd: f64, wr: f64, peak: f64, running: i32, tail: u32
 }
+// Processes and Details share a compact row. Name the columns explicitly
+// because the same slot has a different meaning in each view.
+let col_image: i32 = 0;
+let col_status: i32 = 1;
+let col_cpu: i32 = 2;
+let col_memory: i32 = 3;
+let col_disk: i32 = 4;
+let col_network: i32 = 5;
+let col_gpu: i32 = 6;
+let col_engine: i32 = 7;
+let col_power: i32 = 8;
+let col_trend: i32 = 9;
+let col_pid: i32 = 1;
+let col_working_set: i32 = 3;
+let col_age: i32 = 4;
+let col_threads: i32 = 5;
+let col_priority: i32 = 6;
+let col_read: i32 = 7;
+let col_write: i32 = 8;
+let col_parent: i32 = 9;
+let col_detail_gpu: i32 = 10;
+let col_path: i32 = 11;
+
 struct Record {
     key: u64, pid: u32, group: i32, family: i32, child: i32, ref: i32,
     show: bool, pin: bool, flash: u8, valueTone: u8, text: i32[12], val: f64[12]
@@ -174,8 +197,8 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         rows[size].valueTone = 0;
         rows[size].text = [0; 12];
         rows[size].val = [0.0; 12];
-        rows[size].text[0] = process_name(i as i32, links[i].size);
-        for c in 5 { rows[size].val[c + 2] = -1.0; }
+        rows[size].text[col_image] = process_name(i as i32, links[i].size);
+        for c in 5 { rows[size].val[c + col_cpu] = -1.0; }
         size++;
     }
     // Accumulate each member once, regardless of the number of families.
@@ -193,14 +216,14 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         rows[i].child = 1;
         rows[i].family = h;
         for k in 4 {
-            let c = k + 2;
+            let c = k + col_cpu;
             let v = rows[i].val[c];
             if v >= 0.0 {
                 if rows[h].val[c] < 0.0 { rows[h].val[c] = 0.0; }
                 rows[h].val[c] += v;
             }
         }
-        if samples[i].gpu > rows[h].val[6] { rows[h].val[6] = samples[i].gpu; }
+        if samples[i].gpu > rows[h].val[col_gpu] { rows[h].val[col_gpu] = samples[i].gpu; }
     }
     for i in groups.len { groups[i] = 0; }
     for i in size {
@@ -211,11 +234,11 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         } else {
             if rows[i].child < 0 {
                 for k in 8 {
-                    let c = k + 2;
+                    let c = k + col_cpu;
                     let v = rows[i].val[c];
-                    rows[i].text[c] = if c > 6 || v < 0.0 { na }
-                                      else if c == 2 || c == 6 { format_percent(v) }
-                                      else { format_bytes(v, c != 3) };
+                    rows[i].text[c] = if c > col_gpu || v < 0.0 { na }
+                                      else if c == col_cpu || c == col_gpu { format_percent(v) }
+                                      else { format_bytes(v, c != col_memory) };
                 }
             }
             if rows[i].show { groups[rows[i].group]++; }
@@ -226,20 +249,20 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
 
 export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, highlight: bool) {
     for i in rows.len {
-        if rows[i].child < 0 { rows[i].val[2] = -1.0; }
+        if rows[i].child < 0 { rows[i].val[col_cpu] = -1.0; }
     }
     for i in samples.len {
         rows[i].flash = pulse(highlight, tick, samples[i].arrivedUntil, samples[i].burstUntil);
         let cpu = samples[i].cpu;
-        rows[i].val[2] = cpu;
+        rows[i].val[col_cpu] = cpu;
         if rows[i].child > 0 && cpu >= 0.0 {
             let h = rows[i].family;
-            if rows[h].val[2] < 0.0 { rows[h].val[2] = 0.0; }
-            rows[h].val[2] += cpu;
+            if rows[h].val[col_cpu] < 0.0 { rows[h].val[col_cpu] = 0.0; }
+            rows[h].val[col_cpu] += cpu;
         }
     }
     for i in rows.len {
-        if rows[i].val[2] >= 0.0 { rows[i].text[2] = format_percent(rows[i].val[2]); }
+        if rows[i].val[col_cpu] >= 0.0 { rows[i].text[col_cpu] = format_percent(rows[i].val[col_cpu]); }
     }
 }
 
@@ -282,44 +305,44 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
         rows[i].valueTone = 0;
         rows[i].text = [0; 12];
         rows[i].val = [0.0; 12];
-        rows[i].text[0] = process_name(index, 0);
-        if !details { rows[i].val[2] = -1.0; }
-        put_load(rows[i], 2, samples[i].cpu, if samples[i].start != 0 { pending } else { na });
+        rows[i].text[col_image] = process_name(index, 0);
+        if !details { rows[i].val[col_cpu] = -1.0; }
+        put_load(rows[i], col_cpu, samples[i].cpu, if samples[i].start != 0 { pending } else { na });
         if details {
-            rows[i].text[1] = format_number(samples[i].pid);
-            rows[i].val[1] = samples[i].pid;
-            put_bytes(rows[i], 3, working_set(index, samples[i].mem), false);
+            rows[i].text[col_pid] = format_number(samples[i].pid);
+            rows[i].val[col_pid] = samples[i].pid;
+            put_bytes(rows[i], col_working_set, working_set(index, samples[i].mem), false);
             let age = age_seconds(samples[i].start, clock);
-            rows[i].val[4] = age;
-            rows[i].text[4] = format_time(age);
-            rows[i].val[5] = samples[i].threads;
-            rows[i].text[5] = format_number(samples[i].threads);
-            rows[i].text[6] = priority_name(index);
-            put_bytes(rows[i], 7, samples[i].read, true);
-            put_bytes(rows[i], 8, samples[i].write, true);
-            rows[i].val[9] = samples[i].ppid;
-            rows[i].text[9] = format_number(samples[i].ppid);
-            put_load(rows[i], 10, samples[i].gpu, na);
-            rows[i].text[11] = process_path(index);
+            rows[i].val[col_age] = age;
+            rows[i].text[col_age] = format_time(age);
+            rows[i].val[col_threads] = samples[i].threads;
+            rows[i].text[col_threads] = format_number(samples[i].threads);
+            rows[i].text[col_priority] = priority_name(index);
+            put_bytes(rows[i], col_read, samples[i].read, true);
+            put_bytes(rows[i], col_write, samples[i].write, true);
+            rows[i].val[col_parent] = samples[i].ppid;
+            rows[i].text[col_parent] = format_number(samples[i].ppid);
+            put_load(rows[i], col_detail_gpu, samples[i].gpu, na);
+            rows[i].text[col_path] = process_path(index);
         } else {
-            rows[i].text[1] = if samples[i].hung { unresponsive }
+            rows[i].text[col_status] = if samples[i].hung { unresponsive }
                               else if samples[i].handle == 0 || samples[i].start == 0 { restricted }
                               else { 0 };
-            put_bytes(rows[i], 3, samples[i].mem, false);
+            put_bytes(rows[i], col_memory, samples[i].mem, false);
             if i < traffic.len && traffic[i].key == samples[i].key {
-                put_bytes(rows[i], 4, traffic[i].diskRate, true);
-                put_bytes(rows[i], 5, traffic[i].netRate, true);
+                put_bytes(rows[i], col_disk, traffic[i].diskRate, true);
+                put_bytes(rows[i], col_network, traffic[i].netRate, true);
             } else {
-                rows[i].text[4] = na;
-                rows[i].text[5] = na;
-                rows[i].val[4] = -1.0;
-                rows[i].val[5] = -1.0;
+                rows[i].text[col_disk] = na;
+                rows[i].text[col_network] = na;
+                rows[i].val[col_disk] = -1.0;
+                rows[i].val[col_network] = -1.0;
             }
-            rows[i].val[6] = -1.0;
-            put_load(rows[i], 6, samples[i].gpu, na);
-            rows[i].text[7] = if samples[i].engine[0] != 0 { engine_name(index) } else { na };
-            rows[i].text[8] = na;
-            rows[i].text[9] = na;
+            rows[i].val[col_gpu] = -1.0;
+            put_load(rows[i], col_gpu, samples[i].gpu, na);
+            rows[i].text[col_engine] = if samples[i].engine[0] != 0 { engine_name(index) } else { na };
+            rows[i].text[col_power] = na;
+            rows[i].text[col_trend] = na;
         }
     }
 }

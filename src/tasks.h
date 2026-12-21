@@ -143,8 +143,8 @@ static void taskResult(void) {
         c[T_DENIED], c[T_FAILED]);
     refresh = changed = true;
     task.watching = task.retry = false;
-    int result = task_result(INTS(c, T_STATES), task.count, task.force);
-    if (result == 1) {
+    Outcome_g result = task_result(INTS(c, T_STATES), task.count, task.force);
+    if (result.tag == Outcome_g_WindowClosed_g_k) {
         if (task.count > 1)
             toast(L"End task    /    %d exited    %d still running", c[T_EXITED], task.count - c[T_EXITED]);
         else if (c[T_CLOSED])
@@ -154,7 +154,7 @@ static void taskResult(void) {
         clearPopup();
         return;
     }
-    if (result == 2) {
+    if (result.tag == Outcome_g_AllExited_g_k) {
         toast(L"%ls    /    %d of %d exited", task.force ? L"Force kill" : L"End task", c[T_EXITED],
               task.count);
         clearPopup();
@@ -269,15 +269,15 @@ static void pollTask(U tick) {
     taskCounts(c);
     // A windowless helper should not trigger a force prompt after its
     // application's window has closed. A windowless-only request may offer it.
-    int phase = task_progress(INTS(c, T_STATES), task.hadWindow, task.waitQuietly);
-    if (!phase) {
+    Progress_g phase = task_progress(INTS(c, T_STATES), task.hadWindow, task.waitQuietly);
+    if (phase.tag == Progress_g_Done_g_k) {
         taskResult();
         return;
     }
     // Process handles wake the UI on exit. This sampling interval is only
     // for window changes and selections larger than the Windows wait set.
     task.next = tick + 200;
-    if (phase == 1) {
+    if (phase.tag == Progress_g_OfferReview_g_k) {
         if (!task.retry || update) {
             task.retry = true;
             reviewTask();
@@ -288,9 +288,9 @@ static void pollTask(U tick) {
         task.retry = false;
         dismissPanel();
     }
-    const W *state = phase == 2 ? L"Waiting for your response"
-                     : phase == 3 ? L"Checking process exit"
-                     : phase == 4 ? L"Still running"
+    const W *state = phase.tag == Progress_g_UserPrompt_g_k ? L"Waiting for your response"
+                     : phase.tag == Progress_g_AwaitExit_g_k ? L"Checking process exit"
+                     : phase.tag == Progress_g_Quiet_g_k ? L"Still running"
                                   : L"Close requested";
     W text[140];
     fmt(text, L"%.18ls  /  %ls    Esc  Stop waiting", task.items[0].name, state);
