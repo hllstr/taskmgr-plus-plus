@@ -10,6 +10,7 @@ import navigation;
 import interaction;
 import grid;
 import tables;
+import details;
 import commands;
 
 extern fn draw_txt(x: i64, y: i64, w: i64, c: i64, s: const u8[:]);

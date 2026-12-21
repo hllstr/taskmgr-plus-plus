@@ -236,12 +236,14 @@ static void printcol(Row *r, int col, double val, const W *pattern, ...) {
     r->val[col] = val;
     cell(r, col, buf);
 }
+#ifdef QA
 static void bytescol(Row *r, int c, double b, bool rate) {
     W tmp[48];
     human(tmp, 48, b, rate);
     cell(r, c, tmp);
     r->val[c] = b;
 }
+#endif
 static Row *info(const W *name, const W *data) {
     Row *r = appendRow(uid(name, 0), name);
     cell(r, 1, data);
