@@ -6,7 +6,8 @@ typedef struct {
     HANDLE handle;
     HWND window;
     int group, active, history;
-    W name[260];
+    W name[32];
+    uint32_t longSlot;
     double cpu, mem, gpu, read, write;
     U rb, wb;
     U capturedAt, capturedTime, capturedRead, capturedWrite;
@@ -14,11 +15,35 @@ typedef struct {
     bool hung, fresh, priv;
 } Process;
 typedef struct {
-    W name[260];
+    W name[32];
+    uint32_t longSlot;
     U ticks;
     double rd, wr, peak;
     int running;
 } Usage;
+// Use inline names for common short executables. Two independent, sparsely
+// committed tables cover the full 259 UTF-16 units even when history is full.
+// Slot numbers are one-based so a zeroed record always uses its inline name.
+typedef W LongName[260];
+static LongName *processNames, *historyNames;
+static uint32_t storeName(W shortName[32], LongName *bank, int index, const W *name) {
+    if (wcslen(name) < 32) {
+        lstrcpynW(shortName, name, 32);
+        return 0;
+    }
+    if (index < 0 || index >= MAXR ||
+        !VirtualAlloc(bank[index], sizeof(LongName), MEM_COMMIT, PAGE_READWRITE))
+        ExitProcess(8);
+    copy(bank[index], name);
+    shortName[0] = 0;
+    return index + 1;
+}
+static const W *processName(const Process *p) {
+    return p->longSlot ? processNames[p->longSlot - 1] : p->name;
+}
+static const W *historyName(const Usage *u) {
+    return u->longSlot ? historyNames[u->longSlot - 1] : u->name;
+}
 static Process *pr;
 static int count, gen;
 static U wallClock;
@@ -45,11 +70,19 @@ static void retire(Process *p) {
         if (i >= 0) {
             ExitRow *x = &exits[exitCursor++ % N(exits)];
             *x = (ExitRow){.key = p->key, .until = now + 3000, .pid = p->pid, .position = i};
-            copy(x->name, p->name);
+            copy(x->name, processName(p));
         }
     }
     if (p->handle)
         CloseHandle(p->handle);
+}
+static void removeProcess(int index) {
+    retire(pr + index);
+    if (index == --count)
+        return;
+    pr[index] = pr[count];
+    if (pr[index].longSlot)
+        pr[index].longSlot = storeName(pr[index].name, processNames, index, processName(pr + count));
 }
 static void lifetime(W *buf, int len, I seconds) {
     if (seconds < 0) {
@@ -133,14 +166,14 @@ static BOOL CALLBACK seeWindow(HWND h, LPARAM ctx) {
     pr[j].hung = IsHungAppWindow(h) != 0;
     return TRUE;
 }
-static int usageOf(W *s) {
+static int usageOf(const W *s) {
     each (i, nu)
-        if (!_wcsicmp(usage[i].name, s))
+        if (!_wcsicmp(historyName(usage + i), s))
             return i;
     if (nu >= MAXR)
         return -1;
     growTable(usage, nu, sizeof(*usage));
-    copy(usage[nu].name, s);
+    usage[nu].longSlot = storeName(usage[nu].name, historyNames, nu, s);
     return nu++;
 }
 // Read one bounded process snapshot on Windows x64. If its layout is
@@ -154,10 +187,9 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
     pids++;
     threadcount += e.cntThreads;
     int j = findProc(e.th32ProcessID);
-    if (j >= 0 && replaced(pr[j].start, birth, !wcscmp(pr[j].name, e.szExeFile),
+    if (j >= 0 && replaced(pr[j].start, birth, !wcscmp(processName(pr + j), e.szExeFile),
                             !birth && pr[j].handle && WaitForSingleObject(pr[j].handle, 0) == WAIT_OBJECT_0)) {
-        retire(pr + j);
-        pr[j] = pr[--count];
+        removeProcess(j);
         j = -1;
     }
     if (j < 0) {
@@ -167,8 +199,8 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         j = count++;
         Process *p = &pr[j];
         *p = (Process){.pid = e.th32ProcessID};
-        copy(p->name, e.szExeFile);
-        p->history = usageOf(p->name);
+        p->longSlot = storeName(p->name, processNames, j, e.szExeFile);
+        p->history = usageOf(e.szExeFile);
         p->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p->pid);
         p->start = created(p->handle);
         if (birth && p->start && p->start != birth) {
@@ -299,8 +331,7 @@ static void discover(void) {
     }
     for (int i = count - 1; i >= 0; i--)
         if (pr[i].active != gen) {
-            retire(pr + i);
-            pr[i] = pr[--count];
+            removeProcess(i);
         }
     EnumWindows(seeWindow, 0);
     MEMSTEP("discover / EnumWindows");
@@ -660,10 +691,12 @@ static void initSources(void) {
     pr = tableMemory(MAXR * sizeof(*pr));
     usage = tableMemory(MAXR * sizeof(*usage));
     rows = tableMemory(MAXR * sizeof(*rows));
-    capacity = 65536;
+    processNames = tableMemory(MAXR * sizeof(LongName));
+    historyNames = tableMemory(MAXR * sizeof(LongName));
+    capacity = 16384;
     arena = calloc(capacity, sizeof(W));
     MEMSTEP("initSources / arena");
-    if (!pr || !usage || !rows || !arena)
+    if (!pr || !usage || !rows || !arena || !processNames || !historyNames)
         ExitProcess(8);
     clearDiskDetails();
     GetNativeSystemInfo(&sys);

@@ -53,7 +53,7 @@ static bool readOwner(HANDLE process, ReduceOwner *out) {
 }
 static bool canReduce(Process *p, HANDLE h) {
     if (!p || !h || p->group == 2 || p->pid <= 4 || p->pid == GetCurrentProcessId() ||
-        !_wcsicmp(p->name, L"Taskmgr++.exe"))
+        !_wcsicmp(processName(p), L"Taskmgr++.exe"))
         return false;
 #ifdef QA
     if ((p->pid != reduceTestPid || p->start != reduceTestStart) && !taskTestAllowed(identityOf(p)))
@@ -149,7 +149,7 @@ static void reviewReduction(int cmd, Process *one) {
         ReduceTarget *t = &reduction.list[i];
         int j = findProc(t->pid);
         W label[128];
-        fmt(label, L"[x]  %-30.30ls  PID %-7lu  %8.1f MiB", j >= 0 ? pr[j].name : L"Unavailable", t->pid,
+        fmt(label, L"[x]  %-30.30ls  PID %-7lu  %8.1f MiB", j >= 0 ? processName(pr + j) : L"Unavailable", t->pid,
             t->working / 1048576.);
         option(A_REDUCE_TOGGLE, label);
     }

@@ -839,6 +839,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
         DeleteObject(strongFont);
     VirtualFree(pr, 0, MEM_RELEASE);
     VirtualFree(usage, 0, MEM_RELEASE);
+    VirtualFree(processNames, 0, MEM_RELEASE);
+    VirtualFree(historyNames, 0, MEM_RELEASE);
     VirtualFree(rows, 0, MEM_RELEASE);
     free(arena);
     free(front);

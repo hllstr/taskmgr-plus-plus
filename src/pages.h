@@ -22,7 +22,7 @@ static void reveal(void) {
     keySel = r ? r->key : 0;
 }
 uint8_t same_image(gs_i32 a, gs_i32 b) {
-    return !_wcsicmp(pr[a].name, pr[b].name);
+    return !_wcsicmp(processName(pr + a), processName(pr + b));
 }
 gs_i32 compare_text(gs_i32 a, gs_i32 b) {
     return _wcsicmp(arena + a, arena + b);
@@ -73,9 +73,9 @@ gs_i32 format_time(gs_i64 age) {
 }
 gs_i32 process_name(gs_i32 index, gs_i32 members) {
     if (!members)
-        return put(pr[index].name);
+        return put(processName(pr + index));
     W buf[300];
-    fmt(buf, L"%ls (%d)", pr[index].name, members);
+    fmt(buf, L"%ls (%d)", processName(pr + index), members);
     return put(buf);
 }
 gs_i32 engine_name(gs_i32 index) {
@@ -240,7 +240,7 @@ static void connections(void) {
                 InetNtopW(af, r, addr, N(addr));
                 fmt(remote, v6 ? L"[%ls]:%u" : L"%ls:%u", addr, ntohs((USHORT)rp));
             }
-            Row *row = appendRow(uid(remote, uid(local, pid * 4 + t)), a >= 0 ? pr[a].name : L"System");
+            Row *row = appendRow(uid(remote, uid(local, pid * 4 + t)), a >= 0 ? processName(pr + a) : L"System");
             connection_row((Record_g *)row, pid, t, state);
             cell(row, 3, local);
             cell(row, 4, remote);
@@ -389,7 +389,7 @@ static void tabdata(void) {
         break;
     case 2:
         each (i, nu)
-            appendRow(i + 1, usage[i].name);
+            appendRow(i + 1, historyName(usage + i));
         history_rows(RECORDS, SLICE(Totals, usage, nu));
         break;
     case 3:

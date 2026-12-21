@@ -95,7 +95,7 @@ static void addTask(TaskIdentity id) {
     t->id = id;
     Process *p = resolveIdentity(id);
     int row = !id.start ? findProc(id.pid) : -1;
-    copy(t->name, p ? p->name : row >= 0 ? pr[row].name : L"Unavailable");
+    copy(t->name, p ? processName(p) : row >= 0 ? processName(pr + row) : L"Unavailable");
     if (id.pid <= 4 || id.pid == GetCurrentProcessId()) {
         t->state = T_PROTECTED;
         return;

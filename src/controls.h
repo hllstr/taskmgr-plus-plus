@@ -284,7 +284,7 @@ static bool endWindow(Process *p) {
             failure(L"Close failed", GetLastError());
         return false;
     }
-    toast(L"Close requested for %ls. Unsaved work may require attention.", p->name);
+    toast(L"Close requested for %ls. Unsaved work may require attention.", processName(p));
     return true;
 }
 static bool inTree(Process *p, Process *root) {
@@ -361,7 +361,7 @@ static void updatePropertyAge(void) {
 static void properties(Process *p) {
     W text[512];
     startPopup(PROPERTIES, L"Process properties", -1, -1);
-    fmt(text, L"%.220ls   /   PID %lu   /   Parent %lu", p->name, p->pid, p->ppid);
+    fmt(text, L"%.220ls   /   PID %lu   /   Parent %lu", processName(p), p->pid, p->ppid);
     explain(text);
     fmt(text, L"%lu threads    CPU time %.2f seconds", p->threads, p->time / 1e7);
     explain(text);
@@ -768,7 +768,7 @@ static void action(int cmd) {
         fmt(buf,
             L"Close %.160ls and launch its executable without arguments after it exits? Requires a visible "
             L"app window.",
-            p->name);
+            processName(p));
         confirmOp(cmd, L"Restart application", buf);
         return;
     }

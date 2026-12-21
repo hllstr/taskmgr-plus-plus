@@ -129,6 +129,29 @@ static void coreChecks(void) {
     CHECK(extend_marks(options, INTS(ids, 5), KEYS(selectedKeys, 3), 0, -1, 4) == 2);
     CHECK(selectedKeys[0] == 12 && selectedKeys[1] == 87);
     CHECK(extend_marks(options, INTS(ids, 5), KEYS(selectedKeys, 3), 2, 4, 0) == 2);
+    // Dedicated scratch slots at the end of the two reservations. No real process is touched.
+    W full[260];
+    each (i, 259)
+        full[i] = i % 2 ? L'窗' : L'Ω';
+    full[259] = 0;
+    Process longProc = {0};
+    Usage longHistory = {0};
+    longProc.longSlot = storeName(longProc.name, processNames, MAXR - 1, full);
+    longHistory.longSlot = storeName(longHistory.name, historyNames, MAXR - 1, full);
+    CHECK(longProc.longSlot == MAXR && !wcscmp(processName(&longProc), full));
+    CHECK(longHistory.longSlot == MAXR && !wcscmp(historyName(&longHistory), full));
+    Process moved = longProc;
+    moved.longSlot = storeName(moved.name, processNames, MAXR - 2, processName(&longProc));
+    full[0] = L'Z';
+    longProc.longSlot = storeName(longProc.name, processNames, MAXR - 1, full);
+    CHECK(processName(&moved)[0] == L'Ω' && historyName(&longHistory)[0] == L'Ω');
+    full[31] = 0;
+    moved.longSlot = storeName(moved.name, processNames, MAXR - 2, full);
+    CHECK(!moved.longSlot && !wcscmp(processName(&moved), full));
+    full[31] = L'A';
+    full[32] = 0;
+    moved.longSlot = storeName(moved.name, processNames, MAXR - 2, full);
+    CHECK(moved.longSlot && !wcscmp(processName(&moved), full));
     Wheel_g fractional = wheel_input(55, 120, false, false, false, false, false, false);
     CHECK(fractional.carry_g == 55 && fractional.delta_g == 0);
     Wheel_g wheel = wheel_input(fractional.carry_g + 70, 120, false, false, false, false, false, false);

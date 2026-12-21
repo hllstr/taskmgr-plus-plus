@@ -27,6 +27,7 @@ ABI_FIELD(Process, Sample, group);
 ABI_FIELD(Process, Sample, active);
 ABI_FIELD(Process, Sample, history);
 ABI_FIELD(Process, Sample, name);
+ABI_FIELD(Process, Sample, longSlot);
 ABI_FIELD(Process, Sample, cpu);
 ABI_FIELD(Process, Sample, mem);
 ABI_FIELD(Process, Sample, gpu);
@@ -45,6 +46,7 @@ ABI_FIELD(Process, Sample, priv);
 
 ABI_SIZE(Usage, Totals);
 ABI_FIELD(Usage, Totals, name);
+ABI_FIELD(Usage, Totals, longSlot);
 ABI_FIELD(Usage, Totals, ticks);
 ABI_FIELD(Usage, Totals, rd);
 ABI_FIELD(Usage, Totals, wr);

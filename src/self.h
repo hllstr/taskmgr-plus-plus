@@ -141,11 +141,11 @@ typedef struct {
 
 static int pageOwner(PageClassifier *c, uintptr_t addr) {
     // The process, history and row arrays each have a dedicated reservation.
-    if (fullPage(addr, pr, MAXR * sizeof(*pr)))
+    if (fullPage(addr, pr, MAXR * sizeof(*pr)) || fullPage(addr, processNames, MAXR * sizeof(LongName)))
         return MEM_PROCESSES;
     if (fullPage(addr, rows, MAXR * sizeof(*rows)) || fullPage(addr, arena, capacity * sizeof(W)))
         return MEM_ROWS;
-    if (fullPage(addr, usage, MAXR * sizeof(*usage)))
+    if (fullPage(addr, usage, MAXR * sizeof(*usage)) || fullPage(addr, historyNames, MAXR * sizeof(LongName)))
         return MEM_HISTORY;
     size_t bytes = (size_t)Wd * Ht * sizeof(Glyph);
     if (fullPage(addr, front, bytes) || fullPage(addr, back, bytes))

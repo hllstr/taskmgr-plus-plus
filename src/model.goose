@@ -7,13 +7,13 @@ struct Sample {
     pid: u32, ppid: u32, threads: u32, align_key: u32,
     key: u64, start: u64, time: u64, arrivedUntil: u64, burstUntil: u64,
     handle: u64, window: u64, group: i32, active: i32, history: i32,
-    name: u16[260], align_cpu: u32,
+    name: u16[32], longSlot: u32,
     cpu: f64, mem: f64, gpu: f64, read: f64, write: f64, rb: u64, wb: u64,
     capturedAt: u64, capturedTime: u64, capturedRead: u64, capturedWrite: u64,
     engine: u16[24], hung: bool, fresh: bool, priv: bool, tail: u8[5]
 }
 struct Totals {
-    name: u16[260], ticks: u64, rd: f64, wr: f64, peak: f64, running: i32, tail: u32
+    name: u16[32], longSlot: u32, gap: u32, ticks: u64, rd: f64, wr: f64, peak: f64, running: i32, tail: u32
 }
 // Processes and Details share a compact row. Name the columns explicitly
 // because the same slot has a different meaning in each view.
@@ -149,7 +149,7 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
                    expanded: const u64[:], groups: i32[:], tick: u64, highlight: bool,
                    grouped: bool, searching: bool, cols: i64) -> i32 {
     let n = samples.len;
-    let na = store_utf8("N/A");
+    let na = if grouped { store_utf8("N/A") } else { 0 };
     var links: Family[>..] = [];
     if grouped {
         for i in n { links.push(Family { i as i32, 0, -1, -1, -1, false }); }
@@ -261,8 +261,10 @@ export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, high
             rows[h].val[col_cpu] += cpu;
         }
     }
+    let idle = format_percent(0.0);
     for i in rows.len {
-        if rows[i].val[col_cpu] >= 0.0 { rows[i].text[col_cpu] = format_percent(rows[i].val[col_cpu]); }
+        let v = rows[i].val[col_cpu];
+        if v >= 0.0 { rows[i].text[col_cpu] = if v == 0.0 { idle } else { format_percent(v) }; }
     }
 }
 
@@ -282,15 +284,17 @@ fn put_bytes(row: Record&, col: i32, v: f64, rate: bool) {
     row.val[col] = v;
     row.text[col] = format_bytes(v, rate);
 }
-fn put_load(row: Record&, col: i32, v: f64, fallback: i32) {
+fn put_load(row: Record&, col: i32, v: f64, fallback: i32, idle: i32) {
     if v >= 0.0 {
         row.val[col] = v;
-        row.text[col] = format_percent(v);
+        row.text[col] = if v == 0.0 { idle } else { format_percent(v) };
     } else { row.text[col] = fallback; }
 }
 export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const Traffic[:],
                        details: bool, clock: u64) {
     let na = store_utf8("N/A");
+    // Identical idle values share one immutable arena entry per refresh.
+    let idle = format_percent(0.0);
     let pending = store_utf8("…");
     let restricted = store_utf8("Restricted");
     let unresponsive = store_utf8("Not responding");
@@ -307,7 +311,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
         rows[i].val = [0.0; 12];
         rows[i].text[col_image] = process_name(index, 0);
         if !details { rows[i].val[col_cpu] = -1.0; }
-        put_load(rows[i], col_cpu, samples[i].cpu, if samples[i].start != 0 { pending } else { na });
+        put_load(rows[i], col_cpu, samples[i].cpu, if samples[i].start != 0 { pending } else { na }, idle);
         if details {
             rows[i].text[col_pid] = format_number(samples[i].pid);
             rows[i].val[col_pid] = samples[i].pid;
@@ -322,7 +326,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
             put_bytes(rows[i], col_write, samples[i].write, true);
             rows[i].val[col_parent] = samples[i].ppid;
             rows[i].text[col_parent] = format_number(samples[i].ppid);
-            put_load(rows[i], col_detail_gpu, samples[i].gpu, na);
+            put_load(rows[i], col_detail_gpu, samples[i].gpu, na, idle);
             rows[i].text[col_path] = process_path(index);
         } else {
             rows[i].text[col_status] = if samples[i].hung { unresponsive }
@@ -339,7 +343,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
                 rows[i].val[col_network] = -1.0;
             }
             rows[i].val[col_gpu] = -1.0;
-            put_load(rows[i], col_gpu, samples[i].gpu, na);
+            put_load(rows[i], col_gpu, samples[i].gpu, na, idle);
             rows[i].text[col_engine] = if samples[i].engine[0] != 0 { engine_name(index) } else { na };
             rows[i].text[col_power] = na;
             rows[i].text[col_trend] = na;
