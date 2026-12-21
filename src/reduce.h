@@ -20,6 +20,20 @@ typedef struct {
     U wsBefore, wsAfter, ramBefore, ramAfter;
     bool beforeValid, afterValid, stopped;
 } ReduceResult;
+ABI_SIZE(ReduceResult, TrimResult);
+ABI_FIELD(ReduceResult, TrimResult, selected);
+ABI_FIELD(ReduceResult, TrimResult, attempted);
+ABI_FIELD(ReduceResult, TrimResult, ok);
+ABI_FIELD(ReduceResult, TrimResult, skipped);
+ABI_FIELD(ReduceResult, TrimResult, failed);
+ABI_FIELD(ReduceResult, TrimResult, measured);
+ABI_FIELD(ReduceResult, TrimResult, wsBefore);
+ABI_FIELD(ReduceResult, TrimResult, wsAfter);
+ABI_FIELD(ReduceResult, TrimResult, ramBefore);
+ABI_FIELD(ReduceResult, TrimResult, ramAfter);
+ABI_FIELD(ReduceResult, TrimResult, beforeValid);
+ABI_FIELD(ReduceResult, TrimResult, afterValid);
+ABI_FIELD(ReduceResult, TrimResult, stopped);
 static struct {
     ReduceOwner owner;
     ReduceTarget *list;
@@ -157,19 +171,18 @@ static void reviewReduction(int cmd, Process *one) {
 }
 static void reduceOne(ReduceTarget *t) {
     ReduceResult *r = &reduction.result;
-    r->attempted++;
     int i = findProc(t->pid);
     Process *p = i >= 0 ? pr + i : NULL;
     // Reopen and validate on the very same handle passed to EmptyWorkingSet.
     if (!p || p->start != t->start) {
-        r->skipped++;
+        record_trim((TrimResult_g *)r, (Trim_g *)t, false, false, false, 0);
         return;
     }
     HANDLE h = checked(p, PROCESS_SET_QUOTA);
     if (!h || !canReduce(p, h)) {
         if (h)
             CloseHandle(h);
-        r->skipped++;
+        record_trim((TrimResult_g *)r, (Trim_g *)t, false, false, false, 0);
         return;
     }
     U before = 0;
@@ -177,15 +190,13 @@ static void reduceOne(ReduceTarget *t) {
 #ifdef QA
     reduceTestCalls++;
 #endif
-    if (EmptyWorkingSet(h)) {
-        r->ok++;
-        t->sampleAfter = measured;
-        t->working = before;
-    } else
-        r->failed++;
+    bool ok = EmptyWorkingSet(h) != 0;
     CloseHandle(h);
+    record_trim((TrimResult_g *)r, (Trim_g *)t, true, ok, measured, before);
 }
-static void reduceComparison(const W *label, U before, U after, bool valid) {
+void compare_memory(sl_u8 name, gs_u64 before, gs_u64 after, uint8_t valid) {
+    W label[32];
+    decodeText(label, N(label), name);
     W line[128];
     if (valid)
         fmt(line, L"%-16ls %8.1f  → %8.1f MiB    %+.1f MiB", label, before / 1048576., after / 1048576.,
@@ -208,33 +219,14 @@ static void finishReduction(bool stop) {
         int j = findProc(t->pid);
         U after;
         if (j >= 0 && pr[j].start == t->start && live(&pr[j]) && workingBytes(pr[j].handle, &after)) {
-            r.wsBefore += t->working;
-            r.wsAfter += after;
-            r.measured++;
+            measure_trim((TrimResult_g *)&r, t->working, after);
         }
     }
     r.afterValid = availableBytes(&r.ramAfter);
     lastReduction = r;
     releaseReduction();
-    startPopup(REDUCE_RESULT,
-               r.stopped ? L"Reduce memory    /    Stopped" : L"Reduce memory    /    Result", -1, -1);
-    W line[128];
-    fmt(line, L"Trimmed %d    Skipped %d    Failed %d    Remaining %d", r.ok, r.skipped, r.failed,
-        r.selected - r.attempted);
-    explain(line);
-    explain(L"                   Before       After         Change");
-    reduceComparison(L"Available RAM", r.ramBefore, r.ramAfter, r.beforeValid && r.afterValid);
-    reduceComparison(L"Working sets", r.wsBefore, r.wsAfter, r.measured > 0);
-    if (r.measured == 1)
-        copy(line, L"Working set for one process.");
-    else if (!r.measured)
-        copy(line, L"No matching samples.");
-    else
-        fmt(line, L"Sum for %d processes. Shared pages can be counted twice.", r.measured);
-    explain(line);
-    explain(L"Available RAM reflects all system activity.");
-    explain(L"Apps may reload memory as needed.");
-    option(A_DISMISS, L"Done              Enter / Esc");
+    startPopup(REDUCE_RESULT, L"", -1, -1);
+    trim_result((TrimResult_g *)&r);
     refresh = changed = true;
 }
 static void pickReduction(int index) {
@@ -247,10 +239,8 @@ static void pickReduction(int index) {
     case TrimChoice_g_Start_g_k: break;
     default: return;
     }
-    startPopup(REDUCE_RUNNING, L"Reduce memory    /    In progress", -1, -1);
-    explain(L"Preparing selected processes...");
-    explain(L"Stop cancels the remaining requests only.");
-    option(A_DISMISS, L"Stop              Esc");
+    startPopup(REDUCE_RUNNING, L"", -1, -1);
+    trim_start();
     reduction.result.beforeValid = availableBytes(&reduction.result.ramBefore);
     reduction.next = GetTickCount64();
 }
@@ -275,8 +265,8 @@ static void advanceReduction(void) {
     reduction.next = wait.next_g;
     reduction.redraw = wait.redraw_g;
     if (wait.update_g) {
-        fmt(body[0], L"Processed %d of %d    /    %ls", r->attempted, r->selected,
-            done ? L"Measuring available RAM..." : L"Trimming working sets...");
+        Words_g line = trim_progress(r->attempted, r->selected, done);
+        copy(body[0], (W *)line.units_g.e);
         changed = true;
     }
 }

@@ -382,13 +382,17 @@ static void housekeeping(void) {
                            refresh, query[0] != 0, nrows >= count, needView};
     Frame_g frame = frame_plan(activity);
     refreshMs = frame.interval_g;
-    if (waitRestart && (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0 || now > restartTimeout)) {
-        if (WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0)
-            shell(restartPath, NULL);
-        else
-            toast(L"Restart cancelled. The app is still running.");
-        CloseHandle(waitRestart);
-        waitRestart = NULL;
+    if (waitRestart) {
+        Restart_g step = restart_state(WaitForSingleObject(waitRestart, 0) == WAIT_OBJECT_0, now, restartTimeout);
+        if (step.tag != Restart_g_Wait_g_k) {
+            HANDLE previous = waitRestart;
+            waitRestart = NULL;
+            CloseHandle(previous);
+            if (step.tag == Restart_g_Launch_g_k)
+                shell(restartPath, NULL);
+            else
+                toast(L"Restart cancelled. The app is still running.");
+        }
     }
     if (frame.initialize_g) {
         initCounters();

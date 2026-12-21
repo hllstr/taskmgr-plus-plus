@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import actions;
+import commands;
+import details;
+import reports;
+import paint;
+
+// The elevated instance can receive only a list for review. The native host
+// checks the token, opens fresh handles and presents a new cancel-first dialog.
+struct ReviewList { kind: i32, count: i32 }
+fn unsigned_field(s: const u16[:], pos: i64&, separator: u16, limit: u64) -> u64 {
+    if pos >= s.len || s[pos] != separator { return 0; }
+    pos++;
+    var value: u64 = 0;
+    while pos < s.len && s[pos] >= 48 && s[pos] <= 57 {
+        let d = (s[pos] - 48) as u64;
+        if value > (limit - d) / 10 { return 0; }
+        value = value * 10 + d;
+        pos++;
+    }
+    value
+}
+export fn parse_review(s: const u16[:], out: Identity[:]) -> ReviewList {
+    let invalid = ReviewList { 0, 0 };
+    let prefix = "--review-close";
+    if s.len <= prefix.len { return invalid; }
+    let name = s[..prefix.len];
+    let force = equals_ascii(name, "--review-force");
+    if !force && !equals_ascii(name, prefix) { return invalid; }
+    var pos = prefix.len;
+    var n: i32 = 0;
+    while pos < s.len {
+        if n >= out.len { return invalid; }
+        let pid = unsigned_field(s, pos, 32, 0xffffffff);
+        let born = unsigned_field(s, pos, 58, 0xffffffffffffffff);
+        if pid == 0 || born == 0 { return invalid; }
+        for i in n { if out[i].pid == pid { return invalid; } }
+        out[n] = Identity { pid as u32, 0, born };
+        n++;
+    }
+    ReviewList { if force { A_FORCE } else { A_CLOSE }, n }
+}
+export fn review_args(kind: i32, items: const Target[:], dst: u16[:]) -> bool {
+    if dst.len == 0 { return false; }
+    // Keep denied close requests gentle even after a mixed retry.
+    let close = kind == A_CLOSE || kind == A_GROUP_END || kind == A_MARKED_END;
+    var text: u8[>..] = [];
+    for item in items {
+        if item.state != denied || item.birth == 0 { continue; }
+        if text.len == 0 { format(text, if close { "--review-close" } else { "--review-force" }); }
+        format(text, " ", item.pid, ":", item.birth);
+        if text.len >= dst.len { return false; }
+    }
+    for byte, i in text { dst[i] = byte; }
+    dst[text.len] = 0;
+    true
+}
+export fn same_review(retry: bool, reviewing: bool, old: u64, current: u64) -> bool {
+    retry && reviewing && old == current
+}
+
+enum WatchEffect { Finish, Review, Stay, Show, Dismiss }
+struct Watch { effect: WatchEffect, next: u64, text: Words }
+export fn watch_transition(counts: const i32[:], had_window: bool, quiet: bool, review: bool,
+                           changed: bool, tick: u64, name: Words) -> Watch {
+    let phase = task_progress(counts, had_window, quiet);
+    if phase == Progress.Done { return Watch { WatchEffect.Finish, 0, literal_text("") }; }
+    // The timer observes windows. Only handles prove exit. A windowless helper
+    // does not request force after the app window has already closed.
+    let next = tick + 200;
+    if phase == Progress.OfferReview {
+        let effect = if !review || changed { WatchEffect.Review } else { WatchEffect.Stay };
+        return Watch { effect, next, literal_text("") };
+    }
+    let message = if phase == Progress.UserPrompt { "Waiting for your response" }
+                  else if phase == Progress.AwaitExit { "Checking process exit" }
+                  else if phase == Progress.Quiet { "Still running" } else { "Close requested" };
+    let text = suffix(truncate(name, 18), str("  /  ", message, "    Esc  Stop waiting"));
+    Watch { if review { WatchEffect.Dismiss } else { WatchEffect.Show }, next, text }
+}
+struct TaskMessage { summary: bool, toast: Words }
+export fn task_message(c: const i32[:], count: i32, force: bool) -> TaskMessage {
+    let result = task_result(c, count, force);
+    if result == Outcome.WindowClosed {
+        if count > 1 {
+            return TaskMessage { false, literal_text(str("End task    /    ", c[exited], " exited    ",
+                                                       count - c[exited], " still running")) };
+        }
+        return TaskMessage { false, literal_text(if c[closed] != 0 { "End task    /    Window closed" } else { "" }) };
+    }
+    if result == Outcome.AllExited {
+        let label = if force { "Force kill" } else { "End task" };
+        return TaskMessage { false, literal_text(str(label, "    /    ", c[exited], " of ", count, " exited")) };
+    }
+    TaskMessage { true, literal_text("") }
+}
+export fn result_summary(c: const i32[:], force: bool) {
+    dialog_title(if force { "Force kill    /    Result" } else { "End task    /    Result" });
+    help_line(str("Exited ", c[exited], "    Protected ", c[protected_state], "    Denied ", c[denied], "    Failed ", c[failed]));
+    if c[missing] != 0 || c[stopping] != 0 {
+        help_line(str("Unavailable ", c[missing], "    Pending ", c[stopping]));
+    }
+}
+export fn task_state_name(state: i32) -> Words {
+    literal_text(match state {
+        ready_state => "Ready", closing => "Closing", prompt => "Needs input", hung => "Not responding",
+        windowless => "No window", closed => "Window closed", reopened => "Window still open",
+        stopping => "Pending", exited => "Exited", denied => "Access denied",
+        protected_state => "Protected", missing => "Unavailable", _ => "Failed"
+    })
+}
+struct TrimResult {
+    selected: i32, attempted: i32, ok: i32, skipped: i32, failed: i32, measured: i32,
+    wsBefore: u64, wsAfter: u64, ramBefore: u64, ramAfter: u64,
+    beforeValid: bool, afterValid: bool, stopped: bool, tail: u8[5]
+}
+export fn record_trim(result: TrimResult&, item: Trim&, eligible: bool, success: bool, measured: bool, before: u64) {
+    result.attempted++;
+    if !eligible { result.skipped++; }
+    else if !success { result.failed++; }
+    else {
+        result.ok++;
+        item.after = measured;
+        item.working = before;
+    }
+}
+export fn measure_trim(result: TrimResult&, before: u64, after: u64) {
+    result.wsBefore += before;
+    result.wsAfter += after;
+    result.measured++;
+}
+export fn trim_start() {
+    dialog_title("Reduce memory    /    In progress");
+    help_line("Preparing selected processes...");
+    help_line("Stop cancels the remaining requests only.");
+    menu(A_DISMISS, "Stop              Esc");
+}
+export fn trim_progress(attempted: i32, selected: i32, done: bool) -> Words {
+    let action = if done { "Measuring available RAM..." } else { "Trimming working sets..." };
+    literal_text(str("Processed ", attempted, " of ", selected, "    /    ", action))
+}
+extern fn compare_memory(name: const u8[:], before: u64, after: u64, valid: bool);
+export fn trim_result(r: const TrimResult&) {
+    dialog_title(if r.stopped { "Reduce memory    /    Stopped" } else { "Reduce memory    /    Result" });
+    help_line(str("Trimmed ", r.ok, "    Skipped ", r.skipped, "    Failed ", r.failed,
+                  "    Remaining ", r.selected - r.attempted));
+    help_line("                   Before       After         Change");
+    compare_memory("Available RAM", r.ramBefore, r.ramAfter, r.beforeValid && r.afterValid);
+    compare_memory("Working sets", r.wsBefore, r.wsAfter, r.measured > 0);
+    if r.measured == 1 { help_line("Working set for one process."); }
+    else if r.measured == 0 { help_line("No matching samples."); }
+    else { help_line(str("Sum for ", r.measured, " processes. Shared pages can be counted twice.")); }
+    help_line("Available RAM reflects all system activity.");
+    help_line("Apps may reload memory as needed.");
+    menu(A_DISMISS, "Done              Enter / Esc");
+}

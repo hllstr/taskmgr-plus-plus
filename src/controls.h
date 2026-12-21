@@ -402,22 +402,23 @@ static void jump(DWORD pid) {
     toast(L"Process has exited.");
 }
 static void changeService(int cmd) {
+    ServicePlan_g plan = service_plan(cmd);
     SC_HANDLE sc = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
-    DWORD access = SERVICE_QUERY_STATUS | (cmd != A_SERVICE_STOP ? SERVICE_START : 0) |
-                   (cmd != A_SERVICE_START ? SERVICE_STOP : 0);
+    DWORD access = SERVICE_QUERY_STATUS | (plan.start_g ? SERVICE_START : 0) |
+                   (plan.stop_g ? SERVICE_STOP : 0);
     SC_HANDLE s = sc ? OpenServiceW(sc, svcTarget, access) : NULL;
     DWORD err = s ? 0 : GetLastError();
     SERVICE_STATUS status = {0};
-    if (s && cmd != A_SERVICE_START && !ControlService(s, SERVICE_CONTROL_STOP, &status))
+    if (s && plan.stop_g && !ControlService(s, SERVICE_CONTROL_STOP, &status))
         err = GetLastError();
-    if (s && !err && cmd == A_SERVICE_RESTART) {
+    if (s && !err && plan.wait_g) {
         int n = 50;
         while (n-- && QueryServiceStatus(s, &status) && status.dwCurrentState == SERVICE_STOP_PENDING)
             Sleep(100);
         if (status.dwCurrentState != SERVICE_STOPPED)
             err = ERROR_SERVICE_REQUEST_TIMEOUT;
     }
-    if (s && !err && cmd != A_SERVICE_STOP && !StartServiceW(s, 0, NULL))
+    if (s && !err && plan.start_g && !StartServiceW(s, 0, NULL))
         err = GetLastError();
     if (s)
         CloseServiceHandle(s);
@@ -585,36 +586,55 @@ static void menuOpen(int kind, int x, int y) {
 static HANDLE waitRestart;
 static U restartTimeout;
 static W restartPath[2048];
+static void processSetting(Process *p, Request_g op) {
+    HANDLE h = checked(p, PROCESS_SET_INFORMATION);
+    if (!h) {
+        adminOffer();
+        return;
+    }
+    bool ok = false;
+    if (op.kind_g.tag == Operation_g_SetClass_g_k) {
+        static const DWORD classes[] = {IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                                         ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS};
+        if ((unsigned)op.argument_g < N(classes)) {
+            DWORD priority = classes[op.argument_g];
+            ok = SetPriorityClass(h, priority) && GetPriorityClass(h) == priority;
+        }
+    } else {
+        DWORD_PTR mask, all;
+        if (GetProcessAffinityMask(h, &mask, &all)) {
+            DWORD_PTR next = affinity_change(op.argument_g, mask, all);
+            ok = next && SetProcessAffinityMask(h, next) && GetProcessAffinityMask(h, &mask, &all) && mask == next;
+        }
+    }
+    CloseHandle(h);
+    toast(ok ? L"Process setting updated." : L"Cannot apply that setting.");
+    refresh = true;
+}
 static void action(int cmd) {
     W buf[2200];
     Row *r = selected();
     Process *p = procByKey(targetKey);
-    if (cmd == A_DISMISS)
-        return;
-    if (cmd >= A_LICENSE_TASKMGR && cmd <= A_LICENSE_MINGW) {
-        showNotice(cmd);
-        return;
-    }
-    if (cmd < 200) {
-        hit(cmd, false);
+    CommandContext_g c = {page, confirmed, r ? r->pid : 0, r && r->key == targetKey, p != NULL, waitRestart != NULL};
+    Request_g op = command_request(cmd, c);
+    if (op.verify_g && (!p || !live(p))) {
+        toast(L"Cannot verify target. It has exited or is protected.");
         return;
     }
-    if (cmd >= 800 && cmd == 800 + confirmed) {
-        cmd -= 800;
-        if (cmd == A_CHANGE_STARTUP) {
-            changeStartup();
-            return;
-        }
-        if (cmd == A_ADMIN) {
-            if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"runas", exe, NULL, folder, SW_SHOWNORMAL) <= 32)
-                toast(L"Administrator window cancelled.");
-            return;
-        }
-        if (cmd >= A_SERVICE_START && cmd <= A_SERVICE_RESTART) {
-            changeService(cmd);
-            return;
-        }
-        if (cmd == A_RESTART && p && live(p) && !waitRestart && pathOf(p, restartPath, N(restartPath))) {
+    int arg = op.argument_g;
+    switch (op.kind_g.tag) {
+    case Operation_g_Ignore_g_k: return;
+    case Operation_g_Notice_g_k: showNotice(arg); return;
+    case Operation_g_Hit_g_k: hit(arg, false); return;
+    case Operation_g_Setting_g_k: setOption(arg); return;
+    case Operation_g_Startup_g_k: changeStartup(); return;
+    case Operation_g_Admin_g_k:
+        if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"runas", exe, NULL, folder, SW_SHOWNORMAL) <= 32)
+            toast(L"Administrator window cancelled.");
+        return;
+    case Operation_g_Service_g_k: changeService(arg); return;
+    case Operation_g_Restart_g_k:
+        if (p && pathOf(p, restartPath, N(restartPath))) {
             HANDLE h = checked(p, 0);
             if (h && endWindow(p)) {
                 waitRestart = h;
@@ -623,128 +643,65 @@ static void action(int cmd) {
                 CloseHandle(h);
             return;
         }
-        toast(L"Action cancelled. Verify target.");
+        // fall through
+    case Operation_g_Reject_g_k: toast(L"Action cancelled. Verify target."); return;
+    case Operation_g_ConfirmAdmin_g_k:
+        confirmOp(arg, L"Administrator", L"Open a separate elevated Taskmgr++ window?");
         return;
-    }
-    if (cmd >= 500 && cmd < 513) {
-        setOption(cmd - 500);
-        return;
-    }
-    if (cmd == A_ADMIN) {
-        confirmOp(cmd, L"Administrator", L"Open a separate elevated Taskmgr++ window?");
-        return;
-    }
-    if (cmd == A_REDUCE || cmd == A_REDUCE_ONE || cmd == A_REDUCE_MARKED) {
-        reviewReduction(cmd, p);
-        return;
-    }
-    if (cmd == A_RUN) {
-        startPopup(RUN, L"Run new task  /  Application or path", -1, -1);
-        return;
-    }
-    if (cmd == A_RELOAD) {
-        hit(14, false);
-        return;
-    }
-    if (cmd == A_BULK || cmd == A_CLOSE || cmd == A_FORCE || cmd == A_TREE) {
-        beginTask(cmd, p);
-        return;
-    }
-    if (cmd == A_CHANGE_STARTUP && r && r->key == targetKey && page == 3) {
-        requestStartup(r);
-        return;
-    }
-    if (cmd == A_STARTUP) {
-        shell(L"ms-settings:startupapps", NULL);
-        return;
-    }
-    if (cmd == A_SHOWDIR) {
-        shell(L"shell:startup", NULL);
-        return;
-    }
-    if (cmd == A_OPENLOG) {
-        shell(L"eventvwr.msc", NULL);
-        return;
-    }
-    if (cmd >= A_PREV && cmd <= A_TIME) {
-        if (cmd == A_NEXT)
-            eventOffset += 50;
-        else if (cmd == A_PREV)
-            eventOffset = max(eventOffset - 50, 0);
-        else {
-            eventOffset = 0;
-            if (cmd == A_LOG)
-                eventKind = !eventKind;
-            if (cmd == A_SEV)
-                eventLevel = (eventLevel + 1) % 3;
-            if (cmd == A_TIME)
-                eventHours = (eventHours + 1) % 3;
-        }
+    case Operation_g_Reduce_g_k: reviewReduction(arg, p); return;
+    case Operation_g_Run_g_k: startPopup(RUN, L"Run new task  /  Application or path", -1, -1); return;
+    case Operation_g_End_g_k: beginTask(arg, p); return;
+    case Operation_g_StartupReview_g_k: requestStartup(r); return;
+    case Operation_g_StartSettings_g_k: shell(L"ms-settings:startupapps", NULL); return;
+    case Operation_g_StartupFolder_g_k: shell(L"shell:startup", NULL); return;
+    case Operation_g_EventViewer_g_k: shell(L"eventvwr.msc", NULL); return;
+    case Operation_g_Events_g_k: {
+        EventFilter_g f = update_filter((EventFilter_g){eventOffset, eventKind, eventLevel, eventHours}, arg);
+        eventOffset = f.offset_g;
+        eventKind = f.source_g;
+        eventLevel = f.level_g;
+        eventHours = f.hours_g;
         refresh = true;
         top = cur = 0;
         keySel = 0;
         return;
     }
-    if (cmd >= A_SERVICE_START && cmd <= A_SERVICE_RESTART) {
+    case Operation_g_ServiceReview_g_k: {
+        ServicePlan_g plan = service_plan(arg);
         fmt(buf, L"%ls %ls? Dependent services will not be stopped automatically.",
-            cmd == A_SERVICE_START  ? L"Start"
-            : cmd == A_SERVICE_STOP ? L"Stop"
-                                    : L"Restart",
-            svcTarget);
-        confirmOp(cmd, L"Service control", buf);
+            (W *)plan.action_g.units_g.e, svcTarget);
+        confirmOp(arg, L"Service control", buf);
         return;
     }
-    if (cmd == A_DETAILS && r && r->pid && page != 0 && page != 5) {
-        jump(r->pid);
+    case Operation_g_Jump_g_k:
+        if (arg == 1 && r) jump(r->pid);
+        else if (p) jump(p->pid);
         return;
-    }
-    if (cmd == A_EXPAND) {
+    case Operation_g_Expand_g_k:
         toggle(collapsed, &ncollapsed, targetKey);
         unlockOrder();
         clearExits();
         refresh = true;
         return;
+    case Operation_g_NeedSelection_g_k: toast(L"Select an individual process first."); return;
     }
-    if (!p) {
-        toast(L"Select an individual process first.");
+    if (!p)
         return;
-    }
-    if (cmd == A_PID) {
-        fmt(buf, L"%lu", p->pid);
-        clip(buf);
-        return;
-    }
-    if (cmd == A_MARK) {
-        toggle(marks, &nm, targetKey);
-        changed = true;
-        return;
-    }
-    if (cmd == A_PIN) {
+    switch (op.kind_g.tag) {
+    case Operation_g_CopyPid_g_k: fmt(buf, L"%lu", p->pid); clip(buf); return;
+    case Operation_g_Mark_g_k: toggle(marks, &nm, targetKey); changed = true; return;
+    case Operation_g_Pin_g_k:
         releaseHold();
         clearExits();
         toggle(pins, &np, targetKey);
         refresh = true;
         return;
-    }
-    if (cmd == A_PROPS) {
-        properties(p);
-        return;
-    }
-    if (cmd == A_DETAILS) {
-        jump(p->pid);
-        return;
-    }
-    if (cmd == A_CMDLINE) {
-        clip(cmdline);
-        return;
-    }
-    if (!live(p)) {
-        toast(L"Cannot verify target. It has exited or is protected.");
-        return;
-    }
-    if (cmd == A_PATH || cmd == A_FOLDER) {
+    case Operation_g_Properties_g_k: properties(p); return;
+    case Operation_g_CopyCommand_g_k: clip(cmdline); return;
+    case Operation_g_CopyPath_g_k:
+    case Operation_g_Folder_g_k:
         if (pathOf(p, targetPath, N(targetPath))) {
-            if (cmd == A_PATH)
+            if (op.kind_g.tag == Operation_g_CopyPath_g_k)
                 clip(targetPath);
             else {
                 fmt(buf, L"/select,\"%ls\"", targetPath);
@@ -753,8 +710,7 @@ static void action(int cmd) {
         } else
             toast(L"Path unavailable.");
         return;
-    }
-    if (cmd == A_SWITCH) {
+    case Operation_g_Switch_g_k: {
         DWORD owner = 0;
         if (p->window && GetWindowThreadProcessId(p->window, &owner) && owner == p->pid) {
             if (IsIconic(p->window))
@@ -764,72 +720,32 @@ static void action(int cmd) {
             toast(L"No visible window.");
         return;
     }
-    if (cmd == A_RESTART) {
+    case Operation_g_RestartReview_g_k:
         fmt(buf,
             L"Close %.160ls and launch its executable without arguments after it exits? Requires a visible "
             L"app window.",
             processName(p));
         confirmOp(cmd, L"Restart application", buf);
         return;
-    }
-    if (cmd == A_SUSPEND) {
-        suspendOwned(p);
+    case Operation_g_Suspend_g_k: suspendOwned(p); return;
+    case Operation_g_Resume_g_k:
+        toast(L"Resumed %d threads held by this instance.", resumeOwned(p->key));
         return;
-    }
-    if (cmd == A_RESUME) {
-        int n = resumeOwned(p->key);
-        toast(L"Resumed %d threads held by this instance.", n);
-        return;
-    }
-    if (cmd == A_PRIORITY) {
+    case Operation_g_Priority_g_k:
         startPopup(MENU, L"Set priority", -1, -1);
-        option(300, L"Low");
-        option(301, L"Below normal");
-        option(302, L"Normal");
-        option(303, L"Above normal");
-        option(304, L"High");
+        priority_menu();
         return;
-    }
-    if (cmd == A_AFFINITY) {
+    case Operation_g_Affinity_g_k: {
         DWORD_PTR mask, all;
         if (!GetProcessAffinityMask(p->handle, &mask, &all)) {
             adminOffer();
             return;
         }
         startPopup(MENU, L"Affinity    /    Logical CPUs", -1, -1);
-        option(399, L"Enable all");
-        each (i, 64)
-            if (all & ((DWORD_PTR)1 << i)) {
-                fmt(buf, L"[%lc] CPU %d", (mask & ((DWORD_PTR)1 << i)) ? L'x' : L' ', i);
-                option(400 + i, buf);
-            }
+        affinity_menu(mask, all);
         return;
     }
-    if (cmd >= 300 && cmd < 464) {
-        HANDLE h = checked(p, PROCESS_SET_INFORMATION);
-        if (!h) {
-            adminOffer();
-            return;
-        }
-        BOOL ok = FALSE;
-        if (cmd <= 304) {
-            DWORD v[] = {IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-                         ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS};
-            ok = SetPriorityClass(h, v[cmd - 300]) && GetPriorityClass(h) == v[cmd - 300];
-        } else {
-            DWORD_PTR mask, all;
-            if (GetProcessAffinityMask(h, &mask, &all)) {
-                DWORD_PTR m = cmd == 399 ? all : (mask ^ ((DWORD_PTR)1 << (cmd - 400)));
-                if (m)
-                    ok =
-                        SetProcessAffinityMask(h, m) && GetProcessAffinityMask(h, &mask, &all) && mask == m;
-            }
-        }
-        if (ok)
-            toast(L"Process setting updated.");
-        else
-            toast(L"Cannot apply that setting.");
-        CloseHandle(h);
-        refresh = true;
+    case Operation_g_SetClass_g_k:
+    case Operation_g_SetMask_g_k: processSetting(p, op); return;
     }
 }

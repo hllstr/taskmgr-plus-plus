@@ -18,6 +18,8 @@ import paint;
 import popups;
 import dashboard;
 import reports;
+import operations;
+import review;
 import commands;
 
 extern fn field(x: i64, y: i64, w: i64, c: i64, row: i64, col: i64);

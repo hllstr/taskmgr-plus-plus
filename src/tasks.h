@@ -38,10 +38,6 @@ static struct {
     U next, revision;
     W progress[140];
 } task;
-static const W *const taskStatus[T_STATES] = {
-    L"Ready",         L"Closing",           L"Needs input", L"Not responding", L"No window",
-    L"Window closed", L"Window still open", L"Pending",     L"Exited",         L"Access denied",
-    L"Protected",     L"Unavailable",       L"Failed"};
 
 static void releaseTask(void) {
     each (i, task.count)
@@ -130,7 +126,8 @@ static bool showTaskRows(void) {
     each (i, task.count) {
         TaskItem *t = task.items + i;
         W line[128];
-        fmt(line, L"%-30.30ls  PID %-8lu  %ls", t->name, t->id.pid, taskStatus[t->state]);
+        Words_g status = task_state_name(t->state);
+        fmt(line, L"%-30.30ls  PID %-8lu  %ls", t->name, t->id.pid, (W *)status.units_g.e);
         option(A_DISMISS, line);
     }
     return true;
@@ -138,34 +135,17 @@ static bool showTaskRows(void) {
 static void taskResult(void) {
     int c[T_STATES];
     taskCounts(c);
-    W line[160];
-    fmt(line, L"Exited %d    Protected %d    Denied %d    Failed %d", c[T_EXITED], c[T_PROTECTED],
-        c[T_DENIED], c[T_FAILED]);
     refresh = changed = true;
     task.watching = task.retry = false;
-    Outcome_g result = task_result(INTS(c, T_STATES), task.count, task.force);
-    if (result.tag == Outcome_g_WindowClosed_g_k) {
-        if (task.count > 1)
-            toast(L"End task    /    %d exited    %d still running", c[T_EXITED], task.count - c[T_EXITED]);
-        else if (c[T_CLOSED])
-            toast(L"End task    /    Window closed");
-        // A re-enabled owner may mean Cancel or a save still finishing.
-        // Clear the waiting indicator without guessing the user's choice.
+    TaskMessage_g result = task_message(INTS(c, T_STATES), task.count, task.force);
+    if (!result.summary_g) {
+        if (result.toast_g.units_g.e[0])
+            toast(L"%ls", (W *)result.toast_g.units_g.e);
         clearPopup();
         return;
     }
-    if (result.tag == Outcome_g_AllExited_g_k) {
-        toast(L"%ls    /    %d of %d exited", task.force ? L"Force kill" : L"End task", c[T_EXITED],
-              task.count);
-        clearPopup();
-        return;
-    }
-    startPopup(TASK_RESULT, task.force ? L"Force kill    /    Result" : L"End task    /    Result", -1, -1);
-    explain(line);
-    if (c[T_MISSING] || c[T_STOPPING]) {
-        fmt(line, L"Unavailable %d    Pending %d", c[T_MISSING], c[T_STOPPING]);
-        explain(line);
-    }
+    startPopup(TASK_RESULT, L"", -1, -1);
+    result_summary(INTS(c, T_STATES), task.force);
     bool offer = c[T_DENIED] && !isAdministrator() && !task.adminReview;
     result_actions(SLICE(Target, task.items, task.count), offer, c[T_DENIED] != 0);
     showTaskRows();
@@ -228,33 +208,16 @@ static void pollTask(U tick) {
     }
     int c[T_STATES];
     taskCounts(c);
-    // A windowless helper should not trigger a force prompt after its
-    // application's window has closed. A windowless-only request may offer it.
-    Progress_g phase = task_progress(INTS(c, T_STATES), task.hadWindow, task.waitQuietly);
-    if (phase.tag == Progress_g_Done_g_k) {
-        taskResult();
-        return;
+    Watch_g plan = watch_transition(INTS(c, T_STATES), task.hadWindow, task.waitQuietly, task.retry,
+                                    update, tick, nativeText(task.count ? task.items[0].name : NULL));
+    task.next = plan.next_g;
+    switch (plan.effect_g.tag) {
+    case WatchEffect_g_Finish_g_k: taskResult(); return;
+    case WatchEffect_g_Review_g_k: task.retry = true; reviewTask(); return;
+    case WatchEffect_g_Stay_g_k: return;
+    case WatchEffect_g_Dismiss_g_k: task.retry = false; dismissPanel(); break;
     }
-    // Process handles wake the UI on exit. This sampling interval is only
-    // for window changes and selections larger than the Windows wait set.
-    task.next = tick + 200;
-    if (phase.tag == Progress_g_OfferReview_g_k) {
-        if (!task.retry || update) {
-            task.retry = true;
-            reviewTask();
-        }
-        return;
-    }
-    if (task.retry) {
-        task.retry = false;
-        dismissPanel();
-    }
-    const W *state = phase.tag == Progress_g_UserPrompt_g_k ? L"Waiting for your response"
-                     : phase.tag == Progress_g_AwaitExit_g_k ? L"Checking process exit"
-                     : phase.tag == Progress_g_Quiet_g_k ? L"Still running"
-                                  : L"Close requested";
-    W text[140];
-    fmt(text, L"%.18ls  /  %ls    Esc  Stop waiting", task.items[0].name, state);
+    const W *text = (W *)plan.text_g.units_g.e;
     if (wcscmp(text, task.progress)) {
         copy(task.progress, text);
         changed = true;
@@ -422,83 +385,32 @@ static void endSelection(bool force) {
 #define REVIEW_LIMIT 28000
 static W *reviewArgs(void) {
     W *args = calloc(REVIEW_LIMIT, sizeof(W));
-    if (!args)
+    if (args && !review_args(task.kind, SLICE(Target, task.items, task.count),
+                             (sl_u16){(gs_u16 *)args, REVIEW_LIMIT})) {
+        free(args);
         return NULL;
-    // A mixed batch must not upgrade a denied close to a forced stop.
-    bool originalClose = task.kind == A_CLOSE || task.kind == A_GROUP_END || task.kind == A_MARKED_END;
-    int pos = swprintf(args, REVIEW_LIMIT, L"--review-%ls", originalClose ? L"close" : L"force");
-    int written = 0;
-    each (i, task.count) {
-        TaskItem *t = task.items + i;
-        if (t->state != T_DENIED || !t->id.start)
-            continue;
-        int n = swprintf(args + pos, REVIEW_LIMIT - pos, L" %lu:%llu", t->id.pid, t->id.start);
-        if (n <= 0 || n >= REVIEW_LIMIT - pos) {
-            free(args);
-            return NULL;
-        }
-        pos += n;
-        written++;
     }
-    if (!written)
-        args[0] = 0;
     return args;
 }
 #if !defined(HEAP_DIAG) && !defined(BENCH)
-static bool readNumber(const W **ptr, W separator, U *value, U limit) {
-    if (**ptr != separator)
-        return false;
-    (*ptr)++;
-    const W *p = *ptr;
-    U n = 0;
-    while (*p >= L'0' && *p <= L'9') {
-        unsigned d = *p++ - L'0';
-        if (n > (limit - d) / 10)
-            return false;
-        n = n * 10 + d;
-    }
-    if (!n)
-        return false;
-    *ptr = p;
-    *value = n;
-    return true;
-}
+
 static bool openReview(const W *args, bool elevated) {
-    if (!elevated || !args || wcslen(args) >= REVIEW_LIMIT)
+    if (!elevated || !args)
         return false;
-    bool force = begins(args, L"--review-force ");
-    if (!force && !begins(args, L"--review-close "))
+    size_t units = wcslen(args);
+    if (units < 18 || units >= REVIEW_LIMIT)
         return false;
-    const W *cursor = wcschr(args, L' ');
-    int n = 0;
-    for (const W *p = cursor; *p; p++)
-        if (*p == L' ')
-            n++;
-    if (!n || n > MAXR)
-        return false;
-    TaskIdentity *ids = calloc(n, sizeof(*ids));
+    int limit = min(MAXR, units / 4);
+    TaskIdentity *ids = calloc(limit, sizeof(*ids));
     if (!ids)
         return false;
-    each (i, n) {
-        U pid, birth;
-        if (!readNumber(&cursor, L' ', &pid, MAXDWORD) || !readNumber(&cursor, L':', &birth, UINT64_MAX) ||
-            (*cursor && *cursor != L' ')) {
-            free(ids);
-            return false;
-        }
-        ids[i] = (TaskIdentity){(DWORD)pid, birth};
-        for (int j = 0; j < i; j++)
-            if (ids[j].pid == pid) {
-                free(ids);
-                return false;
-            }
-    }
-    if (*cursor || !allocateTask(force ? A_FORCE : A_CLOSE, n)) {
+    ReviewList_g list = parse_review((sl_u16){(gs_u16 *)args, units}, SLICE(Identity, ids, limit));
+    if (!list.count_g || !allocateTask(list.kind_g, list.count_g)) {
         free(ids);
         return false;
     }
     task.adminReview = true;
-    each (i, n)
+    each (i, list.count_g)
         addTask(ids[i]);
     free(ids);
     reviewTask();
@@ -518,7 +430,7 @@ static void chooseTask(int cmd) {
         U revision = task.revision;
         task.next = 0;
         pollTask(GetTickCount64());
-        if (!task.retry || overlay != TASK_REVIEW || task.revision != revision)
+        if (!same_review(task.retry, overlay == TASK_REVIEW, revision, task.revision))
             return;
         task.force = true;
         applyTask();

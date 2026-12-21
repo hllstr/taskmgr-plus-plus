@@ -2,6 +2,32 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        CommandContext_g c = {.process_g = true, .confirmed_g = A_RESTART};
+        CHECK(command_request(A_FORCE, c).kind_g.tag == Operation_g_End_g_k);
+        CHECK(command_request(A_ADMIN, c).kind_g.tag == Operation_g_ConfirmAdmin_g_k);
+        CHECK(command_request(800 + A_ADMIN, c).kind_g.tag == Operation_g_Reject_g_k);
+        CHECK(command_request(800 + A_RESTART, c).verify_g);
+        CHECK(command_request(320, c).kind_g.tag == Operation_g_Ignore_g_k);
+        CHECK(command_request(398, c).kind_g.tag == Operation_g_Ignore_g_k);
+        CHECK(command_request(399, c).kind_g.tag == Operation_g_SetMask_g_k);
+        CHECK(command_request(463, c).kind_g.tag == Operation_g_SetMask_g_k);
+        CHECK(command_request(464, c).kind_g.tag == Operation_g_Ignore_g_k);
+        CHECK(!affinity_change(400, 1, 3) && !affinity_change(403, 1, 3));
+        CHECK(affinity_change(463, 1, UINT64_MAX) == (1ULL << 63 | 1ULL));
+        CHECK(affinity_change(399, 1, 3) == 3);
+        CHECK(service_plan(A_SERVICE_RESTART).wait_g && !service_plan(A_SERVICE_START).stop_g);
+        CHECK(restart_state(false, 16, 15).tag == Restart_g_Cancel_g_k);
+        CHECK(restart_state(true, 16, 15).tag == Restart_g_Launch_g_k);
+        CHECK(!same_review(true, true, 10, 11) && same_review(true, true, 10, 10));
+        Identity_g output[1];
+        W reviewData[] = L"--review-close 4294967295:18446744073709551615";
+        ReviewList_g parsed = parse_review((sl_u16){(gs_u16 *)reviewData, N(reviewData)-1},
+                                           (sl_Identity_g){output, 1});
+        CHECK(parsed.kind_g == A_CLOSE && parsed.count_g == 1 && output[0].birth_g == UINT64_MAX);
+        CHECK(!parse_review((sl_u16){(gs_u16 *)reviewData, N(reviewData)-1},
+                            (sl_Identity_g){NULL, 0}).count_g);
+    }
+    {
         // Typed UI transitions and storage boundaries. No live actions or clipboard.
         Screen_g screen = {.page_g = 0, .selected_g = 123, .cursor_g = 4, .first_g = 1, .hold_g = 99};
         HitContext_g input = {.count_g = 10, .pages_g = PAGE_COUNT, .columns_g = 10, .visible_g = 8};
