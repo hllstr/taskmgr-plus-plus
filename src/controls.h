@@ -351,7 +351,6 @@ void property_source(gs_i32 field) {
     if (!field) {
         uptimeLine = nbod;
         explain(L"Uptime    N/A");
-        updatePropertyAge();
     } else
         explain(field == 1 ? targetPath : cmdline);
 }
@@ -370,6 +369,7 @@ static void properties(Process *p) {
     bool path = pathOf(p, targetPath, N(targetPath));
     getCommand(p);
     property_lines(p->threads, p->time, start, path, cmdline[0] != 0);
+    updatePropertyAge();
 }
 static void jump(DWORD pid) {
     pageTo(5);

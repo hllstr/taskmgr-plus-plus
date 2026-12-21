@@ -51,23 +51,11 @@ static void decodeText(W *buffer, int size, sl_u8 input) {
     int n = MultiByteToWideChar(CP_UTF8, 0, (LPCCH)input.data, (int)input.len, buffer, size - 1);
     buffer[n] = 0;
 }
-gs_i32 store_utf8(sl_u8 input) {
-    W buf[128];
-    decodeText(buf, N(buf), input);
-    return put(buf);
-}
-gs_i32 store_words(Words_g value) {
-    return put((const W *)value.units_g.e);
-}
-gs_i32 process_name(gs_i32 index, gs_i32 members) {
-    if (!members)
-        return put(processName(pr + index));
-    W buf[300];
-    fmt(buf, L"%ls (%d)", processName(pr + index), members);
-    return put(buf);
-}
-gs_i32 engine_name(gs_i32 index) {
-    return put(pr[index].engine);
+gs_i32 read_image(gs_i32 index, sl_u16 out) {
+    if ((unsigned)index >= (unsigned)count || out.len <= 0)
+        return 0;
+    lstrcpynW((W *)out.data, processName(pr + index), (int)out.len);
+    return (int)wcslen((W *)out.data);
 }
 gs_f64 working_set(gs_i32 index, gs_f64 fallback) {
     HANDLE h = pr[index].handle;
@@ -78,11 +66,12 @@ gs_u32 priority_class(gs_i32 index) {
     HANDLE h = pr[index].handle;
     return h ? GetPriorityClass(h) : 0;
 }
-gs_i32 process_path(gs_i32 index) {
+gs_i32 read_path(gs_i32 index, sl_u16 out) {
+    if ((unsigned)index >= (unsigned)count || out.len <= 0)
+        return 0;
     HANDLE h = pr[index].handle;
-    W path[1024];
-    DWORD size = N(path);
-    return put(h && QueryFullProcessImageNameW(h, 0, path, &size) ? path : NA);
+    DWORD size = (DWORD)out.len;
+    return h && QueryFullProcessImageNameW(h, 0, (W *)out.data, &size) ? (int)size : 0;
 }
 static void processData(void) {
     bool grouped = !page && !sortcol;
@@ -324,32 +313,31 @@ static void events(void) {
         api_EvtClose(context);
     api_EvtClose(result);
 }
-void table_schema(sl_u8 labels, sl_i32 sizes) {
-    W names[600];
-    decodeText(names, N(names), labels);
-    if (sizes.len > 0 && sizes.len <= N(((Row *)0)->text))
-        schema(names, sizes.data, (int)sizes.len);
+gs_i32 system_name_units(gs_i32 index, sl_u16 out) {
+    const W *name = index == -2 ? cpuName : display;
+    int n = min((int)out.len, (int)wcslen(name));
+    if (n > 0)
+        memcpy(out.data, name, n * sizeof(W));
+    return n;
+}
+void table_column(gs_i32 i, sl_u8 title, gs_i32 size) {
+    static W labels[MAX_FIELDS][48];
+    if ((unsigned)i >= MAX_FIELDS)
+        return;
+    decodeText(labels[i], N(labels[i]), title);
+    cols[i] = labels[i];
+    widths[i] = size;
+    ncol = i + 1;
 }
 
 static Preferences_g currentPreferences(void) {
     return (Preferences_g){graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
 }
-void setting_row(gs_i32 option, sl_u8 name, sl_u8 data, sl_u8 hint) {
-    W label[64], value[64], shortcut[96];
-    decodeText(label, N(label), name);
-    decodeText(shortcut, N(shortcut), hint);
-    const W *text = value;
-    switch (option) {
-    case 0: text = iniName; break;
-    case 9: text = resolvedFace; break;
-    default: decodeText(value, N(value), data); break;
-    }
-    Row *r = info(label, text);
-    r->ref = option;
-    cell(r, 2, shortcut);
-}
+
 Words_g system_value(gs_i32 index) {
     switch (index) {
+    case -4: return nativeText(iniName);
+    case -3: return nativeText(resolvedFace);
     case 0: return nativeText(osBuild);
     case 3: return nativeText(metricval[7]);
     case 4: return nativeText(cpuEstimate());
@@ -359,19 +347,8 @@ Words_g system_value(gs_i32 index) {
     default: return nativeText(NULL);
     }
 }
-void system_line(sl_u8 name, Words_g data, gs_i32 tone) {
-    W label[64];
-    decodeText(label, N(label), name);
-    info(label, (W *)data.units_g.e)->valueTone = tone;
-}
-void system_name(gs_i32 index, sl_u8 name) {
-    W label[64];
-    decodeText(label, N(label), name);
-    if (index == -2)
-        info(label, cpuName);
-    else if (index == -1)
-        info(label, display);
-}
+
+
 DiskSpace_g system_space(gs_i32 letter) {
     W root[] = {(W)letter, L':', L'\\', 0};
     ULARGE_INTEGER total, avail;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import monitor;
 import details;
+import text;
 
 // Win64 snapshots are borrowed only for the duration of a call.
 // The host checks the packed layouts against its native records in bridge.h.
@@ -300,12 +301,21 @@ export fn refresh_cpu(samples: const Sample[:], rows: Record[:], tick: u64, high
 }
 
 // The ABI returns offsets into the active page and borrows each input synchronously.
-extern fn store_words(value: Words) -> i32;
+fn store_words(value: Words) -> i32 { store_z(value.units) }
 fn format_number(value: u32) -> i32 { store_words(digits(value)) }
 fn format_percent(value: f64) -> i32 { store_words(percent(value)) }
 fn format_bytes(value: f64, rate: bool) -> i32 { store_words(human_size(value, rate)) }
 fn format_time(value: i64) -> i32 { store_words(elapsed_text(value)) }
-extern fn process_name(index: i32, members: i32) -> i32;
+extern fn read_image(index: i32, out: u16[:]) -> i32;
+fn process_name(index: i32, members: i32) -> i32 {
+    var name: u16[300] = [0; 300];
+    let n = read_image(index, name[..260]);
+    if members <= 0 { return store_units(name[..n]); }
+    let tail = suffix(join_text(literal_text(" ("), digits(members as u64)), ")");
+    let count = entry_end(tail.units);
+    name[n..n + count].move_from(tail.units[..count]);
+    store_units(name[..n + count])
+}
 extern fn working_set(index: i32, fallback: f64) -> f64;
 extern fn priority_class(index: i32) -> u32;
 fn priority_name(index: i32) -> i32 {
@@ -315,10 +325,13 @@ fn priority_name(index: i32) -> i32 {
     };
     store_utf8(label)
 }
-extern fn process_path(index: i32) -> i32;
-extern fn engine_name(index: i32) -> i32;
-extern fn store_utf8(value: const u8[:]) -> i32;
-
+extern fn read_path(index: i32, out: u16[:]) -> i32;
+fn process_path(index: i32, missing: i32) -> i32 {
+    var path: u16[1024] = [0; 1024];
+    let n = read_path(index, path);
+    if n <= 0 { missing } else { store_units(path[..n]) }
+}
+fn store_utf8(value: const u8[:]) -> i32 { store_words(literal_text(value)) }
 fn put_bytes(row: Record&, col: i32, v: f64, rate: bool) {
     row.val[col] = v;
     row.text[col] = format_bytes(v, rate);
@@ -348,7 +361,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
         rows[i].valueTone = 0;
         rows[i].text = [0; 12];
         rows[i].val = [0.0; 12];
-        rows[i].text[col_image] = process_name(index, 0);
+        rows[i].text[col_image] = if samples[i].longSlot == 0 { store_z(samples[i].name) } else { process_name(index, 0) };
         if !details { rows[i].val[col_cpu] = -1.0; }
         put_load(rows[i], col_cpu, samples[i].cpu, if samples[i].start != 0 { pending } else { na }, idle);
         if details {
@@ -366,7 +379,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
             rows[i].val[col_parent] = samples[i].ppid;
             rows[i].text[col_parent] = format_number(samples[i].ppid);
             put_load(rows[i], col_detail_gpu, samples[i].gpu, na, idle);
-            rows[i].text[col_path] = process_path(index);
+            rows[i].text[col_path] = process_path(index, na);
         } else {
             rows[i].text[col_status] = if samples[i].hung { unresponsive }
                               else if samples[i].handle == 0 || samples[i].start == 0 { restricted }
@@ -383,7 +396,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
             }
             rows[i].val[col_gpu] = -1.0;
             put_load(rows[i], col_gpu, samples[i].gpu, na, idle);
-            rows[i].text[col_engine] = if samples[i].engine[0] != 0 { engine_name(index) } else { na };
+            rows[i].text[col_engine] = if samples[i].engine[0] != 0 { store_z(samples[i].engine) } else { na };
             rows[i].text[col_power] = na;
             rows[i].text[col_trend] = na;
         }

@@ -22,7 +22,8 @@ export fn text_retained(used: i32, capacity: i32) -> i32 {
     let keep = text_capacity(used, 512, capacity);
     if keep == 0 { capacity } else { keep }
 }
-export fn row_identity(key: const u16[:], seed: u64) -> u64 {
+export fn row_identity(key: const u16[:], seed: u64) -> u64 { hash_label(key, seed) }
+fn hash_label(key: const u16[:], seed: u64) -> u64 {
     var id = seed + 1469598103934665603;
     for c in key { id = (id ^ c) * 1099511628211; }
     id | 1
@@ -62,3 +63,19 @@ export fn paste_entry(input: u16[:], source: const u16[:]) {
     input[..n].move_from(source[..n]);
     input[n] = 0;
 }
+
+
+// A negative cursor requests growth. No pointer to the native reservation
+// escapes a call and no uncommitted page is ever lent as a Goose slice.
+extern fn append_units(source: const u16[:], grow: i32) -> i32;
+extern fn text_limit() -> i32;
+fn store_units(source: const u16[:]) -> i32 {
+    if source.len == 0 { return 0; }
+    let cursor = append_units(source, 0);
+    if cursor >= 0 { return cursor; }
+    let cap = text_capacity(-cursor, source.len + 1, text_limit());
+    if cap == 0 { return 0; }
+    let pos = append_units(source, cap);
+    if pos > 0 { pos } else { 0 }
+}
+fn store_z(units: const u16[:]) -> i32 { store_units(units[..entry_end(units)]) }

@@ -154,6 +154,7 @@ static U uid(const W *s, U seed) {
 static U t64(FILETIME ft) {
     return (U)ft.dwHighDateTime << 32 | ft.dwLowDateTime;
 }
+#ifdef QA
 static void schema(const W *labels, const int *sz, int count) {
     static W tmp[600];
     copy(tmp, labels);
@@ -171,6 +172,7 @@ static void schema(const W *labels, const int *sz, int count) {
 }
 #define columns(labels, ...)                                                                               \
     schema(L##labels, (int[]){__VA_ARGS__}, (int)(sizeof((int[]){__VA_ARGS__}) / sizeof(int)))
+#endif
 // Reserve addresses once. Commit only the required UTF-16 pages and release
 // surplus pages after a large table is replaced by a much smaller one.
 #define TEXT_UNITS (MAXR * 4096)
@@ -187,29 +189,49 @@ static void trimText(void) {
         VirtualFree(arena + keep, (capacity - keep) * sizeof(W), MEM_DECOMMIT))
         capacity = keep;
 }
-static int put(const W *s) {
-    sl_u16 source = wideSpan(s);
-    if (source.len >= capacity - used) {
-        int cap = text_capacity(used, source.len + 1, TEXT_UNITS);
-        if (cap <= capacity || !VirtualAlloc(arena + capacity, (cap - capacity) * sizeof(W),
-                                             MEM_COMMIT, PAGE_READWRITE))
-            return 0;
-        capacity = cap;
-    }
-    int pos = used;
-    int end = text_append((sl_u16){(gs_u16 *)arena, capacity}, pos, source);
-    if (end < 0)
-        return 0;
-    used = end;
-    return pos;
+gs_i32 text_limit(void) {
+    return TEXT_UNITS;
 }
-static Row *appendRow(U key, const W *s) {
+gs_i32 append_units(sl_u16 source, gs_i32 grow) {
+    if (!arena || used < 1 || used > capacity || source.len < 0 || source.len >= TEXT_UNITS - used)
+        return 0;
+    if (source.len >= capacity - used) {
+        if (!grow)
+            return -used;
+        if (grow <= used + source.len || grow > TEXT_UNITS ||
+            !VirtualAlloc(arena + capacity, (grow - capacity) * sizeof(W), MEM_COMMIT, PAGE_READWRITE))
+            return 0;
+        capacity = grow;
+    }
+    int offset = used;
+    if (source.len)
+        memcpy(arena + used, source.data, source.len * sizeof(W));
+    used += (int)source.len;
+    arena[used++] = 0;
+    return offset;
+}
+static int put(const W *s) {
+    sl_u16 input = wideSpan(s);
+    int offset = append_units(input, 0);
+    if (offset >= 0)
+        return offset;
+    int cap = text_capacity(used, input.len + 1, TEXT_UNITS);
+    return cap ? append_units(input, cap) : 0;
+}
+static Row *allocateRow(void) {
     static Row discard;
     if (nrows < MAXR && nrows >= rowsHigh) {
         growTable(rows, nrows, sizeof(*rows));
         rowsHigh += 128;
     }
     Row *r = nrows < MAXR ? &rows[nrows++] : &discard;
+    return r;
+}
+void publish_row(Record_g *row) {
+    memcpy(allocateRow(), row, sizeof(Row));
+}
+static Row *appendRow(U key, const W *s) {
+    Row *r = allocateRow();
     *r = (Row){.key = key, .family = nrows - 1, .show = true, .ref = -1};
     r->text[0] = put(s);
     return r;
@@ -237,11 +259,7 @@ static void bytescol(Row *r, int c, double b, bool rate) {
     r->val[c] = b;
 }
 #endif
-static Row *info(const W *name, const W *data) {
-    Row *r = appendRow(uid(name, 0), name);
-    cell(r, 1, data);
-    return r;
-}
+
 static void tabdata(void);
 static void pageTo(int next);
 static void buildRows(void);

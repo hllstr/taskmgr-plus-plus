@@ -3,10 +3,23 @@ import model;
 import dashboard;
 import details;
 import navigation;
+import text;
 
 // All page layouts are defined here, including pages backed by Windows
 // providers. The host copies the schema once, before collecting any rows.
-extern fn table_schema(labels: const u8[:], widths: const i32[:]);
+extern fn table_column(i: i32, label: const u8[:], width: i32);
+fn table_schema(labels: const u8[:], widths: const i32[:]) {
+    var start = 0;
+    var col: i32 = 0;
+    for end in labels.len + 1 {
+        if end == labels.len || labels[end] == '|' {
+            table_column(col, labels[start..end], widths[col]);
+            start = end + 1;
+            col++;
+        }
+    }
+    assert(col == widths.len);
+}
 export fn table_layout(page: i32) {
     match page {
         0 => table_schema("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend",
@@ -27,7 +40,24 @@ export fn table_layout(page: i32) {
     }
 }
 
-extern fn setting_row(option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]);
+extern fn publish_row(row: const Record&);
+fn information(label: const u8[:], value: i32, tone: i32, option: i32, hint: i32) {
+    let name = literal_text(label);
+    var row = default<Record>();
+    row.key = hash_label(name.units[..entry_end(name.units)], 0);
+    row.show = true;
+    row.ref = option;
+    row.valueTone = tone as u8;
+    row.text[0] = store_words(name);
+    row.text[1] = value;
+    row.text[2] = hint;
+    publish_row(row);
+}
+fn setting_row(option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]) {
+    let text = if option == 0 { system_value(-4) } else if option == 9 { system_value(-3) }
+               else { literal_text(value) };
+    information(label, store_words(text), 0, option, store_utf8(hint));
+}
 fn toggle_text(value: bool) -> u8[:] { if value { "On" } else { "Off" } }
 export fn settings_rows(p: Preferences, automatic: bool, tracing: bool) {
     setting_row(0, "Theme", "", "Ctrl+T  Next theme");
@@ -129,8 +159,15 @@ export fn session_totals(rows: Record[:], samples: const Sample[:]) {
 }
 
 extern fn system_value(index: i32) -> Words;
-extern fn system_line(name: const u8[:], data: Words, tone: i32);
-extern fn system_name(index: i32, label: const u8[:]);
+fn system_line(name: const u8[:], data: Words, tone: i32) {
+    information(name, store_words(data), tone, -1, 0);
+}
+extern fn system_name_units(index: i32, out: u16[:]) -> i32;
+fn system_name(index: i32, label: const u8[:]) {
+    var text: u16[200] = [0; 200];
+    let n = system_name_units(index, text);
+    information(label, store_units(text[..n]), 0, -1, 0);
+}
 struct DiskSpace { total: u64, available: u64, present: bool }
 extern fn system_space(letter: i32) -> DiskSpace;
 export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degrees: f64) {
