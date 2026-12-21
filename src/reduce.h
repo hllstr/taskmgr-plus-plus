@@ -110,7 +110,8 @@ static void updateReductionChoices(int index) {
     reduction.result.selected = selected;
     each (i, reduction.count)
         opts[i + REDUCE_ROWS].text[1] = reduction.list[i].selected ? L'x' : L' ';
-    fmt(opts[1].text, L"Reduce memory     %d of %d selected", selected, reduction.count);
+    Words_g summary = trim_selection(selected, reduction.count);
+    copy(opts[1].text, (W *)summary.units_g.e);
     copy(opts[2].text, selected == reduction.count ? L"Clear selection" : L"Select all");
     changed = true;
 }
@@ -129,11 +130,8 @@ static void reviewReduction(int cmd, Process *one) {
     }
     each (i, count) {
         Process *p = pr + i;
-        if (cmd == A_GROUP_REDUCE && !groupIncludes(p))
-            continue;
-        if (cmd == A_REDUCE_ONE && p != one)
-            continue;
-        if (cmd == A_REDUCE_MARKED && has(marks, nm, p->key) < 0)
+        if (!trim_scope(cmd, (Sample_g *)p, p == one, KEYS(marks, nm),
+                        SLICE(Identity, groupSelection.members, groupSelection.count)))
             continue;
         U working;
         if (!canReduce(p, p->handle) || !workingBytes(p->handle, &working))
@@ -162,10 +160,8 @@ static void reviewReduction(int cmd, Process *one) {
     each (i, reduction.count) {
         ReduceTarget *t = &reduction.list[i];
         int j = findProc(t->pid);
-        W label[128];
-        fmt(label, L"[x]  %-30.30ls  PID %-7lu  %8.1f MiB", j >= 0 ? processName(pr + j) : L"Unavailable", t->pid,
-            t->working / 1048576.);
-        option(A_REDUCE_TOGGLE, label);
+        Words_g label = trim_line(wideSpan(j >= 0 ? processName(pr + j) : L"Unavailable"), t->pid, t->working);
+        option(A_REDUCE_TOGGLE, (W *)label.units_g.e);
     }
     updateReductionChoices(-1);
 }
@@ -194,16 +190,8 @@ static void reduceOne(ReduceTarget *t) {
     CloseHandle(h);
     record_trim((TrimResult_g *)r, (Trim_g *)t, true, ok, measured, before);
 }
-void compare_memory(sl_u8 name, gs_u64 before, gs_u64 after, uint8_t valid) {
-    W label[32];
-    decodeText(label, N(label), name);
-    W line[128];
-    if (valid)
-        fmt(line, L"%-16ls %8.1f  → %8.1f MiB    %+.1f MiB", label, before / 1048576., after / 1048576.,
-            ((double)after - (double)before) / 1048576.);
-    else
-        fmt(line, L"%-16ls       N/A", label);
-    explain(line);
+void review_line(Words_g line) {
+    explain((const W *)line.units_g.e);
 }
 static void finishReduction(bool stop) {
     if (overlay != REDUCE_RUNNING)

@@ -273,9 +273,7 @@ static bool endWindow(Process *p) {
     toast(L"Close requested for %ls. Unsaved work may require attention.", processName(p));
     return true;
 }
-static bool inTree(Process *p, Process *root) {
-    return in_tree(SAMPLES, (int)(p - pr), (int)(root - pr));
-}
+
 #include "tasks.h"
 typedef struct {
     U key;
@@ -381,36 +379,79 @@ static void jump(DWORD pid) {
         reveal();
     }
 }
+static struct {
+    SC_HANDLE handle;
+    U next, deadline;
+    W name[N(svcTarget)];
+    bool closeAfter;
+} serviceJob;
+
+static void serviceResult(DWORD error, const W *name) {
+    if (error == ERROR_ACCESS_DENIED)
+        adminOffer();
+    else if (error)
+        failure(L"Service", error);
+    else
+        toast(L"Request sent to %ls.", name);
+    refresh = true;
+}
+
+static void pollService(U tick) {
+    if (!serviceJob.handle || tick < serviceJob.next)
+        return;
+    SERVICE_STATUS status;
+    DWORD error = 0;
+    if (!QueryServiceStatus(serviceJob.handle, &status))
+        error = GetLastError();
+    else {
+        ServicePoll_g step = poll_service(tick, serviceJob.deadline, status.dwCurrentState == SERVICE_STOPPED,
+                                          status.dwCurrentState == SERVICE_STOP_PENDING);
+        if (step.action_g.tag == ServiceAction_g_Wait_g_k) {
+            serviceJob.next = step.next_g;
+            return;
+        }
+        if (step.action_g.tag != ServiceAction_g_Start_g_k)
+            error = ERROR_SERVICE_REQUEST_TIMEOUT;
+        else if (!StartServiceW(serviceJob.handle, 0, NULL))
+            error = GetLastError();
+    }
+    CloseServiceHandle(serviceJob.handle);
+    serviceJob.handle = NULL;
+    serviceResult(error, serviceJob.name);
+    if (serviceJob.closeAfter)
+        quitting = true;
+}
+
 static void changeService(int cmd) {
+    if (serviceJob.handle) {
+        toast(L"Service restart already in progress.");
+        return;
+    }
     ServicePlan_g plan = service_plan(cmd);
     SC_HANDLE sc = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
     DWORD access = SERVICE_QUERY_STATUS | (plan.start_g ? SERVICE_START : 0) |
                    (plan.stop_g ? SERVICE_STOP : 0);
     SC_HANDLE s = sc ? OpenServiceW(sc, svcTarget, access) : NULL;
     DWORD err = s ? 0 : GetLastError();
+    if (sc)
+        CloseServiceHandle(sc);
     SERVICE_STATUS status = {0};
     if (s && plan.stop_g && !ControlService(s, SERVICE_CONTROL_STOP, &status))
         err = GetLastError();
     if (s && !err && plan.wait_g) {
-        int n = 50;
-        while (n-- && QueryServiceStatus(s, &status) && status.dwCurrentState == SERVICE_STOP_PENDING)
-            Sleep(100);
-        if (status.dwCurrentState != SERVICE_STOPPED)
-            err = ERROR_SERVICE_REQUEST_TIMEOUT;
+        serviceJob.handle = s;
+        serviceJob.next = GetTickCount64();
+        serviceJob.deadline = serviceJob.next + 5000;
+        copy(serviceJob.name, svcTarget);
+        toast(L"Restarting %ls...", serviceJob.name);
+        pollService(serviceJob.next);
+        return;
     }
     if (s && !err && plan.start_g && !StartServiceW(s, 0, NULL))
         err = GetLastError();
     if (s)
         CloseServiceHandle(s);
-    if (sc)
-        CloseServiceHandle(sc);
-    if (err == ERROR_ACCESS_DENIED)
-        adminOffer();
-    else if (err)
-        failure(L"Service", err);
-    else
-        toast(L"Request sent to %ls.", svcTarget);
-    refresh = true;
+    serviceResult(err, svcTarget);
 }
 static void applyPreferences(Preferences_g next) {
     graphmode = next.style_g;

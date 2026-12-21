@@ -3,6 +3,7 @@ import commands;
 import actions;
 import details;
 import reports;
+import monitor;
 
 enum Operation {
     Ignore, Notice, Hit, Setting, ConfirmAdmin, Admin, Startup, StartupReview, StartSettings,
@@ -136,4 +137,18 @@ export fn property_lines(threads: u32, ticks: u64, start: LocalStart, path: bool
 enum Restart { Wait, Launch, Cancel }
 export fn restart_state(exited: bool, tick: u64, deadline: u64) -> Restart {
     if exited { Restart.Launch } else if tick > deadline { Restart.Cancel } else { Restart.Wait }
+}
+
+// A restart retains the original service handle between observations. A
+// deadline can end the wait but can never authorize starting a pending service.
+enum ServiceAction { Wait, Start, Timeout }
+struct ServicePoll { action: ServiceAction, next: u64 }
+export fn poll_service(tick: u64, deadline: u64, stopped: bool, pending: bool) -> ServicePoll {
+    if stopped { return ServicePoll { ServiceAction.Start, 0 }; }
+    if !pending || tick >= deadline { return ServicePoll { ServiceAction.Timeout, 0 }; }
+    let delay = if deadline - tick < 100 { deadline - tick } else { 100 };
+    ServicePoll { ServiceAction.Wait, tick + delay }
+}
+export fn service_wakeup(tick: u64, wait: u32, active: bool, next: u64) -> u32 {
+    earlier(tick, wait, active, next) as u32
 }

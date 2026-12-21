@@ -2,6 +2,39 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        ServicePoll_g s = poll_service(50, 5000, false, true);
+        CHECK(s.action_g.tag == ServiceAction_g_Wait_g_k && s.next_g == 150);
+        CHECK(poll_service(4991, 5000, false, true).next_g == 5000);
+        CHECK(poll_service(5000, 5000, false, true).action_g.tag == ServiceAction_g_Timeout_g_k);
+        CHECK(poll_service(5001, 5000, true, false).action_g.tag == ServiceAction_g_Start_g_k);
+        CHECK(poll_service(120, 5000, false, false).action_g.tag == ServiceAction_g_Timeout_g_k);
+        CHECK(service_wakeup(100, 500, true, 130) == 30 && service_wakeup(100, 10, true, 130) == 10);
+        CounterStep_g first = counter_start(true, true, true);
+        CHECK(first.tag == CounterStep_g_Perflib_g_k);
+        CHECK(counter_next(first, true).tag == CounterStep_g_Publish_g_k);
+        CounterStep_g fallback = counter_next(first, false);
+        CHECK(fallback.tag == CounterStep_g_Baseline_g_k);
+        CHECK(counter_next(fallback, true).tag == CounterStep_g_Skip_g_k);
+        CHECK(counter_next(fallback, false).tag == CounterStep_g_Switch_g_k);
+        CHECK(counter_start(true, true, false).tag == CounterStep_g_Switch_g_k);
+        CHECK(sensor_interval(100, 20, 3, 4, 0, 0).seconds_g == 0);
+        CHECK(sensor_interval(100, 150, 3, 4, 10, 50).seconds_g == 0);
+        CHECK(sensor_interval(100, 150, 3, 8, 10, 10).seconds_g == 0.5);
+        Sample_g a[2] = {{.pid_g = 50, .start_g = 30}, {.pid_g = 51, .start_g = 40, .ppid_g = 50}};
+        Target_g out[2] = {{0}};
+        sl_Sample_g input = SLICE(Sample, a, 2);
+        sl_Target_g result = SLICE(Target, out, 2);
+        CHECK(!expand_targets(input, 0, result));
+        out[0].pid_g = 50;
+        out[0].birth_g = 30;
+        out[0].state_g = T_PROTECTED;
+        CHECK(!expand_targets(input, 0, result));
+        out[0].state_g = T_READY;
+        CHECK(expand_targets(input, 0, result) == 2 && out[1].pid_g == 51 && out[1].birth_g == 40);
+        CHECK(!trim_scope(A_REDUCE_ONE, a, false, (sl_u64){0}, (sl_Identity_g){0}));
+        CHECK(!trim_scope(-1, a, true, (sl_u64){0}, (sl_Identity_g){0}));
+    }
+    {
         Sample_g samples[3] = {{.gpu_g = 1.25, .priv_g = true}, {.gpu_g = -1}, {.gpu_g = 60.0}};
         sl_Sample_g span = SLICE(Sample, samples, 3);
         begin_gpu(span, true, true);

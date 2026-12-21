@@ -142,9 +142,11 @@ static void failure(const W *what, DWORD err) {
 static sl_u16 wideSpan(const W *s) {
     return (sl_u16){(gs_u16 *)s, s ? wcslen(s) : 0};
 }
+#ifdef QA
 static int has(U *a, int n, U key) {
     return key_index((sl_u64){(gs_u64 *)a, n}, key);
 }
+#endif
 static void toggle(U *a, int *n, U key) {
     *n = toggle_key((sl_u64){(gs_u64 *)a, MAXR}, *n, key);
 }

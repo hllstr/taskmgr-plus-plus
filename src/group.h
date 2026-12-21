@@ -56,9 +56,11 @@ static bool captureGroup(Row *r) {
     groupSelection = (GroupSelection){r->key, identityOf(root), ids, n};
     return true;
 }
+#ifdef QA
 static bool groupIncludes(Process *p) {
     return group_includes(SLICE(Identity, groupSelection.members, groupSelection.count), p->pid, p->start);
 }
+#endif
 static void markGroup(void) {
     Marked_g result = mark_members(SAMPLES, SLICE(Identity, groupSelection.members, groupSelection.count),
                                    KEYS(marks, N(marks)), nm);

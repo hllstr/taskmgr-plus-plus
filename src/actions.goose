@@ -62,6 +62,9 @@ export fn task_result(c: const i32[:], count: i32, force: bool) -> Outcome {
 
 // A child cannot predate its parent. The bound also stops corrupt cycles.
 export fn in_tree(samples: const Sample[:], index: i32, root: i32) -> bool {
+    descends_from(samples, index, root)
+}
+fn descends_from(samples: const Sample[:], index: i32, root: i32) -> bool {
     var i = index;
     for depth in samples.len {
         if i == root { return true; }
@@ -148,6 +151,9 @@ export fn capture_members(samples: const Sample[:], rows: const Record[:], heade
     n == out.len
 }
 export fn group_includes(members: const Identity[:], pid: u32, start: u64) -> bool {
+    includes_identity(members, pid, start)
+}
+fn includes_identity(members: const Identity[:], pid: u32, start: u64) -> bool {
     if start == 0 { return false; }
     for member in members { if member.pid == pid && member.birth == start { return true; } }
     false
@@ -255,4 +261,64 @@ struct TrimWait { next: u64, redraw: u64, update: bool }
 export fn trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait {
     let update = done || tick >= redraw;
     TrimWait { finished + (if done { 500 } else { 10 }), if update { tick + 75 } else { redraw }, update }
+}
+
+export fn target_capacity(source: TargetSet, samples: i32, marks: i32, members: i32) -> i32 {
+    match source { Marked => marks, Group => members, Tree => samples, Single => 1, None => 0 }
+}
+// Fill only identity fields in the zeroed review allocation. No second list,
+// no borrowed handles. The native owner opens and verifies each target.
+fn set_identity(t: Target&, id: Identity) { t.pid = id.pid; t.birth = id.birth; }
+fn snapshot_id(p: const Sample&) -> Identity { Identity { p.pid, 0, p.start } }
+export fn prepare_targets(source: TargetSet, samples: const Sample[:], marks: const u64[:],
+                          group: const Identity[:], single: i32, out: Target[:]) -> i32 {
+    if out.len == 0 { return 0; }
+    var count: i32 = 0;
+    match source {
+        Marked => {
+            if marks.len > out.len { return 0; }
+            for key in marks {
+                for i in samples.len {
+                    if samples[i].key != key { continue; }
+                    set_identity(out[count], snapshot_id(samples[i]));
+                    count++;
+                    break;
+                }
+            }
+        },
+        Group => {
+            if group.len > out.len { return 0; }
+            for id in group { set_identity(out[count], id); count++; }
+        },
+        Single, Tree => {
+            if single >= 0 && single < samples.len {
+                set_identity(out[0], snapshot_id(samples[single]));
+                count = 1;
+            }
+        },
+        None => {}
+    }
+    count
+}
+export fn expand_targets(samples: const Sample[:], root: i32, out: Target[:]) -> i32 {
+    if root < 0 || root >= samples.len || out.len < samples.len { return 0; }
+    if out[0].state != ready_state || out[0].birth == 0 || out[0].birth != samples[root].start ||
+       out[0].pid != samples[root].pid { return 0; }
+    var count: i32 = 1;
+    for i in samples.len {
+        if i == root || !descends_from(samples, i as i32, root) { continue; }
+        set_identity(out[count], snapshot_id(samples[i]));
+        count++;
+    }
+    count
+}
+export fn trim_scope(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:],
+                     group: const Identity[:]) -> bool {
+    match cmd {
+        A_GROUP_REDUCE => includes_identity(group, sample.pid, sample.start),
+        A_REDUCE_ONE => single,
+        A_REDUCE_MARKED => find_key(marks, sample.key) >= 0,
+        A_REDUCE => true,
+        _ => false
+    }
 }

@@ -330,13 +330,15 @@ static int cadence(U t) {
 #endif
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
-    return next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
-                       reduction.next, holdUntil, pressed || overlay || dragscroll);
+    DWORD delay = next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
+                              reduction.next, holdUntil, pressed || overlay || dragscroll);
+    return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.next);
 }
 #endif
 static void housekeeping(void) {
     MEMSTEP("between refreshes");
     now = GetTickCount64();
+    pollService(now);
     if (task.watching)
         pollTask(now);
     if (overlay == REDUCE_RUNNING)
@@ -576,7 +578,10 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         pressed = 0;
         return 0;
     case WM_CLOSE:
-        quitting = true;
+        if (serviceJob.handle)
+            serviceJob.closeAfter = true;
+        else
+            quitting = true;
         return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -678,7 +683,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
         if (quitting)
             break;
         housekeeping();
-        waitForInputOrExit(waitForWork(GetTickCount64()));
+        if (!quitting)
+            waitForInputOrExit(waitForWork(GetTickCount64()));
     }
 #endif
     releaseReduction();
@@ -696,6 +702,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     each (i, count)
         if (pr[i].handle)
             CloseHandle(pr[i].handle);
+    if (serviceJob.handle)
+        CloseServiceHandle(serviceJob.handle);
     if (waitRestart)
         CloseHandle(waitRestart);
     goose_exit();

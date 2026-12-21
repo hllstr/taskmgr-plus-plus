@@ -101,13 +101,36 @@ export fn result_summary(c: const i32[:], force: bool) {
         help_line(str("Unavailable ", c[missing], "    Pending ", c[stopping]));
     }
 }
-export fn task_state_name(state: i32) -> Words {
+fn task_state_name(state: i32) -> Words {
     literal_text(match state {
         ready_state => "Ready", closing => "Closing", prompt => "Needs input", hung => "Not responding",
         windowless => "No window", closed => "Window closed", reopened => "Window still open",
         stopping => "Pending", exited => "Exited", denied => "Access denied",
         protected_state => "Protected", missing => "Unavailable", _ => "Failed"
     })
+}
+fn fixed_label(text: const u16[:], width: i32) -> Words {
+    var result = default<Words>();
+    var end = false;
+    for i in width {
+        if i >= text.len || text[i] == 0 { end = true; }
+        result.units[i] = if end { 32 } else { text[i] };
+    }
+    result
+}
+export fn task_line(item: const Target&) -> Words {
+    let name = suffix(fixed_label(item.name, 30), "  PID ");
+    let pid = fixed_label(digits(item.pid).units, 8);
+    join_text(suffix(join_text(name, pid), "  "), task_state_name(item.state))
+}
+export fn trim_line(name: const u16[:], pid: u32, bytes: u64) -> Words {
+    let prefix = join_text(literal_text("[x]  "), fixed_label(name, 30));
+    let header = join_text(suffix(prefix, "  PID "), fixed_label(digits(pid).units, 7));
+    let size = padded(decimal_text(bytes / 1048576.0, 1, false, ""), 8);
+    suffix(join_text(suffix(header, "  "), size), " MiB")
+}
+export fn trim_selection(selected: i32, total: i32) -> Words {
+    literal_text(str("Reduce memory     ", selected, " of ", total, " selected"))
 }
 struct TrimResult {
     selected: i32, attempted: i32, ok: i32, skipped: i32, failed: i32, measured: i32,
@@ -139,7 +162,16 @@ export fn trim_progress(attempted: i32, selected: i32, done: bool) -> Words {
     let action = if done { "Measuring available RAM..." } else { "Trimming working sets..." };
     literal_text(str("Processed ", attempted, " of ", selected, "    /    ", action))
 }
-extern fn compare_memory(name: const u8[:], before: u64, after: u64, valid: bool);
+extern fn review_line(line: Words);
+fn compare_memory(name: const u8[:], before: u64, after: u64, valid: bool) {
+    let label = fixed_label(literal_text(name).units, 16);
+    if !valid { review_line(suffix(label, "       N/A")); return; }
+    let a = padded(decimal_text(before / 1048576.0, 1, false, ""), 8);
+    let b = padded(decimal_text(after / 1048576.0, 1, false, ""), 8);
+    let change = decimal_text(((after as f64) - before) / 1048576.0, 1, true, " MiB");
+    let pair = join_text(suffix(join_text(label, a), "  → "), b);
+    review_line(join_text(suffix(pair, " MiB    "), change));
+}
 export fn trim_result(r: const TrimResult&) {
     dialog_title(if r.stopped { "Reduce memory    /    Stopped" } else { "Reduce memory    /    Result" });
     help_line(str("Trimmed ", r.ok, "    Skipped ", r.skipped, "    Failed ", r.failed,

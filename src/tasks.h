@@ -125,10 +125,8 @@ static bool showTaskRows(void) {
     }
     each (i, task.count) {
         TaskItem *t = task.items + i;
-        W line[128];
-        Words_g status = task_state_name(t->state);
-        fmt(line, L"%-30.30ls  PID %-8lu  %ls", t->name, t->id.pid, (W *)status.units_g.e);
-        option(A_DISMISS, line);
+        Words_g line = task_line((Target_g *)t);
+        option(A_DISMISS, (const W *)line.units_g.e);
     }
     return true;
 }
@@ -309,35 +307,23 @@ static void applyTask(void) {
 }
 static void beginTask(int kind, Process *one) {
     TargetSet_g source = target_set(kind, one != NULL);
-    if (source.tag == TargetSet_g_Marked_g_k) {
-        if (!allocateTask(kind, nm))
-            return;
-        each (i, nm) {
-            Process *p = procByKey(marks[i]);
-            if (p)
-                addTask(identityOf(p));
-        }
-    } else if (source.tag == TargetSet_g_Group_g_k) {
-        if (!allocateTask(kind, groupSelection.count))
-            return;
-        each (i, groupSelection.count)
-            addTask(groupSelection.members[i]);
-    } else if (source.tag == TargetSet_g_Tree_g_k) {
-        if (!allocateTask(kind, count))
-            return;
-        // Never branch out from an unverified or protected root.
-        addTask(identityOf(one));
-        if (task.items[0].state == T_READY)
-            each (i, count)
-                if (pr + i != one && inTree(pr + i, one))
-                    addTask(identityOf(pr + i));
-    } else if (source.tag == TargetSet_g_Single_g_k) {
-        if (!allocateTask(kind, 1))
-            return;
-        addTask(identityOf(one));
-    } else {
+    if (source.tag == TargetSet_g_None_g_k) {
         toast(L"Process no longer available.");
         return;
+    }
+    int slots = target_capacity(source, count, nm, groupSelection.count);
+    if (!allocateTask(kind, slots))
+        return;
+    int root = one ? (int)(one - pr) : -1;
+    sl_Target_g targets = SLICE(Target, task.items, slots);
+    int total = prepare_targets(source, SAMPLES, KEYS(marks, nm),
+                                SLICE(Identity, groupSelection.members, groupSelection.count), root, targets);
+    each (i, total)
+        addTask(task.items[i].id);
+    if (source.tag == TargetSet_g_Tree_g_k && task.count == 1 && task.items[0].state == T_READY) {
+        total = expand_targets(SAMPLES, root, targets);
+        for (int i = 1; i < total; i++)
+            addTask(task.items[i].id);
     }
     if (!task.count) {
         releaseTask();
