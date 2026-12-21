@@ -206,33 +206,7 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
 }
 static W otherText[10][112];
 static void describeOther(void) {
-    each (i, N(otherText))
-        copy(otherText[i], NA);
-    if (!other.valid) {
-        copy(otherText[0], L"Other private    /    Snapshot unavailable");
-        copy(otherText[5], L"Press F5 to retry");
-        return;
-    }
-    fmt(otherText[0], L"Other private    /    Snapshot %02u:%02u:%02u", other.stamp.wHour,
-        other.stamp.wMinute, other.stamp.wSecond);
-    fmt(otherText[1], L"%llu KiB", other.total / 1024);
-    if (resident.priv)
-        fmt(otherText[2], L"%.1f%%", 100. * other.total / resident.priv);
-    if (other.walked)
-        fmt(otherText[3], L"%llu KiB", other.defaultBytes / 1024);
-    fmt(otherText[4], L"%llu KiB", other.bytes[O_UNKNOWN] / 1024);
-    if (other.canSum) {
-        fmt(otherText[5], L"Busy %.1f KiB    Free %.1f KiB    Remainder %.1f KiB", other.busy / 1024.,
-            other.idle / 1024., (other.defaultBytes - other.busy - other.idle) / 1024.);
-        fmt(otherText[6], L"Busy by block size   <1 KiB  %.1f    1-16 KiB  %.1f    16+ KiB  %.1f",
-            other.bySize[0] / 1024., other.bySize[1] / 1024., other.bySize[2] / 1024.);
-    } else {
-        copy(otherText[5], other.walked ? L"Overlapping blocks. Totals unavailable."
-                                        : L"Incomplete heap data. Press F5 to retry.");
-        copy(otherText[6],
-             other.walked ? L"Page counts remain available." : L"Unmatched pages are unclassified.");
-    }
-    fmt(otherText[7], L"Private RAM    %llu KiB", resident.priv / 1024);
+    heap_report((HeapBreakdown_g *)&other, resident.priv);
 }
 static void otherValue(W *buf, int len, int i, int column) {
     if (column == 0) {
@@ -242,49 +216,12 @@ static void otherValue(W *buf, int len, int i, int column) {
     }
     if (i < 0 || i >= O_COUNT)
         return;
-    U size = other.bytes[i];
     if (column == 1)
         lstrcpynW(buf, otherLabel[i], len);
     else if (column == 5)
         lstrcpynW(buf, otherNote[i], len);
-    else if (!other.valid || (!other.walked && i <= O_REGION))
-        lstrcpynW(buf, NA, len);
-    else if (column == 2)
-        swprintf(buf, len, L"%6llu KiB", size / 1024);
     else {
-        U denom = column == 3 ? other.total : resident.priv;
-        if (denom)
-            swprintf(buf, len, L"%5.1f%%", 100. * size / denom);
-        else
-            lstrcpynW(buf, NA, len);
+        Words_g value = heap_field((HeapBreakdown_g *)&other, resident.priv, i, column);
+        lstrcpynW(buf, (W *)value.units_g.e, len);
     }
-}
-static void copyOther(void) {
-    if (!other.valid) {
-        toast(L"Snapshot unavailable. Press F5 to retry.");
-        return;
-    }
-    W text[2048];
-    int pos = fmt(text,
-                  L"Taskmgr++ v%ls   /   %ls\r\n%ls    Other private %ls (%ls)\r\nGroup\tSize\tOf "
-                  L"Other\tOf private\r\n",
-                  APP_VERSION, otherText[0], otherText[7], otherText[1], otherText[2]);
-    each (i, O_COUNT) {
-        W fields[3][32];
-        each (k, 3)
-            otherValue(fields[k], N(fields[k]), i, k + 2);
-        if (pos <= 0 || pos >= N(text))
-            return;
-        int n = swprintf(text + pos, N(text) - pos, L"%ls\t%ls\t%ls\t%ls\r\n", otherLabel[i], fields[0],
-                         fields[1], fields[2]);
-        if (n <= 0)
-            return;
-        pos += n;
-    }
-    if (pos <= 0 || pos >= N(text))
-        return;
-    if (swprintf(text + pos, N(text) - pos,
-                 L"Default heap subset in KiB\r\n%ls\r\n%ls\r\n* Estimated by address layout.",
-                 otherText[5], otherText[6]) > 0)
-        clip(text);
 }

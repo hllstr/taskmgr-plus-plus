@@ -97,8 +97,8 @@ static void mapValue(W *result, int length, int row, int col) {
     if (!col)
         lstrcpynW(result, e->name, length);
     else {
-        U n = col == 1 ? e->priv : col == 2 ? e->shareable : e->priv + e->shareable;
-        swprintf(result, length, L"%8llu KiB", n / 1024);
+        Words_g data = map_size((ModuleBytes_g *)e, col);
+        lstrcpynW(result, (W *)data.units_g.e, length);
     }
 }
 
@@ -243,6 +243,25 @@ static bool residentSnapshot(Resident *out) {
     }
     return false;
 }
+void report_value(gs_i32 index, Words_g value) {
+    if ((unsigned)index < N(selfText))
+        copy(selfText[index], (W *)value.units_g.e);
+    else if (index >= 60 && index < 60 + N(otherText))
+        copy(otherText[index - 60], (W *)value.units_g.e);
+}
+Words_g report_word(gs_i32 index) {
+    if ((unsigned)index < N(selfText))
+        return nativeText(selfText[index]);
+    if (index >= 60 && index < 60 + N(otherText))
+        return nativeText(otherText[index - 60]);
+    if (index >= 70 && index < 70 + O_COUNT)
+        return nativeText(otherLabel[index - 70]);
+    if (index >= 80 && index < 80 + MEM_CLASSES)
+        return nativeText(memoryLabels[index - 80]);
+    if (index >= 90 && index < 90 + N(activityLabels))
+        return nativeText(activityLabels[index - 90]);
+    return nativeText(NULL);
+}
 static void statisticsSample(U t) {
     sampleTime = t;
     int me = findProc(GetCurrentProcessId());
@@ -251,71 +270,25 @@ static void statisticsSample(U t) {
     PROCESS_MEMORY_COUNTERS_EX m = {sizeof(m)};
     bool haveMem = GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS *)&m, sizeof(m));
     U second = t / 1000;
-    bool valid = residentSnapshot(&resident);
+    residentSnapshot(&resident);
     if (mapOpen)
         finishMap();
     if (otherOpen)
         describeOther();
-    Trend_g stats = track_memory(second, valid ? resident.priv : 0);
-    U peak = stats.peak_g, sum = stats.sum_g;
-    int samples = stats.count_g;
-    selfScale = stats.scale_g;
-    each (i, N(selfText))
-        copy(selfText[i], NA);
-    if (mapOpen) {
-        SYSTEMTIME clock;
+    SYSTEMTIME clock = {0};
+    if (mapOpen)
         GetLocalTime(&clock);
-        fmt(selfText[46], L"Memory map    /    Snapshot %02u:%02u:%02u", clock.wHour, clock.wMinute,
-            clock.wSecond);
-        if (valid) {
-            fmt(selfText[47], L"%8llu KiB", resident.priv / 1024);
-            fmt(selfText[48], L"%8llu KiB", resident.shareable / 1024);
-            fmt(selfText[49], L"%8llu KiB", resident.total / 1024);
-        }
-    }
+    DWORD handles = 0;
+    bool counted = GetProcessHandleCount(h, &handles) != 0;
+    SelfSample_g data = {second, GetCurrentProcessId(), m.PageFaultCount, m.WorkingSetSize, m.PrivateUsage,
+                         m.PeakWorkingSetSize, p ? p->cpu : -1, p ? p->gpu : -1, p ? p->time : 0,
+                         p ? p->read : -1, p ? p->write : -1, p ? p->threads : 0, handles,
+                         GetGuiResources(h, GR_GDIOBJECTS), GetGuiResources(h, GR_USEROBJECTS),
+                         clock.wHour * 3600 + clock.wMinute * 60 + clock.wSecond,
+                         mapOpen, haveMem, p != NULL, counted};
     W up[48];
     lifetime(up, N(up), (t - firstStart) / 1000);
-    fmt(selfText[0], L"Taskmgr++.exe    PID %lu    Uptime %ls", GetCurrentProcessId(), up);
-    if (valid) {
-        fmt(selfText[1], L"%.2f MiB", resident.priv / MIB);
-        fmt(selfText[2], L"%.2f MiB", resident.shareable / MIB);
-        fmt(selfText[3], L"%.2f MiB", resident.total / MIB);
-        if (resident.total) {
-            fmt(selfText[5], L"%.1f%% of total", 100. * resident.priv / resident.total);
-            fmt(selfText[6], L"%.1f%% of total", 100. * resident.shareable / resident.total);
-        }
-    } else if (haveMem)
-        fmt(selfText[3], L"%.2f MiB", m.WorkingSetSize / MIB);
-    if (haveMem) {
-        fmt(selfText[4], L"%.2f MiB", m.PrivateUsage / MIB);
-        fmt(selfText[7], L"Peak %.2f MiB", m.PeakWorkingSetSize / MIB);
-        fmt(selfText[26], L"%lu", m.PageFaultCount);
-    }
-    if (samples)
-        fmt(selfText[8], L"Avg %.2f   Peak %.2f MiB   Scale %.1f MiB", sum / MIB / samples, peak / MIB,
-            selfScale / MIB);
-    each (i, MEM_CLASSES) {
-        if (valid) {
-            fmt(selfText[9 + i], L"%7llu KiB", resident.bytes[i] / 1024);
-            if (resident.priv)
-                fmt(selfText[27 + i], L"%5.1f%%", 100. * resident.bytes[i] / resident.priv);
-        }
-    }
-    if (p) {
-        if (p->cpu >= 0)
-            fmt(selfText[18], L"%.3f%%", p->cpu);
-        if (p->time)
-            fmt(selfText[19], L"%.2f s", p->time / 1e7);
-        if (p->gpu >= 0)
-            fmt(selfText[20], L"%.2f%%", p->gpu);
-        fmt(selfText[21], L"%lu", p->threads);
-        RATE(selfText[24], p->read);
-        RATE(selfText[25], p->write);
-    }
-    DWORD handles;
-    if (GetProcessHandleCount(h, &handles))
-        fmt(selfText[22], L"%lu", handles);
-    fmt(selfText[23], L"%lu / %lu", GetGuiResources(h, GR_GDIOBJECTS), GetGuiResources(h, GR_USEROBJECTS));
+    selfScale = resident_report((ResidentBytes_g *)&resident, data, nativeText(up));
 }
 static void updateReport(void) {
     if (page == STATISTICS) {
@@ -327,22 +300,10 @@ static void updateReport(void) {
         return;
     }
     reportOffset = min(reportOffset, reportMax());
-    fmt(selfText[36], L"v%ls", APP_VERSION);
-    copy(selfText[50], APP_DEVELOPER);
-    fmt(selfText[37], L"Windows x64   /   Build %ls", osBuild);
-    fmt(selfText[38], L"%.20ls   /   %.31ls   /   %d px", iniName, resolvedFace, fontSize);
-    fmt(selfText[39], L"%d x %d cells   /   %d dpi", Wd, Ht, dpi);
-    copy(selfText[40], nativeInventory ? L"Native snapshot" : L"Toolhelp");
-    copy(selfText[41], v2Active   ? L"PerfLib V2 + PerfDisk"
-                       : rawLocal ? L"Direct / local IDs"
-                       : rawOn    ? L"Direct / dictionary"
-                       : q        ? L"PDH fallback"
-                       : !pdReady ? L"Starting"
-                                  : NA);
-    copy(selfText[42], ownedSession ? L"On   /   ETW" : L"Off");
-    fmt(selfText[43], L"%ls   /   %d ms", adaptive ? L"Adaptive" : L"Fixed", refreshMs);
-    fmt(selfText[44], L"%ls   /   %d seconds", graphNames[graphmode], span);
-    fmt(selfText[45], L"%lu   /   %d processes tracked", GetCurrentProcessId(), count);
+    AboutInfo_g about = {Wd, Ht, dpi, fontSize, refreshMs, span, graphmode, GetCurrentProcessId(), count,
+                         nativeInventory, v2Active, rawLocal, rawOn, q != NULL, pdReady, ownedSession != 0, adaptive};
+    about_report(about, nativeText(APP_VERSION), nativeText(APP_DEVELOPER), nativeText(osBuild),
+                 nativeText(iniName), nativeText(resolvedFace));
 }
 gs_i64 self_metric(gs_i64 key) {
     if (key == 0)
@@ -365,84 +326,41 @@ gs_i64 self_metric(gs_i64 key) {
         return resident_point(sampleTime / 1000, 79 - key);
     return 0;
 }
-static void toggleOther(void) {
-    if (page != STATISTICS)
+
+static void inspectView(int command) {
+    Inspector_g view = inspect_view(page, command, mapOpen, otherOpen, mapPrivate);
+    if (!view.resample_g && !view.reorder_g)
         return;
-    otherOpen = !otherOpen;
-    mapOpen = false;
+    mapOpen = view.map_g;
+    otherOpen = view.other_g;
+    mapPrivate = view.private_only_g;
+    if (view.reorder_g)
+        finishMap();
+    requestSample |= view.resample_g;
     reportOffset = 0;
-    requestSample = changed = true;
+    changed = true;
 }
 static void toggleMap(void) {
-    if (page != STATISTICS)
-        return;
-    mapOpen = !mapOpen;
-    otherOpen = false;
-    requestSample = true;
-    reportOffset = 0;
-    changed = true;
+    inspectView(16);
+}
+static void toggleOther(void) {
+    inspectView(18);
 }
 static void sortMap(void) {
-    if (page != STATISTICS || !mapOpen)
-        return;
-    mapPrivate = !mapPrivate;
-    finishMap();
-    reportOffset = 0;
-    changed = true;
+    inspectView(17);
 }
 static void copyReport(void) {
-    if (page == STATISTICS && otherOpen) {
-        copyOther();
+    size_t limit = 2400 + (mapOpen ? (size_t)mapCount * 120 : 0);
+    W *list = calloc(limit, sizeof(*list));
+    if (!list) {
+        toast(L"Not enough memory to copy");
         return;
     }
-    W s[2400];
-    if (page == STATISTICS && mapOpen && resident.valid) {
-        size_t limit = 256 + (size_t)mapCount * 120;
-        W *list = calloc(limit, sizeof(*list));
-        if (!list) {
-            toast(L"Not enough memory to copy");
-            return;
-        }
-        int at = swprintf(list, limit, L"Taskmgr++ %ls\r\nGroup\tPrivate KiB\tShareable KiB\tTotal KiB\r\n",
-                          selfText[46]);
-        each (i, mapCount) {
-            const MapEntry *e = &memoryMap[i];
-            int n = swprintf(list + at, limit - at, L"%ls\t%llu\t%llu\t%llu\r\n", e->name, e->priv / 1024,
-                             e->shareable / 1024, (e->priv + e->shareable) / 1024);
-            if (n <= 0) {
-                free(list);
-                return;
-            }
-            at += n;
-        }
+    if (serialize_report((sl_u16){(gs_u16 *)list, limit}, (ResidentBytes_g *)&resident,
+                         (HeapBreakdown_g *)&other, SLICE(ModuleBytes, memoryMap, mapCount),
+                         nativeText(APP_VERSION), page == ABOUT, otherOpen, mapOpen))
         clip(list);
-        free(list);
-        return;
-    }
-    if (page == ABOUT) {
-        fmt(s, L"Taskmgr++ %ls   /   %ls\r\nDeveloper   " APP_DEVELOPER L"\r\n%ls\r\n%ls\r\n%ls   /   %ls   /   I/O tracing %ls\r\n%ls",
-            selfText[36], selfText[37], selfText[38], selfText[39], selfText[40], selfText[41],
-            selfText[42], selfText[43]);
-    } else {
-        if (!resident.valid) {
-            toast(L"Sample unavailable. Press F5 to retry.");
-            return;
-        }
-        fmt(s,
-            L"Taskmgr++ v%ls   /   %ls\r\nPrivate %llu B   /   Shareable %llu B   /   Total %llu "
-            L"B\r\nPrivate commit %ls   /   %ls\r\n",
-            APP_VERSION, selfText[0], resident.priv, resident.shareable, resident.total, selfText[4],
-            selfText[8]);
-        each (i, MEM_CLASSES) {
-            W row[112];
-            fmt(row, L"%ls  %ls   %ls\r\n", memoryLabels[i], selfText[9 + i], selfText[27 + i]);
-            lstrcatW(s, row);
-        }
-        each (i, N(activityLabels)) {
-            W row[112];
-            fmt(row, L"%ls  %.70ls\r\n", activityLabels[i], selfText[18 + i]);
-            lstrcatW(s, row);
-        }
-    }
-    clip(s);
+    else
+        toast(otherOpen ? L"Snapshot unavailable. Press F5 to retry." : L"Sample unavailable. Press F5 to retry.");
+    free(list);
 }

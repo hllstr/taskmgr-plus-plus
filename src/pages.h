@@ -2,9 +2,14 @@
 // Process view data and the remaining Windows data sources.
 static int eventOffset = 0, eventKind;
 static const W *logNames[] = {L"System", L"Application"};
-static W *graphNames[] = {L"Block", L"Braille", L"ASCII"};
 static W iniName[128] = L"Carbon";
 
+static Words_g nativeText(const W *s) {
+    Words_g out = {0};
+    if (s)
+        lstrcpynW((W *)out.units_g.e, s, N(out.units_g.e));
+    return out;
+}
 static int pageRows(void) {
     return max(1, Ht - 6);
 }
@@ -365,14 +370,44 @@ void setting_row(gs_i32 option, sl_u8 name, sl_u8 data, sl_u8 hint) {
     switch (option) {
     case 0: text = iniName; break;
     case 9: text = resolvedFace; break;
-    case 1: text = graphNames[graphmode]; break;
-    case 2: fmt(value, L"%d seconds", span); break;
-    case 3: fmt(value, L"%d px", fontSize); break;
     default: decodeText(value, N(value), data); break;
     }
     Row *r = info(label, text);
     r->ref = option;
     cell(r, 2, shortcut);
+}
+Words_g system_value(gs_i32 index) {
+    switch (index) {
+    case 0: return nativeText(osBuild);
+    case 3: return nativeText(metricval[7]);
+    case 4: return nativeText(cpuEstimate());
+    case 5: return nativeText(cpuZone >= 0 ? zonesACPI[cpuZone].name : NULL);
+    case 6: return nativeText(metricval[6]);
+    case 7: return nativeText(gpuTemperature());
+    default: return nativeText(NULL);
+    }
+}
+void system_line(sl_u8 name, Words_g data, gs_i32 tone) {
+    W label[64];
+    decodeText(label, N(label), name);
+    info(label, (W *)data.units_g.e)->valueTone = tone;
+}
+void system_name(gs_i32 index, sl_u8 name) {
+    W label[64];
+    decodeText(label, N(label), name);
+    if (index == -2)
+        info(label, cpuName);
+    else if (index == -1)
+        info(label, display);
+    else if ((unsigned)index < (unsigned)nb)
+        info(label, batteryText[index]);
+}
+DiskSpace_g system_space(gs_i32 letter) {
+    W root[] = {(W)letter, L':', L'\\', 0};
+    ULARGE_INTEGER total, avail;
+    if (GetDriveTypeW(root) == DRIVE_FIXED && GetDiskFreeSpaceExW(root, &avail, &total, NULL))
+        return (DiskSpace_g){total.QuadPart, avail.QuadPart, true};
+    return (DiskSpace_g){0};
 }
 static void tabdata(void) {
     nrows = 0;
@@ -404,42 +439,10 @@ static void tabdata(void) {
     case 7:
         connections();
         break;
-    case 8: {
-        W s[256];
-        fmt(s, L"Windows x64   /   Build %ls", osBuild);
-        info(L"Operating system", s);
-        info(L"CPU", cpuName);
-        fmt(s, L"%lu", sys.dwNumberOfProcessors);
-        info(L"Logical processors", s);
-        HR(s, ramTotal);
-        info(L"Usable physical memory", s);
-        info(L"Graphics adapter", display);
-        info(L"Uptime", metricval[7]);
-        if (cpuZone >= 0) {
-            fmt(s, L"%ls    /    ACPI %ls", cpuEstimate(), zonesACPI[cpuZone].name);
-            info(L"CPU temp (estimate)", s)->valueTone = temperatureTone(zonesACPI[cpuZone].current);
-        } else
-            info(L"ACPI thermal zone", metricval[6]);
-        info(L"GPU temperature", gpuTemperature());
-        each (i, nb) {
-            fmt(s, L"Battery pack %d", i + 1);
-            info(s, batteryText[i]);
-        }
-        for (W c = L'A'; c <= L'Z'; c++) {
-            W root[] = {c, L':', L'\\', 0};
-            if (GetDriveTypeW(root) != DRIVE_FIXED)
-                continue;
-            ULARGE_INTEGER total, avail;
-            if (GetDiskFreeSpaceExW(root, &avail, &total, NULL)) {
-                W a[40], b[40];
-                HR(a, avail.QuadPart);
-                HR(b, total.QuadPart);
-                fmt(s, L"%ls available of %ls", a, b);
-                info(root, s);
-            }
-        }
+    case 8:
+        system_rows(sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
+                    cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
         break;
-    }
     case 9:
         events();
         break;

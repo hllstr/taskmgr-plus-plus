@@ -73,12 +73,7 @@ gs_i64 perf_cell(gs_i64 row, gs_i64 side) {
 
 // No borrowed native strings cross a call. The adapters return flat records
 // from the generated header, never pointers into rolling format buffers.
-static Words_g nativeText(const W *s) {
-    Words_g out = {0};
-    if (s)
-        lstrcpynW((W *)out.units_g.e, s, N(out.units_g.e));
-    return out;
-}
+
 Words_g literal_text(sl_u8 input) {
     Words_g out = {0};
     if (input.len)

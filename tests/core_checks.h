@@ -1,6 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
+    {
+        // Typed UI transitions and storage boundaries. No live actions or clipboard.
+        Screen_g screen = {.page_g = 0, .selected_g = 123, .cursor_g = 4, .first_g = 1, .hold_g = 99};
+        HitContext_g input = {.count_g = 10, .pages_g = PAGE_COUNT, .columns_g = 10, .visible_g = 8};
+        Dispatch_g hitMem = route_hit(screen, 73, input);
+        CHECK(hitMem.route_g.tag == Route_g_Regroup_g_k && hitMem.state_g.column_g == 3);
+        CHECK(hitMem.state_g.descending_g && !hitMem.state_g.selected_g && !hitMem.state_g.hold_g);
+        CHECK(route_hit(hitMem.state_g, 70, input).route_g.tag == Route_g_Regroup_g_k);
+        CHECK(route_hit(screen, 5, input).route_g.tag == Route_g_Frozen_g_k);
+        CHECK(route_hit(screen, 1010, input).route_g.tag == Route_g_Ignore_g_k);
+        input.popup_g = true;
+        CHECK(route_hit(screen, 73, input).route_g.tag == Route_g_Dismiss_g_k);
+        CHECK(route_hit(screen, 30009, input).value_g == 9);
+        CHECK(!switch_page(screen, -1, PAGE_COUNT).valid_g);
+        CHECK(switch_page(screen, 9, PAGE_COUNT).state_g.descending_g);
+        CHECK(switch_page(screen, ABOUT, PAGE_COUNT).report_g);
+        CHECK(!hold_expired(100, 101, true) && hold_expired(100, 100, false));
+        CHECK(popup_choice(REDUCE_REVIEW, 0, false).tag == PopupChoice_g_Ignore_g_k);
+        CHECK(popup_choice(TASK_REVIEW, 1, false).tag == PopupChoice_g_Task_g_k);
+        CHECK(inspect_view(STATISTICS, 16, false, true, false).map_g);
+        CHECK(!inspect_view(ABOUT, 16, false, false, false).resample_g);
+        gs_u32 cells[12] = {0};
+        sl_u32 canvas = {cells + 1, 10};
+        clear_cells(canvas, 5, -2, -1, 10, 4, 2);
+        CHECK(!cells[0] && !cells[11] && cells[1] == 0x20020 && cells[10] == 0x20020);
+        W lineInput[] = L"X\tYZ12";
+        text_cells(canvas, 5, -1, 0, 5, 8, (sl_u16){(gs_u16 *)lineInput, 6});
+        CHECK(cells[1] == 0x80020 && cells[2] == 0x80059 && cells[4] == 0x82026 && !cells[0]);
+        ModuleBytes_g item = {.priv_g = 2048, .shareable_g = 1024};
+        item.name_g.e[0] = 0x03a9;
+        ResidentBytes_g reportBytes = {.valid_g = true, .priv_g = 2048, .total_g = 3072, .shareable_g = 1024};
+        HeapBreakdown_g heap = {0};
+        W copied[256] = L"unchanged";
+        CHECK(!serialize_report((sl_u16){(gs_u16 *)copied, 2}, &reportBytes, &heap, (sl_ModuleBytes_g){&item, 1},
+                                nativeText(APP_VERSION), false, false, true));
+        CHECK(!wcscmp(copied, L"unchanged"));
+        CHECK(serialize_report((sl_u16){(gs_u16 *)copied, N(copied)}, &reportBytes, &heap,
+                               (sl_ModuleBytes_g){&item, 1}, nativeText(APP_VERSION), false, false, true));
+        CHECK(wcsstr(copied, L"\u03a9\t2\t1\t3\r\n"));
+        CHECK(!serialize_report((sl_u16){(gs_u16 *)copied, N(copied)}, &reportBytes, &heap,
+                                (sl_ModuleBytes_g){NULL, 0}, nativeText(APP_VERSION), false, true, false));
+    }
     Sample_g samples[3] = {{.pid_g = 301, .start_g = 170}, {.pid_g = 777, .start_g = 180},
                            {.pid_g = 404, .start_g = 190}};
     sl_Sample_g snapshot = {samples, 3};

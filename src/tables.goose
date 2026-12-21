@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import model;
+import dashboard;
+import details;
 import navigation;
 
 // All page layouts are defined here, including pages backed by Windows
@@ -30,9 +32,9 @@ fn toggle_text(value: bool) -> u8[:] { if value { "On" } else { "Off" } }
 export fn settings_rows(p: Preferences, automatic: bool, tracing: bool) {
     setting_row(0, "Theme", "", "Ctrl+T  Next theme");
     setting_row(9, "Typeface", "", if automatic { "Auto    /    Next font" } else { "Next font" });
-    setting_row(3, "Font size", "", "Ctrl +/-  Zoom    Ctrl+0  Reset");
-    setting_row(1, "Graph style", "", "Next style");
-    setting_row(2, "History window", "", "Next time range");
+    setting_row(3, "Font size", str(p.font, " px"), "Ctrl +/-  Zoom    Ctrl+0  Reset");
+    setting_row(1, "Graph style", match p.style { 0 => "Block", 1 => "Braille", _ => "ASCII" }, "Next style");
+    setting_row(2, "History window", str(p.seconds, " seconds"), "Next time range");
     setting_row(4, "Resource heatmap", toggle_text(p.heat), "Toggle cell colors");
     setting_row(10, "Auto freeze", toggle_text(p.freeze), "Hold row order during input");
     setting_row(11, "Process highlights", toggle_text(p.highlights), "+ New    - Exited    ! Spike");
@@ -123,5 +125,35 @@ export fn session_totals(rows: Record[:], samples: const Sample[:]) {
         rows[i].text[3] = format_number(rows[i].val[3] as u32);
         rows[i].text[4] = format_percent(rows[i].val[4]);
         rows[i].text[5] = format_bytes(rows[i].val[5], false);
+    }
+}
+
+extern fn system_value(index: i32) -> Words;
+extern fn system_line(name: const u8[:], data: Words, tone: i32);
+extern fn system_name(index: i32, label: const u8[:]);
+struct DiskSpace { total: u64, available: u64, present: bool }
+extern fn system_space(letter: i32) -> DiskSpace;
+export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degrees: f64) {
+    system_line("Operating system", join_text(literal_text("Windows x64   /   Build "), system_value(0)), 0);
+    system_name(-2, "CPU");
+    system_line("Logical processors", digits(logical), 0);
+    system_line("Usable physical memory", human_size(total, false), 0);
+    system_name(-1, "Graphics adapter");
+    system_line("Uptime", system_value(3), 0);
+    if estimate {
+        let temp = join_text(suffix(system_value(4), "    /    ACPI "), system_value(5));
+        system_line("CPU temp (estimate)", temp, thermal_tone(degrees));
+    } else { system_line("ACPI thermal zone", system_value(6), 0); }
+    system_line("GPU temperature", system_value(7), 0);
+    for i in packs { system_name(i, str("Battery pack ", i + 1)); }
+    for i in 26 {
+        let letter = 'A' + i as i32;
+        let disk = system_space(letter);
+        if !disk.present { continue; }
+        let free = suffix(human_size(disk.available, false), " available of ");
+        var name: u8[>..] = [];
+        name.push(letter as u8);
+        format(name, ":\\");
+        system_line(name, join_text(free, human_size(disk.total, false)), 0);
     }
 }
