@@ -2,8 +2,6 @@
 // Process view data and the remaining Windows data sources.
 static int eventOffset = 0, eventKind;
 static const W *logNames[] = {L"System", L"Application"};
-static const W *stateSvc[] = {L"Unknown", L"Stopped",  L"Starting", L"Stopping",
-                              L"Running", L"Resuming", L"Pausing",  L"Paused"};
 static W *graphNames[] = {L"Block", L"Braille", L"ASCII"};
 static W iniName[128] = L"Carbon";
 
@@ -106,12 +104,6 @@ gs_i32 process_path(gs_i32 index) {
     return put(h && QueryFullProcessImageNameW(h, 0, path, &size) ? path : NA);
 }
 static void processData(void) {
-    if (!page)
-        columns("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend", 31, 16,
-                9, 13, 12, 12, 9, 20, 16, 22);
-    else
-        columns("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
-                32, 10, 9, 15, 17, 11, 15, 15, 15, 14, 10, 85);
     bool grouped = !page && !sortcol;
     // Each header needs at least two members. Commit address space lazily.
     int bound = grouped ? min(MAXR, count + count / 2) : count;
@@ -144,13 +136,7 @@ static int readStatus(int type, const W *name) {
         return 0;
     return record[0] == 2 ? 1 : -1;
 }
-static void startupStatus(Row *r) {
-    int s = readStatus(r->ref, value(r, 0));
-    r->val[1] = s;
-    cell(r, 1, s == 1 ? L"Enabled" : s == -1 ? L"Disabled" : L"Registered");
-}
 static void startupData(void) {
-    columns("Startup item|Status|Scope|Command", 32, 14, 20, 110);
     const W *path = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     each (k, 3) {
         HKEY h, base = k ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
@@ -166,9 +152,7 @@ static void startupData(void) {
                 continue;
             cmd[b / 2] = 0;
             Row *r = appendRow(uid(name, 3 + k), name);
-            r->ref = k;
-            startupStatus(r);
-            cell(r, 2, k == 2 ? L"Machine (32-bit)" : k ? L"Machine" : L"User");
+            startup_row((Record_g *)r, k, readStatus(k, name));
             cell(r, 3, cmd);
         }
         RegCloseKey(h);
@@ -188,9 +172,7 @@ static void startupData(void) {
                 !_wcsicmp(data.cFileName, L"desktop.ini"))
                 continue;
             Row *r = appendRow(uid(data.cFileName, 20 + k), data.cFileName);
-            r->ref = 3 + k;
-            startupStatus(r);
-            cell(r, 2, k ? L"All users folder" : L"User folder");
+            startup_row((Record_g *)r, 3 + k, readStatus(3 + k, data.cFileName));
             printcol(r, 3, 0, L"%ls\\%ls", path2, data.cFileName);
         } while (FindNextFileW(h, &data));
         FindClose(h);
@@ -198,10 +180,6 @@ static void startupData(void) {
     copy(emptymessage, L"No startup apps found.");
 }
 static void connections(void) {
-    columns("Process|PID|Protocol|Local endpoint|Remote endpoint|State", 32, 9, 11, 29, 30, 16);
-    const W *states[] = {L"-",           L"Closed",     L"Listening",  L"SYN sent",   L"SYN recv",
-                         L"Established", L"FIN wait 1", L"FIN wait 2", L"Close wait", L"Closing",
-                         L"Last ACK",    L"Time wait",  L"Delete"};
     each (t, 4) {
         bool tcp = t < 2, v6 = t % 2;
         int af = v6 ? AF_INET6 : AF_INET;
@@ -261,18 +239,14 @@ static void connections(void) {
                 fmt(remote, v6 ? L"[%ls]:%u" : L"%ls:%u", addr, ntohs((USHORT)rp));
             }
             Row *row = appendRow(uid(remote, uid(local, pid * 4 + t)), a >= 0 ? pr[a].name : L"System");
-            row->pid = pid;
-            printcol(row, 1, pid, L"%lu", pid);
-            cell(row, 2, t == 0 ? L"TCP4" : t == 1 ? L"TCP6" : t == 2 ? L"UDP4" : L"UDP6");
+            connection_row((Record_g *)row, pid, t, state);
             cell(row, 3, local);
             cell(row, 4, remote);
-            cell(row, 5, states[min(12u, state)]);
         }
         free(buf);
     }
 }
 static void services(void) {
-    columns("Service|Status|PID|Display name", 32, 14, 10, 80);
     SC_HANDLE sc = OpenSCManagerW(NULL, NULL, SC_MANAGER_ENUMERATE_SERVICE);
     if (!sc) {
         copy(emptymessage, L"Access denied. Services unavailable.");
@@ -289,11 +263,8 @@ static void services(void) {
             each (i, n) {
                 ENUM_SERVICE_STATUS_PROCESSW *z = data + i;
                 Row *r = appendRow(uid(z->lpServiceName, 9), z->lpServiceName);
-                r->ref = (int)z->ServiceStatusProcess.dwCurrentState;
-                cell(r, 1, stateSvc[CLAMP(r->ref, 0, 7)]);
-                r->pid = z->ServiceStatusProcess.dwProcessId;
-                if (r->pid)
-                    printcol(r, 2, r->pid, L"%lu", r->pid);
+                service_row((Record_g *)r, z->ServiceStatusProcess.dwCurrentState,
+                            z->ServiceStatusProcess.dwProcessId);
                 cell(r, 3, z->lpDisplayName);
             }
             if (ok || !n)
@@ -302,8 +273,11 @@ static void services(void) {
     free(data);
     CloseServiceHandle(sc);
 }
+gs_i64 process_session(gs_u32 pid) {
+    DWORD id;
+    return ProcessIdToSessionId(pid, &id) ? (gs_i64)id : -1;
+}
 static void users(void) {
-    columns("User|Session|State|Processes|CPU|Memory|Station", 32, 11, 16, 13, 10, 16, 24);
     WTS_SESSION_INFOW *sessions = NULL;
     DWORD n = 0;
     if (!WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &sessions, &n))
@@ -315,31 +289,14 @@ static void users(void) {
         Row *r = appendRow((U)s + 1, name && *name ? name : L"System");
         if (name)
             WTSFreeMemory(name);
-        printcol(r, 1, s, L"%lu", s);
-        cell(r, 2,
-             sessions[i].State == WTSActive         ? L"Active"
-             : sessions[i].State == WTSDisconnected ? L"Disconnected"
-                                                    : L"Other");
-        double cpu = 0, m = 0;
-        int num = 0;
-        each (j, count) {
-            DWORD k;
-            if (ProcessIdToSessionId(pr[j].pid, &k) && k == s) {
-                num++;
-                cpu += max(0., pr[j].cpu);
-                m += max(0., pr[j].mem);
-            }
-        }
-        printcol(r, 3, num, L"%d", num);
-        printcol(r, 4, cpu, L"%.1f%%", cpu);
-        bytescol(r, 5, m, false);
+        session_row((Record_g *)r, s, sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected);
         cell(r, 6, sessions[i].pWinStationName);
     }
     WTSFreeMemory(sessions);
+    session_totals(RECORDS, SAMPLES);
 }
 static int eventLevel, eventHours;
 static void events(void) {
-    columns("Time (local)|Level|Event ID|Source|Log", 30, 14, 12, 50, 22);
     W filter[200];
     fmt(filter, L"*[System[%ls%ls%ls]]",
         eventLevel == 1   ? L"Level<=2"
@@ -373,10 +330,7 @@ static void events(void) {
                 fmt(date, L"%04d-%02d-%02d  %02d:%02d:%02d", ts.wYear, ts.wMonth, ts.wDay, ts.wHour,
                     ts.wMinute, ts.wSecond);
                 Row *r = appendRow(data[EvtSystemEventRecordId].UInt64Val, date);
-                r->val[0] = (double)r->key;
-                int l = data[EvtSystemLevel].ByteVal;
-                cell(r, 1, l == 1 ? L"Critical" : l == 2 ? L"Error" : l == 3 ? L"Warning" : L"Information");
-                printcol(r, 2, data[EvtSystemEventID].UInt16Val, L"%u", data[EvtSystemEventID].UInt16Val);
+                event_row((Record_g *)r, data[EvtSystemLevel].ByteVal, data[EvtSystemEventID].UInt16Val);
                 cell(r, 3, data[EvtSystemProviderName].StringVal);
                 cell(r, 4, logNames[eventKind]);
             }
@@ -387,48 +341,42 @@ static void events(void) {
         EvtClose(context);
     EvtClose(result);
 }
-static void settings(void) {
-    columns("Setting|Value|Action or shortcut", 26, 22, 36);
-    W buf[60];
-    info(L"Theme", iniName);
-    info(L"Typeface", resolvedFace);
-    fmt(buf, L"%d px", fontSize);
-    info(L"Font size", buf);
-    info(L"Graph style", graphNames[graphmode]);
-    fmt(buf, L"%d seconds", span);
-    info(L"History window", buf);
-    info(L"Resource heatmap", heat ? L"On" : L"Off");
-    info(L"Auto freeze", autoFreeze ? L"On" : L"Off");
-    info(L"Process highlights", highlights ? L"On" : L"Off");
-    info(L"Adaptive refresh", adaptive ? L"On" : L"Off");
-    info(L"Process disk / net", ownedSession ? L"ETW active" : L"Off");
-    info(L"Open portable folder", L"Explorer");
-    info(L"Restore defaults", L"Carbon");
-    info(L"Save settings", L"config.ini");
-    const int actions[] = {0, 9, 3, 1, 2, 4, 10, 11, 12, 8, 7, 6, 5};
-    each (row, nrows) {
-        int i = actions[row];
-        rows[row].ref = i;
-        cell(rows + row, 2,
-             i == 0    ? L"Ctrl+T  Next theme"
-             : i == 3  ? L"Ctrl +/-  Zoom    Ctrl+0  Reset"
-             : i == 1  ? L"Next style"
-             : i == 2  ? L"Next time range"
-             : i == 4  ? L"Toggle cell colors"
-             : i == 5  ? L"Next to Taskmgr++.exe"
-             : i == 6  ? L"Preview defaults"
-             : i == 7  ? L"Show files"
-             : i == 10 ? L"Hold row order during input"
-             : i == 11 ? L"+ New    - Exited    ! Spike"
-             : i == 12 ? L"250 ms / 1 s / 2 s / 5 s"
-             : i == 9  ? (faceIndex ? L"Next font" : L"Auto    /    Next font")
-                       : L"Session only    /    May need admin");
+void table_schema(sl_u8 labels, sl_i32 sizes) {
+    W names[600];
+    decodeText(names, N(names), labels);
+    if (sizes.len > 0 && sizes.len <= N(((Row *)0)->text))
+        schema(names, sizes.data, (int)sizes.len);
+}
+gs_i32 format_seconds(gs_f64 seconds) {
+    W value[48];
+    fmt(value, L"%.2f s", seconds);
+    return put(value);
+}
+static Preferences_g currentPreferences(void) {
+    return (Preferences_g){graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
+}
+void setting_row(gs_i32 option, sl_u8 name, sl_u8 data, sl_u8 hint) {
+    W label[64], value[64], shortcut[96];
+    decodeText(label, N(label), name);
+    decodeText(shortcut, N(shortcut), hint);
+    const W *text = value;
+    switch (option) {
+    case 0: text = iniName; break;
+    case 9: text = resolvedFace; break;
+    case 1: text = graphNames[graphmode]; break;
+    case 2: fmt(value, L"%d seconds", span); break;
+    case 3: fmt(value, L"%d px", fontSize); break;
+    default: decodeText(value, N(value), data); break;
     }
+    Row *r = info(label, text);
+    r->ref = option;
+    cell(r, 2, shortcut);
 }
 static void tabdata(void) {
     nrows = 0;
     used = 1;
     copy(emptymessage, L"No matches");
+    table_layout(page);
     switch (page) {
     case 0:
     case 5:
@@ -436,19 +384,11 @@ static void tabdata(void) {
         MEMSTEP("processData");
         break;
     case 1:
-        columns("Hardware", 30);
         break;
     case 2:
-        columns("App (since launch)|Running|CPU time|Peak RAM*|I/O read|I/O write", 32, 11, 14, 14, 15, 15);
-        each (i, nu) {
-            Usage *a = usage + i;
-            Row *r = appendRow(i + 1, a->name);
-            printcol(r, 1, a->running, L"%d", a->running);
-            printcol(r, 2, (double)a->ticks, L"%.2f s", a->ticks / 1e7);
-            bytescol(r, 3, a->peak, false);
-            bytescol(r, 4, a->rd, false);
-            bytescol(r, 5, a->wr, false);
-        }
+        each (i, nu)
+            appendRow(i + 1, usage[i].name);
+        history_rows(RECORDS, SLICE(Totals, usage, nu));
         break;
     case 3:
         startupData();
@@ -463,7 +403,6 @@ static void tabdata(void) {
         connections();
         break;
     case 8: {
-        columns("System|Value", 32, 84);
         W s[256];
         fmt(s, L"Windows x64   /   Build %ls", osBuild);
         info(L"Operating system", s);
@@ -504,10 +443,9 @@ static void tabdata(void) {
         break;
     case STATISTICS:
     case ABOUT:
-        columns("Taskmgr++", 30);
         break;
     case 10:
-        settings();
+        settings_rows(currentPreferences(), faceIndex == 0, ownedSession);
         break;
     }
     if (page != 0 && page != 5 && query[0])

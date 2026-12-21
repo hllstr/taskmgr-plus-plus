@@ -432,8 +432,7 @@ static void changeService(int cmd) {
     refresh = true;
 }
 static void updatePreferences(int id) {
-    Preferences_g current = {graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
-    Preferences_g next = preferences(current, id);
+    Preferences_g next = preferences(currentPreferences(), id);
     graphmode = next.style_g;
     span = next.seconds_g;
     fontSize = next.font_g;

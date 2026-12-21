@@ -259,8 +259,7 @@ static void hit(int id, bool twice) {
         return;
     }
     if (id == 10) {
-        top = (int)((long long)CLAMP(cy - 4, 0, pageRows() - 1) * max(0, nv - pageRows()) /
-                    max(1, pageRows() - 1));
+        top = scroll_thumb(cy, pageRows(), nv);
         return;
     }
     if (id == 12) {
@@ -379,56 +378,32 @@ static void inputKey(int k) {
     changed = true;
     bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
     if (overlay) {
-        if (k == VK_ESCAPE) {
-            clearPopup();
-            return;
-        }
-        if (noteLimit && (k == VK_PRIOR || k == VK_NEXT || k == VK_HOME || k == VK_END ||
-                          (no <= 1 && (k == VK_UP || k == VK_DOWN)))) {
-            int step = k == VK_HOME    ? -noteLimit
-                       : k == VK_END   ? noteLimit
-                       : k == VK_PRIOR ? -notePage
-                       : k == VK_NEXT  ? notePage
-                       : k == VK_UP    ? -1
-                                       : 1;
-            noteOffset = CLAMP(noteOffset + step, 0, noteLimit);
-            return;
-        }
-        if (overlay == REDUCE_REVIEW && k == VK_SPACE) {
-            if (choice >= 2)
-                choose();
-            return;
-        }
-        if (k == VK_RETURN) {
-            choose();
-            return;
-        }
-        if (k == VK_UP)
-            choice--;
-        if (k == VK_DOWN)
-            choice++;
-        if (k == VK_PRIOR)
-            choice -= onscreen;
-        if (k == VK_NEXT)
-            choice += onscreen;
-        if (k == VK_HOME)
-            choice = 0;
-        if (k == VK_END)
-            choice = no - 1;
-        if (k == VK_BACK && entry[0]) {
+        DialogInput_g input = {noteLimit, noteOffset, notePage, no, onscreen, choice,
+                               overlay == REDUCE_REVIEW, overlay == SEARCH || overlay == PALETTE ||
+                               overlay == RUN, entry[0] != 0};
+        DialogKey_g key = dialog_key(k, ctrl, input);
+        switch (key.tag) {
+        case DialogKey_g_Dismiss_g_k: clearPopup(); return;
+        case DialogKey_g_Choose_g_k: choose(); return;
+        case DialogKey_g_Stay_g_k: return;
+        case DialogKey_g_Note_g_k: noteOffset = key.u.v_Note_g.offset_g; return;
+        case DialogKey_g_Select_g_k: choice = key.u.v_Select_g.index_g; break;
+        case DialogKey_g_Edit_g_k:
             entry[wcslen(entry) - 1] = 0;
             choice = baseopt = 0;
-        }
-        if (ctrl && k == 'V' && (overlay == SEARCH || overlay == PALETTE || overlay == RUN) &&
-            OpenClipboard(win)) {
-            HANDLE m = GetClipboardData(CF_UNICODETEXT);
-            W *s = m ? GlobalLock(m) : NULL;
-            if (s) {
-                copy(entry, s);
-                entry[wcscspn(entry, L"\n\r")] = 0;
-                GlobalUnlock(m);
+            break;
+        case DialogKey_g_Paste_g_k:
+            if (OpenClipboard(win)) {
+                HANDLE m = GetClipboardData(CF_UNICODETEXT);
+                W *s = m ? GlobalLock(m) : NULL;
+                if (s) {
+                    copy(entry, s);
+                    entry[wcscspn(entry, L"\n\r")] = 0;
+                    GlobalUnlock(m);
+                }
+                CloseClipboard();
             }
-            CloseClipboard();
+            break;
         }
         findOptions();
         return;
@@ -666,26 +641,24 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_MOUSEWHEEL: {
-        scrollrem += GET_WHEEL_DELTA_WPARAM(wp);
-        int steps = scrollrem / WHEEL_DELTA;
-        scrollrem -= steps * WHEEL_DELTA;
-        if (overlay && noteLimit) {
-            noteOffset = CLAMP(noteOffset - 3 * steps, 0, noteLimit);
-        } else if (overlay) {
-            choice -= steps;
-            findOptions();
-        } else if (page == 1 && detail >= 0 && !mini)
-            hwScroll(-steps * 3);
-        else if (onReport() && !mini)
-            reportScroll(-steps * 3);
-        else if (steps && (GET_KEYSTATE_WPARAM(wp) & MK_SHIFT))
-            hit(steps > 0 ? 8 : 9, false);
-        else if (!mini) {
-            if (steps)
+        Wheel_g wheel = wheel_input(scrollrem + GET_WHEEL_DELTA_WPARAM(wp), WHEEL_DELTA,
+                                    GET_KEYSTATE_WPARAM(wp) & MK_SHIFT ? 1 : 0, overlay != 0, noteLimit != 0,
+                                    page == 1 && detail >= 0, onReport(), mini);
+        scrollrem = wheel.carry_g;
+        int delta = wheel.delta_g;
+        switch (wheel.target_g.tag) {
+        case WheelTarget_g_Note_g_k: noteOffset = CLAMP(noteOffset + delta, 0, noteLimit); break;
+        case WheelTarget_g_Choices_g_k: choice += delta; findOptions(); break;
+        case WheelTarget_g_Hardware_g_k: hwScroll(delta); break;
+        case WheelTarget_g_Report_g_k: reportScroll(delta); break;
+        case WheelTarget_g_Horizontal_g_k: hit(delta, false); break;
+        case WheelTarget_g_Table_g_k:
+            if (delta)
                 interact(lastInput);
-            top -= steps * 3;
+            top += delta;
             clampView();
-            wheelPending = steps != 0;
+            wheelPending = delta != 0;
+            break;
         }
         changed = true;
         return 0;
@@ -699,60 +672,52 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         cx = GET_X_LPARAM(lp) / cw;
         cy = GET_Y_LPARAM(lp) / ch;
         int k = hitAt(cx, cy);
-        if (!overlay && (k == 10 || (k >= 1000 && k < 30000)) && msg != WM_MOUSEMOVE)
+        Row *row = k >= 1000 && k < 30000 ? at(k - 1000) : NULL;
+        Pointer_g state = {k, pressed, hot, page, overlay != 0, dragscroll, mini, row && row->child >= 0,
+                           row ? row->key : 0, targetKey};
+        PointerAction_g a = pointer_action(state, msg == WM_MOUSEMOVE, msg == WM_RBUTTONDOWN,
+                                           msg == WM_RBUTTONUP, msg == WM_LBUTTONDBLCLK, msg == WM_LBUTTONDOWN);
+        if (a.interact_g)
             interact(lastInput);
-        if (msg == WM_RBUTTONDOWN)
-            return 0;
-        if (msg == WM_MOUSEMOVE) {
-            if (dragscroll) {
-                hit(10, false);
-                return 0;
-            }
-            if (hot != k) {
-                hot = k;
-                if (k >= 30000)
-                    choice = k - 30000;
-                changed = true;
-                TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, h, 0};
-                TrackMouseEvent(&track);
-            }
-            return 0;
+        switch (a.gesture_g.tag) {
+        case Gesture_g_Drag_g_k: hit(10, false); break;
+        case Gesture_g_Hover_g_k: {
+            hot = k;
+            if (a.index_g >= 0)
+                choice = a.index_g;
+            changed = true;
+            TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, h, 0};
+            TrackMouseEvent(&track);
+            break;
         }
-        if (msg == WM_RBUTTONUP) {
-            if (overlay) {
-                clearPopup();
-                return 0;
-            }
-            if (k >= 1000) {
-                cur = k - 1000;
+        case Gesture_g_Dismiss_g_k: clearPopup(); break;
+        case Gesture_g_Context_g_k:
+            if (a.index_g >= 0) {
+                cur = a.index_g;
                 reveal();
             }
-            if (!mini)
+            if (a.click_g)
                 menuOpen(MENU, cx, cy);
-            return 0;
-        }
-        if (msg == WM_LBUTTONDBLCLK) {
-            if (k >= 1000 && k < 30000 && at(k - 1000) && at(k - 1000)->child >= 0 && page != 10)
-                hit(k, true);
-            return 0;
-        }
-        if (msg == WM_LBUTTONDOWN) {
+            break;
+        case Gesture_g_Activate_g_k: hit(k, true); break;
+        case Gesture_g_Capture_g_k:
             changed = true;
             pressed = k;
-            dragscroll = k == 10;
+            dragscroll = a.click_g;
+            if (a.remember_g)
+                targetKey = state.current_g;
             SetCapture(h);
-            if (k >= 1000 && k < 30000)
-                targetKey = at(k - 1000) ? at(k - 1000)->key : 0;
             if (dragscroll)
                 hit(k, false);
-            return 0;
+            break;
+        case Gesture_g_Release_g_k:
+            pressed = 0;
+            dragscroll = false;
+            ReleaseCapture();
+            if (a.click_g)
+                hit(k, false);
+            break;
         }
-        int down = pressed;
-        pressed = 0;
-        dragscroll = false;
-        ReleaseCapture();
-        if (k == down && (k < 1000 || k >= 30000 || targetKey == (at(k - 1000) ? at(k - 1000)->key : 0)))
-            hit(k, false);
         return 0;
     }
     case WM_MOUSELEAVE:

@@ -76,6 +76,52 @@ static void coreChecks(void) {
     Scroll_g down = scroll_plan(-1, 9, 10, 2);
     CHECK(up.kept_g == 3 && up.width_g == 6 && down.kept_g == 3);
     CHECK(!scroll_plan(4, 9, 10, 2).kept_g && !scroll_plan(1, 3, 10, 2).kept_g);
+    Wheel_g fractional = wheel_input(55, 120, false, false, false, false, false, false);
+    CHECK(fractional.carry_g == 55 && fractional.delta_g == 0);
+    Wheel_g wheel = wheel_input(fractional.carry_g + 70, 120, false, false, false, false, false, false);
+    CHECK(wheel.target_g.tag == WheelTarget_g_Table_g_k && wheel.delta_g == -3 && wheel.carry_g == 5);
+    CHECK(wheel_input(-240, 120, true, true, true, true, true, false).target_g.tag == WheelTarget_g_Note_g_k);
+    CHECK(wheel_input(-120, 120, true, false, false, false, false, false).delta_g == 9);
+    CHECK(scroll_thumb(3, 20, 200) == 0 && scroll_thumb(25, 20, 200) == 180 && !scroll_thumb(1, 1, 3));
+    DialogInput_g dialog = {.limit_g = 20, .offset_g = 4, .height_g = 10, .options_g = 1};
+    CHECK(dialog_key(VK_PRIOR, false, dialog).u.v_Note_g.offset_g == 0);
+    CHECK(dialog_key(VK_DOWN, false, dialog).u.v_Note_g.offset_g == 5);
+    dialog.reduction_g = true;
+    CHECK(dialog_key(VK_SPACE, false, dialog).tag == DialogKey_g_Stay_g_k);
+    dialog.cursor_g = 2;
+    CHECK(dialog_key(VK_SPACE, false, dialog).tag == DialogKey_g_Choose_g_k);
+    Pointer_g click = {.region_g = 1007, .prev_g = 1007, .current_g = 123, .captured_g = 456};
+    CHECK(!pointer_action(click, false, false, false, false, false).click_g);
+    click.captured_g = 123;
+    CHECK(pointer_action(click, false, false, false, false, false).click_g);
+    CHECK(pointer_action(click, false, false, true, false, false).index_g == 7);
+    CHECK(pointer_action(click, false, false, false, true, false).gesture_g.tag == Gesture_g_Ignore_g_k);
+    click.selectable_g = true;
+    CHECK(pointer_action(click, false, false, false, true, false).gesture_g.tag == Gesture_g_Activate_g_k);
+
+    // The model writes offsets only. Restore the arena cursor after these isolated rows.
+    int cursorBefore = used;
+    Record_g row = {0};
+    service_row(&row, 4, 123);
+    CHECK(!wcscmp(arena + row.text_g.e[1], L"Running") && row.val_g.e[2] == 123);
+    event_row(&row, 3, 65535);
+    CHECK(!wcscmp(arena + row.text_g.e[1], L"Warning") && row.val_g.e[2] == 65535);
+    connection_row(&row, 1000, 1, 2);
+    CHECK(!wcscmp(arena + row.text_g.e[2], L"TCP6") && !wcscmp(arena + row.text_g.e[5], L"Listening"));
+    startup_row(&row, 2, -1);
+    CHECK(!wcscmp(arena + row.text_g.e[1], L"Disabled") && row.ref_g == 2);
+    history_rows((sl_Record_g){&row, 1}, history);
+    CHECK(row.val_g.e[2] == totals[0].ticks_g && row.val_g.e[4] == totals[0].rd_g);
+    DWORD session;
+    if (ProcessIdToSessionId(GetCurrentProcessId(), &session)) {
+        session_row(&row, session, true, false);
+        Sample_g self = {.pid_g = GetCurrentProcessId(), .cpu_g = 2.75, .mem_g = 365};
+        session_totals((sl_Record_g){&row, 1}, (sl_Sample_g){&self, 1});
+        CHECK(row.val_g.e[3] == 1 && row.val_g.e[4] == 2.75 && row.val_g.e[5] == 365);
+        session_totals((sl_Record_g){&row, 1}, (sl_Sample_g){NULL, 0});
+        CHECK(!row.val_g.e[3] && !row.val_g.e[4] && !row.val_g.e[5]);
+    }
+    used = cursorBefore;
     gs_u32 grid[90];
     each (i, N(grid))
         grid[i] = i;
