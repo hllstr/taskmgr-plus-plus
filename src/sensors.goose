@@ -103,17 +103,23 @@ fn counter_index(s: const u16[:], first: i64, strict: bool) -> i64 {
 }
 fn bounded_percent(n: f64) -> f64 { if n < 0.0 { 0.0 } else if n > 100.0 { 100.0 } else { n } }
 export fn core_reading(cores: f64[:], id: const u16[:], value: f64) {
+    update_core(cores, id, value);
+}
+fn update_core(cores: f64[:], id: const u16[:], value: f64) {
     let start = after_last(id, 44);
     if start == 0 { return; }
     let i = counter_index(id, start, false);
     if i >= 0 && i < cores.len { cores[i] = bounded_percent(value); }
 }
 export fn disk_index(s: const u16[:], aggregate: i32) -> i32 {
+    drive_slot(s, aggregate)
+}
+fn drive_slot(s: const u16[:], aggregate: i32) -> i32 {
     if label_matches(s, "_total") { return aggregate; }
     let n = counter_index(s, 0, true);
     if n >= 0 && n < aggregate { n as i32 } else { -1 }
 }
-export fn disk_reading(disks: Drive[:], i: i32, name: const u16[:], kind: i32, value: f64) {
+fn disk_reading(disks: Drive[:], i: i32, name: const u16[:], kind: i32, value: f64) {
     if i < 0 || i >= disks.len { return; }
     copy_label(disks[i].name[..], name);
     if kind == 7 { disks[i].active = bounded_percent(100.0 - value); }
@@ -123,6 +129,10 @@ export fn disk_reading(disks: Drive[:], i: i32, name: const u16[:], kind: i32, v
 
 struct EngineName { units: u16[28] }
 export fn gpu_reading(samples: Sample[:], loads: f64[:], names: EngineName[:],
+                      previous: f64, s: const u16[:], value: f64) -> f64 {
+    update_engine(samples, loads, names, previous, s, value)
+}
+fn update_engine(samples: Sample[:], loads: f64[:], names: EngineName[:],
                       previous: f64, s: const u16[:], value: f64) -> f64 {
     let engine = token_end(s, "_eng_");
     let label = token_end(s, "_engtype_");
@@ -166,20 +176,60 @@ export fn legacy_private(samples: Sample[:], pid: u32, value: f64, highlights: b
     samples[index].priv = true;
 }
 
-// Collect a complete pair from one provider. A fallback starts with a fresh
-// baseline and never publishes a rate using different providers at each end.
-extern fn read_perflib(thermal: bool) -> bool;
-extern fn read_registry(thermal: bool, first: bool) -> bool;
-extern fn read_pdh() -> bool;
-extern fn leave_perflib();
-extern fn switch_to_pdh();
-export fn collect_counters(raw: bool, v2: bool, inventory: bool, thermal: bool) -> bool {
-    if !raw { return read_pdh(); }
-    if inventory && v2 {
-        if read_perflib(thermal) { return true; }
-        leave_perflib();
-        if read_registry(true, true) { return false; }
-    } else if inventory && read_registry(thermal, false) { return true; }
-    switch_to_pdh();
-    false
+// Each step returns to the host before parsing a provider buffer. Discard
+// the first replacement frame so that rates never cross a provider change.
+enum CounterStep { Perflib, Registry, Baseline, Pdh, Switch, Publish, Skip }
+export fn counter_start(raw: bool, v2: bool, inventory: bool) -> CounterStep {
+    if !raw { CounterStep.Pdh } else if !inventory { CounterStep.Switch }
+    else if v2 { CounterStep.Perflib } else { CounterStep.Registry }
+}
+export fn counter_next(step: CounterStep, ok: bool) -> CounterStep {
+    match step {
+        Perflib => if ok { CounterStep.Publish } else { CounterStep.Baseline },
+        Registry => if ok { CounterStep.Publish } else { CounterStep.Switch },
+        Baseline => if ok { CounterStep.Skip } else { CounterStep.Switch },
+        Pdh => if ok { CounterStep.Publish } else { CounterStep.Skip },
+        _ => CounterStep.Skip
+    }
+}
+struct Interval { elapsed: f64, seconds: f64 }
+export fn sensor_interval(first: u64, last: u64, a: u64, b: u64, hz: u64, prior: u64) -> Interval {
+    let dt = if last > first { (last - first) as f64 } else { 0.0 };
+    let seconds = if hz != 0 && prior == hz && b > a { (b - a) as f64 / hz } else { 0.0 };
+    Interval { dt, seconds }
+}
+struct SensorSums { gpu: f64, shared: f64, dedicated: f64, disk: f64, read: f64, write: f64, zone: f64 }
+fn accumulate_counter(prev: f64, v: f64) -> f64 {
+    if prev < 0.0 { v } else { prev + v }
+}
+export fn sensor_input(samples: Sample[:], loads: f64[:], names: EngineName[:], cores: f64[:],
+                       disks: Drive[:], current: SensorSums, kind: i32, id: const u16[:], value: f64) -> SensorSums {
+    var result = current;
+    result.zone = -1000.0;
+    if kind == 2 { result.gpu = update_engine(samples, loads, names, current.gpu, id, value); }
+    else if kind == 3 { result.shared = accumulate_counter(current.shared, value); }
+    else if kind == 4 { result.dedicated = accumulate_counter(current.dedicated, value); }
+    else if kind == 5 { update_core(cores, id, value); }
+    else if kind >= 7 && kind <= 9 && disks.len != 0 {
+        let total = (disks.len - 1) as i32;
+        let i = drive_slot(id, total);
+        disk_reading(disks, i, id, kind, value);
+        if i == total {
+            result.disk = disks[i].active;
+            result.read = disks[i].read;
+            result.write = disks[i].write;
+        }
+    } else if kind == 10 && value > 180.0 && value < 500.0 { result.zone = value - 273.15; }
+    result
+}
+struct DevicePlan { due: bool, mask: u32, next: u64 }
+export fn device_plan(index: i32, tick: u64, deadline: u64, prior: u32, disks: const Drive[:]) -> DevicePlan {
+    var mask = prior;
+    if index == 3 {
+        mask = 0;
+        for d, i in disks { if i < 32 && d.name[0] != 0 { mask |= 1 << i; } }
+    }
+    if prior == mask && tick < deadline { return DevicePlan { false, mask, deadline }; }
+    let delay: u64 = match index { 4 => 5000, 3 => 15000, _ => 60000 };
+    DevicePlan { true, mask, tick + delay }
 }

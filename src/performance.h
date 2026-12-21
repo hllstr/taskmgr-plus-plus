@@ -103,7 +103,7 @@ TrimSummary_g trim_data(void) {
 }
 Adapter_g adapter_data(void) {
     return (Adapter_g){nativeText(gpuInfo.name), nativeText(gpuInfo.version), nativeText(gpuInfo.date),
-                       nativeText(gpuInfo.mode), nativeText(gpuTemperature()), sysGpu, dedicated, shared,
+                       nativeText(gpuInfo.mode), nativeText(gpuValue), sysGpu, dedicated, shared,
                        (double)gpuInfo.local, (double)gpuInfo.shared, gpuInfo.valid};
 }
 Engine_g engine_data(gs_i32 index) {
@@ -157,7 +157,7 @@ Battery_g battery_data(gs_i32 i) {
                        s->Voltage && s->Voltage != BATTERY_UNKNOWN_VOLTAGE, (ULONG)s->Rate != BATTERY_UNKNOWN_RATE};
 }
 Thermal_g thermal_data(void) {
-    return (Thermal_g){nativeText(cpuEstimate()), nativeText(metricval[6]), nativeText(gpuTemperature()),
+    return (Thermal_g){nativeText(cpuEstimate()), nativeText(metricval[6]), nativeText(gpuValue),
                        graphZone, cpuZone};
 }
 ZoneData_g zone_data(gs_i32 i) {

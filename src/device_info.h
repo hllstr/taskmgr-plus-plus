@@ -162,11 +162,11 @@ static U nextGpuTemp;
 static const W *gpuTemperature(void) {
     // Only requested on the GPU, Thermal or System info screens. No persistent
     // handle, extra thread, elevated privileges or third-party driver.
-    static W value[24] = NA;
+    W *value = gpuValue;
     if (now < nextGpuTemp)
         return value;
     nextGpuTemp = now + gpu_delay(0, false, 0);
-    copy(value, NA);
+    copy(gpuValue, NA);
     DISPLAY_DEVICEW d = {sizeof(d)};
     UINT version = 0;
     if (!primaryDisplay(&d) || !displayQuery(d.DeviceName, 13, &version, sizeof(version)) || version < 2400)
@@ -175,7 +175,7 @@ static const W *gpuTemperature(void) {
     bool ok = displayQuery(d.DeviceName, 62, &p, sizeof(p)); // KMTQAITYPE_ADAPTERPERFDATA
     U retry = gpu_delay(version, ok, p.temperature);
     if (retry == 2000)
-        fmt(value, L"%.1f °C", p.temperature / 10.);
+        fmt(gpuValue, L"%.1f °C", p.temperature / 10.);
     nextGpuTemp = now + retry;
     return value;
 }
@@ -365,19 +365,14 @@ static void readSystem(void) {
 static U nextInfo[8];
 static DWORD lastDiskMask;
 static void deviceInfo(void) {
-    DWORD mask = 0;
-    if (detail == 3) {
-        each (i, ALL_DISKS)
-            if (drives[i].name[0])
-                mask |= 1u << i;
-        if (mask != lastDiskMask) {
-            lastDiskMask = mask;
-            nextInfo[3] = 0;
-        }
-    }
-    if (now < nextInfo[detail])
+    if (detail == 2 || detail == 6)
+        gpuTemperature();
+    DevicePlan_g plan = device_plan(detail, now, nextInfo[detail], lastDiskMask,
+                                    SLICE(Drive, drives, ALL_DISKS));
+    lastDiskMask = plan.mask_g;
+    nextInfo[detail] = plan.next_g;
+    if (!plan.due_g)
         return;
-    nextInfo[detail] = now + (detail == 4 ? 5000 : detail == 3 ? 15000 : 60000);
     if (detail == 0 || detail == 1)
         readFirmware();
     if (detail == 2)

@@ -361,8 +361,8 @@ static bool rawInit(void) {
 // Match consecutive instances by their full names, even if the provider has
 // reordered them. A new instance needs a baseline before its first rate.
 static void rawPublish(const RawFrame *a, const RawFrame *b, bool thermal) {
-    double dt = b->stamp > a->stamp ? (double)(b->stamp - a->stamp) : 0.;
-    double seconds = b->ticks > a->ticks && b->hz == a->hz ? (double)(b->ticks - a->ticks) / b->hz : 0.;
+    Interval_g interval = sensor_interval(a->stamp, b->stamp, a->ticks, b->ticks, b->hz, a->hz);
+    double dt = interval.elapsed_g, seconds = interval.seconds_g;
     each (k, R_TEMP + thermal) {
         const RawTable *table = &b->table[k];
         each (i, table->count) {

@@ -343,7 +343,7 @@ Words_g system_value(gs_i32 index) {
     case 4: return nativeText(cpuEstimate());
     case 5: return nativeText(cpuZone >= 0 ? zonesACPI[cpuZone].name : NULL);
     case 6: return nativeText(metricval[6]);
-    case 7: return nativeText(gpuTemperature());
+    case 7: return nativeText(gpuValue);
     default: return nativeText(NULL);
     }
 }
@@ -387,6 +387,7 @@ static void tabdata(void) {
         connections();
         break;
     case 8:
+        gpuTemperature();
         system_rows(sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
                     cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
         break;

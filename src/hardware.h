@@ -94,6 +94,7 @@ static const W *cpuEstimate(void) {
     fmt(value, L"~%.0f °C", zonesACPI[cpuZone].current);
     return value;
 }
+static W gpuValue[24] = NA;
 static const W *gpuTemperature(void);
 static void observeZone(const W *name, double c) {
     if (!name)

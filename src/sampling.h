@@ -474,57 +474,48 @@ static void sensorValue(int k, const W *s, double v) {
     if (!s || !isfinite(v))
         return;
     _Static_assert(sizeof(engineName[0]) == sizeof(EngineName_g), "GPU engine label");
-    switch (k) {
-    case 2:
-        sysGpu = gpu_reading(SAMPLES, (sl_f64){engineLoad, N(engineLoad)},
-                             SLICE(EngineName, engineName, N(engineName)), sysGpu, wideSpan(s), v);
-        break;
-    case 3: shared = max(0., shared) + v; break;
-    case 4: dedicated = max(0., dedicated) + v; break;
-    case 5: core_reading((sl_f64){cores, N(cores)}, wideSpan(s), v); break;
-    case 7: case 8: case 9: {
-        int i = diskIndex(s);
-        disk_reading(SLICE(Drive, drives, N(drives)), i, wideSpan(s), k, v);
-        if (i == ALL_DISKS) {
-            diskPct = drives[i].active;
-            drate = drives[i].read;
-            dwrite = drives[i].write;
-        }
-        break;
-    }
-    case 10:
-        if (v > 180 && v < 500)
-            observeZone(s, v - 273.15);
-        break;
-    }
+    SensorSums_g state = {sysGpu, shared, dedicated, diskPct, drate, dwrite};
+    state = sensor_input(SAMPLES, (sl_f64){engineLoad, N(engineLoad)}, SLICE(EngineName, engineName, N(engineName)),
+                         (sl_f64){cores, N(cores)}, SLICE(Drive, drives, N(drives)), state, k, wideSpan(s), v);
+    sysGpu = state.gpu_g;
+    shared = state.shared_g;
+    dedicated = state.dedicated_g;
+    diskPct = state.disk_g;
+    drate = state.read_g;
+    dwrite = state.write_g;
+    if (state.zone_g > -1000)
+        observeZone(s, state.zone_g);
 }
 #include "raw.h"
 static void initCounters(void) {
     if (!nativeInventory || !rawInit())
         initPdh();
 }
-uint8_t read_perflib(uint8_t thermal) {
-    return v2Read(&rawFrame[1 - rawLast], thermal);
-}
-uint8_t read_registry(uint8_t thermal, uint8_t firstSample) {
-    return rawRead(&rawFrame[firstSample ? rawLast : 1 - rawLast], thermal);
-}
-uint8_t read_pdh(void) {
-    return q && !api_PdhCollectQueryData(q);
-}
-void leave_perflib(void) {
-    v2Stop();
-}
-void switch_to_pdh(void) {
-    rawClose();
-    initPdh();
+static bool collectCounters(bool thermal) {
+    CounterStep_g step = counter_start(rawOn, v2Active, nativeInventory);
+    for (;;) {
+        bool ok;
+        switch (step.tag) {
+        case CounterStep_g_Perflib_g_k: ok = v2Read(&rawFrame[1 - rawLast], thermal); break;
+        case CounterStep_g_Registry_g_k: ok = rawRead(&rawFrame[1 - rawLast], thermal); break;
+        case CounterStep_g_Baseline_g_k:
+            v2Stop();
+            ok = rawRead(&rawFrame[rawLast], true);
+            break;
+        case CounterStep_g_Pdh_g_k: ok = q && !api_PdhCollectQueryData(q); break;
+        case CounterStep_g_Switch_g_k: rawClose(); initPdh(); return false;
+        case CounterStep_g_Publish_g_k: return true;
+        default: return false;
+        }
+        step = counter_next(step, ok);
+    }
 }
 static void slowCounters(void) {
     static U nextThermal;
     bool sampleTemp = sample_thermal(adaptive, page, now, nextThermal, rawOn || thermalQ);
     if (sampleTemp)
         beginThermalSample();
-    if (!collect_counters(rawOn, v2Active, nativeInventory, sampleTemp))
+    if (!collectCounters(sampleTemp))
         return;
     begin_gpu(SAMPLES, nativeInventory, highlights);
 
