@@ -32,7 +32,7 @@ static int labMeasure(FILE *out, const char *scenario) {
     metricsUI();
     paintGrid();
     labStep("Statistics");
-    toggleOther();
+    inspectView(18);
     paintGrid();
     U n = 0;
     for (unsigned i = 0; i < labSlots; i++)
@@ -49,7 +49,7 @@ static int labMeasure(FILE *out, const char *scenario) {
             fprintf(out, "%s,%s,%llu,%d,%llu,%llu\n", scenario, s->name, s->bytes, s->count, s->lg, s->all);
     }
     fflush(out);
-    toggleOther();
+    inspectView(18);
     return !other.canSum || n != other.busy || !other.valid || labErrors;
 }
 static int labScenario(void) {

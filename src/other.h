@@ -15,19 +15,6 @@ enum {
     O_UNKNOWN,
     O_COUNT
 };
-static const W *const otherLabel[O_COUNT] = {
-    L"Busy blocks",   L"Mixed blocks",    L"Free blocks",  L"Heap structure", L"Buffer edges",
-    L"Other heaps *", L"Worker stacks *", L"Mapped pages", L"Sampler",        L"Unclassified"};
-static const W *const otherNote[O_COUNT] = {L"Allocated blocks only",
-                                            L"Allocated and free blocks",
-                                            L"Free blocks only",
-                                            L"Heap without block details",
-                                            L"Partial buffer pages",
-                                            L"Secondary heap address",
-                                            L"Memory above a guard page",
-                                            L"Private pages in mapped views",
-                                            L"Working set query buffer",
-                                            L"No reliable match"};
 typedef struct {
     uintptr_t addr;
     DWORD busy, idle, last;
@@ -193,7 +180,6 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
     }
     other.valid = true;
 }
-static W otherText[10][112];
 static void describeOther(void) {
     heap_report((HeapBreakdown_g *)&other, resident.priv);
 }

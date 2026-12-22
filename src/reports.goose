@@ -7,8 +7,56 @@ import details;
 
 // All labels, totals and clipboard fields are derived from the same captured
 // observations. No Windows query is made while laying out the report.
-extern fn report_value(index: i32, value: Words);
-extern fn report_word(index: i32) -> Words;
+var report_fields: Words[70] = [default<Words>(); 70];
+fn report_value(index: i32, value: Words) {
+    if index >= 0 && index < report_fields.len { report_fields[index] = value; }
+}
+fn report_word(index: i32) -> Words {
+    if index >= 0 && index < report_fields.len { return report_fields[index]; }
+    match index {
+        70 => literal_text("Busy blocks"),
+        71 => literal_text("Mixed blocks"),
+        72 => literal_text("Free blocks"),
+        73 => literal_text("Heap structure"),
+        74 => literal_text("Buffer edges"),
+        75 => literal_text("Other heaps *"),
+        76 => literal_text("Worker stacks *"),
+        77 => literal_text("Mapped pages"),
+        78 => literal_text("Sampler"),
+        79 => literal_text("Unclassified"),
+        80 => literal_text("Process records"),
+        81 => literal_text("Rows & text"),
+        82 => literal_text("App history"),
+        83 => literal_text("Display grids"),
+        84 => literal_text("Sensor buffers"),
+        85 => literal_text("App image"),
+        86 => literal_text("DLLs & images"),
+        87 => literal_text("UI thread stack"),
+        88 => literal_text("Other private"),
+        90 => literal_text("CPU"),
+        91 => literal_text("CPU time"),
+        92 => literal_text("GPU"),
+        93 => literal_text("Threads"),
+        94 => literal_text("Handles"),
+        95 => literal_text("GDI / USER"),
+        96 => literal_text("I/O read"),
+        97 => literal_text("I/O write"),
+        98 => literal_text("Page faults"),
+        100 => literal_text("Allocated blocks only"),
+        101 => literal_text("Allocated and free blocks"),
+        102 => literal_text("Free blocks only"),
+        103 => literal_text("Heap without block details"),
+        104 => literal_text("Partial buffer pages"),
+        105 => literal_text("Secondary heap address"),
+        106 => literal_text("Memory above a guard page"),
+        107 => literal_text("Private pages in mapped views"),
+        108 => literal_text("Working set query buffer"),
+        109 => literal_text("No reliable match"),
+        _ => default<Words>()
+    }
+}
+export fn report_label(index: i32) -> Words { report_word(index) }
+
 struct SelfSample {
     second: u64, pid: u32, faults: u32, working: u64, commit: u64, peak: u64,
     cpu: f64, gpu: f64, ticks: u64, read: f64, write: f64, threads: u32,
@@ -259,4 +307,26 @@ export fn report_work(page: i32, view: Inspector, tick: u64, last: u64, requeste
                                        view.mode == ReportMode.Other) { ReportWork.Capture } else { ReportWork.Retain },
         _ => ReportWork.Retain
     }
+}
+
+struct ReportSession {
+    view: Inspector, offset: i32, requested: bool, captured: u64
+}
+export fn new_report() -> ReportSession { ReportSession { inspect_start(), 0, true, 0 } }
+export fn report_command(state: ReportSession&, page: i32, action: i32) -> ReportEffect {
+    let change = inspect_view(page, action, state.view);
+    if change.effect != ReportEffect.Ignore {
+        state.offset = 0;
+        state.view = change.view;
+        if change.effect == ReportEffect.Sample { state.requested = true; }
+    }
+    change.effect
+}
+export fn report_tick(state: ReportSession&, page: i32, tick: u64) -> ReportWork {
+    let work = report_work(page, state.view, tick, state.captured, state.requested);
+    if work == ReportWork.Capture {
+        state.captured = tick;
+        state.requested = false;
+    }
+    work
 }

@@ -183,16 +183,16 @@ static void dispatchInput(Dispatch_g d, bool twice) {
     case Route_g_Close_g_k: PostMessageW(win, WM_CLOSE, 0, 0); return;
     case Route_g_Command_g_k: action(d.route_g.u.v_Command_g.id_g); return;
     case Route_g_Licenses_g_k: showLicenses(); return;
-    case Route_g_Map_g_k: toggleMap(); return;
-    case Route_g_Other_g_k: toggleOther(); return;
-    case Route_g_SortMap_g_k: sortMap(); return;
+    case Route_g_Map_g_k: inspectView(16); return;
+    case Route_g_Other_g_k: inspectView(18); return;
+    case Route_g_SortMap_g_k: inspectView(17); return;
     case Route_g_Refresh_g_k:
         if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Hardware_g_k)
             nextGpuTemp = 0;
         if (desk.page_g == 1 && desk.detail_g >= 0)
             nextInfo[desk.detail_g] = 0;
         if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Report_g_k)
-            requestSample = true;
+            reportState.requested_g = true;
         return;
     case Route_g_CopyReport_g_k: copyReport(); return;
     case Route_g_RejectFreeze_g_k: toast(L"Freeze is for tables."); return;

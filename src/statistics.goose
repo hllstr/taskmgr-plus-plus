@@ -147,3 +147,15 @@ export fn report_offset(total: i32, height: i32, offset: i32, step: i32) -> i32 
     let n = (offset as i64) + step;
     if total <= visible || n < 0 { 0 } else if n > total - visible { total - visible } else { n as i32 }
 }
+
+// Never publish a partial page scan as a complete working set.
+export fn complete_resident(r: ResidentBytes&, pages: u64, size: u32) -> bool {
+    var attributed: u64 = 0;
+    for bytes in r.bytes {
+        if bytes > r.priv - attributed { r.valid = false; return false; }
+        attributed += bytes;
+    }
+    r.valid = size != 0 && pages > 0 && r.total / size == pages && r.total % size == 0 &&
+              attributed == r.priv && r.priv <= r.total && r.shareable == r.total - r.priv;
+    r.valid
+}

@@ -69,12 +69,12 @@ static void licenseChecks(void) {
         bool developer = true;
         each (k, 6)
             developer &= front[6 * Wd + sw + 27 + k].u == L"hllstr"[k];
-        CHECK(developer && !wcscmp(selfText[50], L"hllstr"));
+        CHECK(developer && !wcscmp((W *)report_label(50).units_g.e, L"hllstr"));
         if (small)
             snapshot("about-small.bmp");
         inputKey(VK_END);
         paintGrid();
-        int link = hitAt(sw + 5, 3 + 19 - reportOffset);
+        int link = hitAt(sw + 5, 3 + 19 - reportState.offset_g);
         CHECK(reportRows() == 20 && link == 19);
         if (!small)
             hit(link, false);
@@ -570,8 +570,8 @@ static int captureStatistics(void) {
     int samples = 0;
     while (GetTickCount64() - start < 65000) {
         housekeeping();
-        if (sampleTime != prior) {
-            prior = sampleTime;
+        if (reportState.captured_g != prior) {
+            prior = reportState.captured_g;
             U total = 0;
             each (i, MEM_CLASSES)
                 total += resident.bytes[i];
@@ -780,14 +780,14 @@ static int run_checks(void) {
         if (i == STATISTICS) {
             snapshot("statistics.bmp");
             CHECK(reportRows() == 20 && !wcsstr(statline, L"target"));
-            CHECK(wcsstr(selfText[5], L"% of total") && wcsstr(selfText[6], L"% of total"));
+            CHECK(wcsstr((W *)report_label(5).units_g.e, L"% of total") && wcsstr((W *)report_label(6).units_g.e, L"% of total"));
             CHECK(resident.valid && resident.priv && resident.total == resident.priv + resident.shareable);
             U sum = 0;
             each (k, MEM_CLASSES)
                 sum += resident.bytes[k];
             CHECK(sum == resident.priv);
             CHECK(resident.bytes[MEM_PROCESSES] > 0 && resident.bytes[MEM_ROWS] > 0);
-            CHECK(resident_point(sampleTime / 1000, 0) == resident.priv && selfScale >= resident.priv);
+            CHECK(resident_point(reportState.captured_g / 1000, 0) == resident.priv && selfScale >= resident.priv);
             fprintf(report, "Statistics private=%.3f total=%.3f MiB\n", resident.priv / MIB,
                     resident.total / MIB);
             CHECK(hitAt(45, Ht - 1) == 16);
@@ -797,7 +797,7 @@ static int run_checks(void) {
             CHECK(otherVisible() && !mapVisible() && other.valid);
             U otherSum = 0;
             each (g, O_COUNT) {
-                fprintf(report, "Group %d %ls %llu KiB\n", g, otherLabel[g], other.bytes[g] / 1024);
+                fprintf(report, "Group %d %ls %llu KiB\n", g, (W *)report_label(70 + g).units_g.e, other.bytes[g] / 1024);
                 otherSum += other.bytes[g];
             }
             CHECK(otherSum == resident.bytes[MEM_OTHER] && otherSum == other.total);
@@ -810,15 +810,15 @@ static int run_checks(void) {
                 "Other live %llu KiB of private %llu KiB. Default %llu KiB. Segments %u walked=%d sum=%d\n",
                 other.total / 1024, resident.priv / 1024, other.defaultBytes / 1024, other.regions,
                 other.walked, other.canSum);
-            fprintf(report, "Detail %ls / %ls\n", otherText[5], otherText[6]);
+            fprintf(report, "Detail %ls / %ls\n", (W *)report_label(65).units_g.e, (W *)report_label(66).units_g.e);
             CHECK(reportRows() == 21);
             snapshot("other-private.bmp");
-            U frozen = sampleTime;
+            U frozen = reportState.captured_g;
             paintGrid();
-            CHECK(frozen == sampleTime);
+            CHECK(frozen == reportState.captured_g);
             inputKey(VK_F5);
             paintGrid();
-            CHECK(otherVisible() && other.valid && !requestSample);
+            CHECK(otherVisible() && other.valid && !reportState.requested_g);
             inputKey(VK_ESCAPE);
             paintGrid();
             CHECK(!otherVisible() && !mapVisible());
@@ -837,31 +837,31 @@ static int run_checks(void) {
                 if (k > 0 && compareMap(&memoryMap[k - 1], &memoryMap[k]) > 0)
                     sorted = false;
             }
-            CHECK(sorted && !inspection.private_only_g);
+            CHECK(sorted && !reportState.view_g.private_only_g);
             CHECK(privateSum == resident.priv && shareableSum == resident.shareable);
             fprintf(report, "Map rows=%d private=%llu shareable=%llu total=%llu\n", mapCount, privateSum,
                     shareableSum, resident.total);
-            U snap = sampleTime;
+            U snap = reportState.captured_g;
             inputKey('S');
             paintGrid();
-            CHECK(inspection.private_only_g && sampleTime == snap);
+            CHECK(reportState.view_g.private_only_g && reportState.captured_g == snap);
             inputKey(VK_END);
             paintGrid();
-            CHECK(reportOffset == reportMax());
+            CHECK(reportState.offset_g == reportMax());
             inputKey(VK_HOME);
             paintGrid();
-            CHECK(reportOffset == 0);
+            CHECK(reportState.offset_g == 0);
             inputKey(VK_F5);
-            CHECK(requestSample);
+            CHECK(reportState.requested_g);
             paintGrid();
-            CHECK(!requestSample && resident.valid && mapVisible());
+            CHECK(!reportState.requested_g && resident.valid && mapVisible());
             inputKey(VK_ESCAPE);
             paintGrid();
             CHECK(!mapVisible() && desk.page_g == STATISTICS);
-            U beforeMini = sampleTime;
+            U beforeMini = reportState.captured_g;
             changeMini();
             paintGrid();
-            CHECK(mini && sampleTime == beforeMini);
+            CHECK(mini && reportState.captured_g == beforeMini);
             changeMini();
             paintGrid();
             int savedW = Wd, savedH = Ht;
@@ -872,7 +872,7 @@ static int run_checks(void) {
                 CHECK(hitAt(2, 15) == 32 && hitAt(2, 14) == 31);
                 inputKey(VK_END);
                 paintGrid();
-                CHECK(reportOffset > 0 && reportOffset == reportMax());
+                CHECK(reportState.offset_g > 0 && reportState.offset_g == reportMax());
                 inputKey(VK_HOME);
                 Wd = savedW;
                 Ht = savedH;
@@ -880,7 +880,7 @@ static int run_checks(void) {
             }
             inputKey(VK_RETURN);
             paintGrid();
-            CHECK(desk.page_g == ABOUT && wcsstr(selfText[36], APP_VERSION));
+            CHECK(desk.page_g == ABOUT && wcsstr((W *)report_label(36).units_g.e, APP_VERSION));
             inputKey(VK_RETURN);
             paintGrid();
             CHECK(desk.page_g == STATISTICS && !mapVisible());

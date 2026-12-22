@@ -108,7 +108,7 @@ static void writeStatus(void) {
     Row *item = desk.page_g == 3 ? selected() : NULL;
     Footer_g data = {desk.page_g, nv, pids, threadcount, nm, refreshMs, prefs.seconds_g, prefs.style_g,
                      item ? (int)item->val[1] : -1, eventKind, eventLevel, eventHours, eventOffset,
-                     hwOffset, hwVisible, hwCount, reportOffset, Ht, reportRows(), desk.frozen_g, desk.hold_g != 0,
+                     hwOffset, hwVisible, hwCount, reportState.offset_g, Ht, reportRows(), desk.frozen_g, desk.hold_g != 0,
                      desk.detail_g >= 0, resident.valid && (!otherVisible() || other.valid), mapVisible(), otherVisible(),
                      reportMax() > 0};
     Words_g line = status_text(data, nativeText(metricval[7]));
@@ -170,8 +170,8 @@ static void paintGrid(void) {
                             prefs.style_g, prefs.seconds_g, IsZoomed(win), sw, desk.frozen_g, desk.panel_g, (I)ramTotal, hwOffset,
                             hwCount, hwPlot, hwVisible, cpu_graph(), thermalColors, plan.button_g, now,
                             cpuZone >= 0 ? zonesACPI[cpuZone].current : -1, cpuZone >= 0, *query != 0,
-                            prefs.highlights_g, prefs.heat_g, folds, reportOffset, reportRows(), selfScale, sampleTime / 1000,
-                            mapVisible(), inspection.private_only_g, otherVisible()};
+                            prefs.highlights_g, prefs.heat_g, folds, reportState.offset_g, reportRows(), selfScale, reportState.captured_g / 1000,
+                            mapVisible(), reportState.view_g.private_only_g, otherVisible()};
     nz = render_grid(Wd, Ht, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), state,
                      RECORDS, INTS(views, nv), (sl_u16){(gs_u16 *)arena, used}, INTS(widths, ncol),
                      KEYS(marks, nm), KEYS(collapsed, ncollapsed), DEPARTED, INTS(ngroup, N(ngroup)),

@@ -13,12 +13,6 @@ enum {
     MEM_OTHER,
     MEM_CLASSES
 };
-static const W *const memoryLabels[MEM_CLASSES] = {
-    L"Process records", L"Rows & text",   L"App history",     L"Display grids", L"Sensor buffers",
-    L"App image",       L"DLLs & images", L"UI thread stack", L"Other private"};
-static const W *const activityLabels[9] = {L"CPU",      L"CPU time",  L"GPU",
-                                           L"Threads",  L"Handles",   L"GDI / USER",
-                                           L"I/O read", L"I/O write", L"Page faults"};
 #define MIB 1048576.
 typedef struct {
     U total, priv, shareable, bytes[MEM_CLASSES];
@@ -30,8 +24,7 @@ ABI_FIELD(Resident, ResidentBytes, bytes);
 ABI_FIELD(Resident, ResidentBytes, valid);
 _Static_assert(MEM_MODULES == 6 && MEM_CLASSES == 9, "statistics.goose categories");
 static Resident resident;
-static U selfScale, sampleTime;
-static W selfText[54][96];
+static U selfScale;
 // Memory map is an on-demand snapshot. Keep labels short and omit paths.
 // The last slot groups overflow so every page always contributes exactly once.
 typedef struct {
@@ -46,9 +39,9 @@ ABI_FIELD(MapEntry, ModuleBytes, name);
 static MapEntry memoryMap[192];
 _Static_assert(N(memoryMap) <= 256, "PageOwner index width");
 static int mapCount;
-static Inspector_g inspection;
-static bool mapVisible(void) { return inspection.mode_g.tag == ReportMode_g_Map_g_k; }
-static bool otherVisible(void) { return inspection.mode_g.tag == ReportMode_g_Other_g_k; }
+static ReportSession_g reportState;
+static bool mapVisible(void) { return reportState.view_g.mode_g.tag == ReportMode_g_Map_g_k; }
+static bool otherVisible(void) { return reportState.view_g.mode_g.tag == ReportMode_g_Other_g_k; }
 static int mapSlot(HMODULE base) {
     for (int i = MEM_CLASSES; i < mapCount; i++)
         if (memoryMap[i].base == base)
@@ -75,7 +68,7 @@ uint8_t module_before(sl_u16 a, sl_u16 b) {
 // Independent reference ordering for the verifier.
 static int compareMap(const void *a, const void *b) {
     const MapEntry *x = a, *y = b;
-    U first = x->priv + (inspection.private_only_g ? 0 : x->shareable), second = y->priv + (inspection.private_only_g ? 0 : y->shareable);
+    U first = x->priv + (reportState.view_g.private_only_g ? 0 : x->shareable), second = y->priv + (reportState.view_g.private_only_g ? 0 : y->shareable);
     if (first != second)
         return first > second ? -1 : 1;
     return _wcsicmp(x->name, y->name);
@@ -85,24 +78,21 @@ static void prepareMap(void) {
     mapCount = MEM_CLASSES;
     each (i, MEM_CLASSES) {
         memoryMap[i] = (MapEntry){0};
-        copy(memoryMap[i].name, memoryLabels[i]);
+        Words_g label = report_label(80 + i);
+        copy(memoryMap[i].name, (W *)label.units_g.e);
     }
     copy(memoryMap[MEM_MODULES].name, L"Remaining images");
     copy(memoryMap[MEM_GLOBALS].name, L"Taskmgr++.exe");
     copy(memoryMap[MEM_OTHER].name, L"Heap, mappings & other");
 }
 static void finishMap(void) {
-    mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), inspection.private_only_g);
+    mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), reportState.view_g.private_only_g);
 }
 
 
-static int reportOffset;
-static bool requestSample;
 #include "other.h"
 static void enterReport(void) {
-    inspection = inspect_start();
-    reportOffset = 0;
-    requestSample = true;
+    reportState = new_report();
 }
 static int reportRows(void) {
     return report_rows(desk.page_g == STATISTICS, mapVisible(), otherVisible(), mapCount);
@@ -111,7 +101,7 @@ static int reportMax(void) {
     return report_offset(reportRows(), Ht, 0, INT_MAX);
 }
 static void reportScroll(int delta) {
-    reportOffset = report_offset(reportRows(), Ht, reportOffset, delta);
+    reportState.offset_g = report_offset(reportRows(), Ht, reportState.offset_g, delta);
     changed = true;
 }
 enum { SPAN_LIMIT = 9 + N(rawFrame) * (1 + R_SETS) };
@@ -235,35 +225,15 @@ static bool residentSnapshot(Resident *out) {
                 other.valid = false;
             VirtualFree(detailPages, 0, MEM_RELEASE);
         }
+        bool complete = complete_resident((ResidentBytes_g *)out, ws->NumberOfEntries, sys.dwPageSize);
+        if (!complete && otherVisible())
+            other.valid = false;
         VirtualFree(ws, 0, MEM_RELEASE);
-        out->valid = true;
-        return true;
+        return complete;
     }
     return false;
 }
-void report_value(gs_i32 index, Words_g value) {
-    if ((unsigned)index < N(selfText))
-        copy(selfText[index], (W *)value.units_g.e);
-    else if (index >= 60 && index < 60 + N(otherText))
-        copy(otherText[index - 60], (W *)value.units_g.e);
-}
-Words_g report_word(gs_i32 index) {
-    if ((unsigned)index < N(selfText))
-        return nativeText(selfText[index]);
-    if (index >= 60 && index < 60 + N(otherText))
-        return nativeText(otherText[index - 60]);
-    if (index >= 70 && index < 70 + O_COUNT)
-        return nativeText(otherLabel[index - 70]);
-    if (index >= 80 && index < 80 + MEM_CLASSES)
-        return nativeText(memoryLabels[index - 80]);
-    if (index >= 100 && index < 100 + O_COUNT)
-        return nativeText(otherNote[index - 100]);
-    if (index >= 90 && index < 90 + N(activityLabels))
-        return nativeText(activityLabels[index - 90]);
-    return nativeText(NULL);
-}
 static void statisticsSample(U t) {
-    sampleTime = t;
     int me = findProc(GetCurrentProcessId());
     const Process *p = me >= 0 ? pr + me : NULL;
     HANDLE h = GetCurrentProcess();
@@ -292,12 +262,10 @@ static void statisticsSample(U t) {
 }
 static void updateReport(void) {
     U t = GetTickCount64();
-    ReportWork_g work = report_work(desk.page_g, inspection, t, sampleTime, requestSample);
-    if (work.tag == ReportWork_g_Capture_g_k) {
+    ReportWork_g work = report_tick(&reportState, desk.page_g, t);
+    if (work.tag == ReportWork_g_Capture_g_k)
         statisticsSample(t);
-        requestSample = false;
-    }
-    reportOffset = report_offset(reportRows(), Ht, reportOffset, 0);
+    reportState.offset_g = report_offset(reportRows(), Ht, reportState.offset_g, 0);
     if (work.tag != ReportWork_g_About_g_k)
         return;
     AboutInfo_g about = {Wd, Ht, dpi, prefs.font_g, refreshMs, prefs.seconds_g, prefs.style_g, GetCurrentProcessId(), count,
@@ -308,25 +276,10 @@ static void updateReport(void) {
 
 
 static void inspectView(int command) {
-    ReportChange_g change = inspect_view(desk.page_g, command, inspection);
-    if (change.effect_g.tag == ReportEffect_g_Ignore_g_k)
-        return;
-    inspection = change.view_g;
-    if (change.effect_g.tag == ReportEffect_g_Reorder_g_k)
+    ReportEffect_g effect = report_command(&reportState, desk.page_g, command);
+    if (effect.tag == ReportEffect_g_Reorder_g_k)
         finishMap();
-    if (change.effect_g.tag == ReportEffect_g_Sample_g_k)
-        requestSample = true;
-    reportOffset = 0;
-    changed = true;
-}
-static void toggleMap(void) {
-    inspectView(16);
-}
-static void toggleOther(void) {
-    inspectView(18);
-}
-static void sortMap(void) {
-    inspectView(17);
+    changed |= effect.tag != ReportEffect_g_Ignore_g_k;
 }
 static void copyReport(void) {
     size_t limit = 2400 + (mapVisible() ? (size_t)mapCount * 120 : 0);

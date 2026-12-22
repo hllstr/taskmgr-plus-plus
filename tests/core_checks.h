@@ -2,6 +2,10 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        ResidentBytes_g totals = {.total_g = 8192, .shareable_g = 4096, .priv_g = 4096};
+        CHECK(!complete_resident(&totals, 2, 4096));
+        totals.bytes_g.e[0] = 4096;
+        CHECK(complete_resident(&totals, 2, 4096) && !complete_resident(&totals, 3, 4096));
         BYTE smbios[52] = {[4] = 44, [8] = 16, [9] = 6, [10] = 3, [13] = 3, [16] = 17, [17] = 34,
                            [20] = 3, [28] = 1, [30] = 13, [34] = 26, [48] = 0x60, [49] = 9};
         FirmwareFacts_g facts = decode_smbios((sl_u8){smbios, sizeof(smbios)}, 8192);
