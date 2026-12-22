@@ -1,31 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // One-time or infrequent, read-only device queries. No WMI or helper processes.
-static struct {
-    unsigned slots, used, speed, type, form, clock, maximum;
-    U installed;
-    bool unknown;
-} firmware;
-static WORD hwWord(const BYTE *p) {
-    WORD w;
-    memcpy(&w, p, 2);
-    return w;
-}
-static unsigned hwSpeed(const BYTE *p, int len, int at, int ext) {
-    if (len < at + 2)
-        return 0;
-    WORD v = hwWord(p + at);
-    if (v != 0xffff)
-        return v;
-    DWORD d = 0;
-    if (len >= ext + 4)
-        memcpy(&d, p + ext, 4);
-    return d & 0x7fffffff;
-}
+static FirmwareFacts_g firmware;
 static void readFirmware(void) {
     memset(&firmware, 0, sizeof(firmware));
     ULONGLONG kb;
     if (GetPhysicallyInstalledSystemMemory(&kb))
-        firmware.installed = kb * 1024;
+        firmware.installed_g = kb * 1024;
     DWORD sig = 0x52534d42; // RSMB
     UINT n = GetSystemFirmwareTable(sig, 0, NULL, 0);
     if (n < 8 || n > 4 * 1024 * 1024)
@@ -33,69 +13,8 @@ static void readFirmware(void) {
     BYTE *buf = malloc(n);
     if (!buf)
         return;
-    if (GetSystemFirmwareTable(sig, 0, buf, n) == n) {
-        DWORD bytes;
-        memcpy(&bytes, buf + 4, 4);
-        WORD arrays[32];
-        int count = 0;
-        // First locate system memory arrays, then ignore video and flash devices.
-        if (bytes <= n - 8)
-            each (pass, 2) {
-                const BYTE *p = buf + 8, *end = p + bytes;
-                while (end - p >= 4 && p[0] != 127) {
-                    int len = p[1];
-                    if (len < 4 || len > end - p) {
-                        firmware.unknown = true;
-                        break;
-                    }
-                    if (!pass && p[0] == 16 && len >= 6 && p[5] == 3 && count < N(arrays))
-                        arrays[count++] = hwWord(p + 2);
-                    if (!pass && p[0] == 4 && len >= 25 && (p[24] & 0x40)) {
-                        WORD m = hwWord(p + 20), c = hwWord(p + 22);
-                        if (m != 0xffff)
-                            firmware.maximum = m;
-                        if (c != 0xffff)
-                            firmware.clock = c;
-                    }
-                    if (pass && p[0] == 17 && len >= 19) {
-                        bool system = false;
-                        each (i, count)
-                            if (arrays[i] == hwWord(p + 4))
-                                system = true;
-                        if (system) {
-                            firmware.slots++;
-                            WORD size = hwWord(p + 12);
-                            if (size == 0xffff)
-                                firmware.unknown = true;
-                            else if (size) {
-                                unsigned speed = hwSpeed(p, len, 32, 88);
-                                if (!firmware.used) {
-                                    firmware.speed = speed;
-                                    firmware.type = p[18];
-                                    firmware.form = p[14];
-                                } else {
-                                    if (firmware.speed != speed)
-                                        firmware.speed = 0;
-                                    if (firmware.type != p[18])
-                                        firmware.type = 0;
-                                    if (firmware.form != p[14])
-                                        firmware.form = 0;
-                                }
-                                firmware.used++;
-                            }
-                        }
-                    }
-                    p += len;
-                    while (end - p >= 2 && (p[0] || p[1]))
-                        p++;
-                    if (end - p < 2) {
-                        firmware.unknown = true;
-                        break;
-                    }
-                    p += 2;
-                }
-            }
-    }
+    if (GetSystemFirmwareTable(sig, 0, buf, n) == n)
+        firmware = decode_smbios((sl_u8){buf, n}, firmware.installed_g);
     free(buf);
 }
 static void regText(W *dst, int n, const W *path, const W *key) {

@@ -37,20 +37,20 @@ gs_i64 metric(gs_i64 k) {
     return (U)k < N(counters) ? counters[k] : 0;
 }
 static W memoryUsed[32];
-void publish_metric(gs_i32 k, gs_i32 value, Words_g title, Words_g description) {
-    if ((unsigned)k >= N(counters))
-        return;
-    counters[k] = value;
-    copy(metricval[k], (W *)title.units_g.e);
-    copy(summary[k], (W *)description.units_g.e);
-}
 static void metricsUI(void) {
     Dashboard_g data = {now / 1000, busy, ramPct, sysGpu, diskPct, netRx, netTx, netPeak,
                         power.BatteryLifePercent, power.ACLineStatus, nb, nphysical, sys.dwNumberOfProcessors,
                         pids, threadcount, knownZones, temp, frequency, ramUsed, ramTotal, drate, dwrite,
                         cpuZone >= 0};
-    Words_g size = update_dashboard(data, nativeText(display), nativeText(cpuEstimate()),
+    DashboardOutput_g output;
+    Words_g size = update_dashboard(&output, data, nativeText(display), nativeText(cpuEstimate()),
                                    nativeText(cpuZone >= 0 ? zoneLeaf(zonesACPI[cpuZone].name) : NULL));
+    each (i, N(counters)) {
+        const MetricText_g *m = &output.metrics_g.e[i];
+        counters[i] = m->value_g;
+        copy(metricval[i], (W *)m->label_g.units_g.e);
+        copy(summary[i], (W *)m->description_g.units_g.e);
+    }
     copy(memoryUsed, (W *)size.units_g.e);
 }
 // Only state columns can carry a status. A process name is always plain text.

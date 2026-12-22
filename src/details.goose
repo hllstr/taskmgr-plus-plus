@@ -11,7 +11,13 @@ struct Details {
     rows: DetailRow[288], lead: DetailCell[3], title: Words,
     count: i32, offset: i32, plot: i32, visible: i32, narrow: bool, tail: u8[3]
 }
-extern fn literal_text(s: const u8[:]) -> Words;
+fn literal_text(s: const u8[:]) -> Words {
+    var word = default<Words>();
+    let n = utf16_into(word.units[..word.units.len - 1], s);
+    if n < 0 || n >= word.units.len { return default<Words>(); }
+    word.units[n] = 0;
+    word
+}
 extern fn native_decimal(value: f64, places: i32, sign: bool, suffix: const u8[:]) -> Words;
 
 // Most cells have a short ASCII unit and at most two decimal places. Retain
@@ -182,7 +188,6 @@ struct Processor {
     sockets: u32, physical: u32, logical: u32, processes: u32, threads: u32, handles: u32,
     cache: u64[3], has_zone: bool, counters: bool, virt: bool
 }
-extern fn processor_data() -> Processor;
 fn ghz(n: f64) -> Words {
     if n > 0.0 { decimal_text(n / 1000.0, 2, false, " GHz") } else { unavailable() }
 }
@@ -195,8 +200,8 @@ fn core_average(mask: u64, loads: const f64[:]) -> f64 {
     }
     if samples > 0 { sum / samples } else { -1.0 }
 }
-fn cpu_details(d: Details&, loads: const f64[:], masks: const u64[:]) {
-    let p = processor_data();
+fn cpu_details(d: Details&, input: const PanelInput&, loads: const f64[:], masks: const u64[:]) {
+    let p = input.processor;
     d.title = p.name;
     summary(d, 0, "Utilization", percent(p.busy));
     summary(d, 1, "Speed", ghz(p.speed));
@@ -231,8 +236,6 @@ struct TrimSummary {
     selected: i32, trimmed: i32, previous: u64, current: u64, working_before: u64, working_after: u64,
     stopped: bool, measured: bool, before_valid: bool, after_valid: bool
 }
-extern fn memory_data() -> MemoryInfo;
-extern fn trim_data() -> TrimSummary;
 fn ram_kind(kind: u32) -> Words {
     literal_text(match kind {
         18 => "DDR", 19 => "DDR2", 24 => "DDR3", 26 => "DDR4", 29 => "LPDDR3",
@@ -242,8 +245,8 @@ fn ram_kind(kind: u32) -> Words {
 fn mib(value: f64, valid: bool, sign: bool) -> Words {
     if valid { decimal_text(value / 1048576.0, 1, sign, " MiB") } else { unavailable() }
 }
-fn memory_details(d: Details&) {
-    let m = memory_data();
+fn memory_details(d: Details&, input: const PanelInput&) {
+    let m = input.memory;
     d.title = suffix(size_text(m.total), " usable RAM");
     summary(d, 0, "In use", size_text(m.used));
     summary(d, 1, "Available", size_text(m.available));
@@ -263,7 +266,7 @@ fn memory_details(d: Details&) {
          "Slots used", slots);
     pair(d, "Memory type", ram_kind(m.kind), "Form factor",
          literal_text(match m.form { 13 => "SO-DIMM", 9 => "DIMM", 11 => "Row of chips", _ => "N/A" }));
-    let r = trim_data();
+    let r = input.trim;
     if r.selected == 0 { return; }
     let counts = join_text(suffix(digits(r.trimmed as u64), " of "), digits(r.selected as u64));
     heading(d, literal_text("Last memory trim"), suffix(counts, if r.stopped { " trimmed  /  stopped" } else { " trimmed" }));
@@ -278,11 +281,9 @@ struct Adapter {
     load: f64, dedicated: f64, shared: f64, local_limit: f64, shared_limit: f64, valid: bool
 }
 struct Engine { name: Words, load: f64 }
-extern fn adapter_data() -> Adapter;
-extern fn engine_data(index: i32) -> Engine;
 fn combined(a: f64, b: f64) -> f64 { if a >= 0.0 && b >= 0.0 { a + b } else { -1.0 } }
-fn gpu_details(d: Details&, engine_count: i32) {
-    let a = adapter_data();
+fn gpu_details(d: Details&, input: const PanelInput&, engines: const Engine[:]) {
+    let a = input.adapter;
     d.title = a.name;
     summary(d, 0, "Utilization", percent(a.load));
     summary(d, 1, "Dedicated usage", size_text(a.dedicated));
@@ -294,8 +295,8 @@ fn gpu_details(d: Details&, engine_count: i32) {
          if a.valid { size_text(a.local_limit + a.shared_limit) } else { unavailable() });
     section(d, "GPU engines", "Current load");
     var n = 0;
-    for i in engine_count {
-        let e = engine_data(i);
+    for i in engines.len {
+        let e = engines[i];
         if e.name.units[0] == 0 { continue; }
         load_cell(d, n, join_text(suffix(digits(i as u64), "  "), e.name),
                   if e.load > 100.0 { 100.0 } else { e.load });
@@ -312,8 +313,6 @@ struct Device {
     capacity: u64, total: u64, free: u64, system: bool
 }
 struct DiskTotals { active: f64, read: f64, write: f64 }
-extern fn disk_device(index: i32) -> Device;
-extern fn disk_summary() -> DiskTotals;
 fn latency(ms: f64) -> Words {
     if ms < 0.0 { unavailable() } else { decimal_text(ms, 2, false, " ms") }
 }
@@ -321,8 +320,9 @@ fn operations(n: f64) -> Words {
     if n < 0.0 { unavailable() } else { decimal_text(n, 1, false, " /s") }
 }
 fn queue_size(n: i64) -> Words { if n < 0 { unavailable() } else { digits(n as u64) } }
-fn disk_details(d: Details&, drives: const Drive[:]) {
-    let totals = disk_summary();
+fn disk_details(d: Details&, input: const PanelInput&, drives: const Drive[:], devices: const Device[:]) {
+    if drives.len == 0 { return; }
+    let totals = input.disk;
     summary(d, 0, "Active time", percent(totals.active));
     summary(d, 1, "Read speed", rate_text(totals.read));
     summary(d, 2, "Write speed", rate_text(totals.write));
@@ -336,7 +336,7 @@ fn disk_details(d: Details&, drives: const Drive[:]) {
         let drive = drives[i];
         if drive.name[0] == 0 { continue; }
         count++;
-        let p = disk_device(i as i32);
+        let p = if i < devices.len { devices[i] } else { default<Device>() };
         heading(d, join_text(literal_text("Disk "), p.name), if p.system { literal_text("System disk") } else { p.volumes });
         wide(d, "Model", p.model);
         pair(d, "Bus", p.bus, "Media (estimate)", p.media);
@@ -358,13 +358,12 @@ struct Link {
     rx: f64, tx: f64, rx_link: u64, tx_link: u64, received: u64, sent: u64,
     packets: u64, errors: u64, drops: u64, index: u32, mtu: u32, wifi: bool, ethernet: bool, matched: bool
 }
-extern fn network_data() -> NetworkInfo;
-extern fn link_data(index: i32) -> Link;
 fn bitrate(n: u64) -> Words {
     if n == 0 || n == 0xffffffffffffffff { unavailable() } else { decimal_text(n / 1000000.0, 1, false, " Mbps") }
 }
-fn network_details(d: Details&, count: i32) {
-    let net = network_data();
+fn network_details(d: Details&, input: const PanelInput&, links: const Link[:]) {
+    let count = links.len as i32;
+    let net = input.network;
     d.title = suffix(digits(count as u64), if count == 1 { " active adapter" } else { " active adapters" });
     summary(d, 0, "Receive", rate_text(net.rx));
     summary(d, 1, "Send", rate_text(net.tx));
@@ -374,7 +373,7 @@ fn network_details(d: Details&, count: i32) {
          "Sent", if count > 0 { size_text(net.sent) } else { unavailable() });
     wide(d, "Graph scale", suffix(rate_text(net.peak), "    /    Peak send or receive"));
     for i in count {
-        let a = link_data(i);
+        let a = links[i];
         heading(d, a.name, literal_text(if a.wifi { "Wi-Fi" } else if a.ethernet { "Ethernet" } else { "Network" }));
         wide(d, "Adapter", a.model);
         pair(d, "Receive", rate_text(a.rx), "Send", rate_text(a.tx));
@@ -393,13 +392,12 @@ struct Battery {
     chemistry: Words, remaining: u32, full: u32, design: u32, cycles: u32, millivolts: u32, rate: i32,
     relative: bool, charging: bool, discharging: bool, has_design: bool, has_voltage: bool, has_rate: bool
 }
-extern fn supply_data() -> Supply;
-extern fn battery_data(index: i32) -> Battery;
 fn capacity_text(n: u32, relative: bool) -> Words {
     suffix(digits(n), if relative { " units" } else { " mWh" })
 }
-fn battery_details(d: Details&, count: i32) {
-    let p = supply_data();
+fn battery_details(d: Details&, input: const PanelInput&, packs: const Battery[:]) {
+    let count = packs.len as i32;
+    let p = input.supply;
     d.title = suffix(indexed("Power supply    /    ", count), if count == 1 { " battery pack" } else { " battery packs" });
     summary(d, 0, "Charge", p.charge);
     summary(d, 1, "Power source", literal_text(match p.source { 1 => "AC power", 0 => "Battery", _ => "N/A" }));
@@ -407,7 +405,7 @@ fn battery_details(d: Details&, count: i32) {
     let minutes = suffix(integer_text(p.seconds / 60 % 60, 2), " min");
     summary(d, 2, "Time remaining", if p.has_time { join_text(hours, minutes) } else { unavailable() });
     for i in count {
-        let b = battery_data(i);
+        let b = packs[i];
         let level = if b.full > 0 { percent(100.0 * b.remaining / b.full) } else { unavailable() };
         heading(d, join_text(suffix(indexed("Battery ", i + 1), "    /    "), level),
                 literal_text(if b.charging { "Charging" } else if b.discharging { "Discharging" } else { "Idle" }));
@@ -427,16 +425,15 @@ fn battery_details(d: Details&, count: i32) {
 
 struct Thermal { estimate: Words, reading: Words, gpu: Words, graph: i32, cpu: i32 }
 struct ZoneData { name: Words, current: f64, low: f64, high: f64 }
-extern fn thermal_data() -> Thermal;
-extern fn zone_data(index: i32) -> ZoneData;
-fn thermal_details(d: Details&, count: i32) {
-    let h = thermal_data();
+fn thermal_details(d: Details&, input: const PanelInput&, zones: const ZoneData[:]) {
+    let count = zones.len as i32;
+    let h = input.thermal;
     let estimate = h.cpu >= 0;
     let active = h.graph >= 0 && h.graph < count;
     d.title = literal_text(if estimate { "CPU temperature" } else { "ACPI thermal zones" });
     if estimate { summary(d, 0, "CPU temp (ACPI est.)", h.estimate); }
     else { summary(d, 0, "Current", h.reading); }
-    let z = if active { zone_data(h.graph) } else { default<ZoneData>() };
+    let z = if active { zones[h.graph] } else { default<ZoneData>() };
     summary(d, 1, "Zone minimum", if active { temperature(z.low, estimate) } else { unavailable() });
     summary(d, 2, "Zone maximum", if active { temperature(z.high, estimate) } else { unavailable() });
     if active && h.graph == h.cpu {
@@ -448,7 +445,7 @@ fn thermal_details(d: Details&, count: i32) {
     wide(d, "Graph source", if active { z.name } else { unavailable() });
     wide(d, "Sensor type", literal_text(if estimate { "ACPI zone    /    Package sensor unavailable" } else { "ACPI thermal zone" }));
     for i in count {
-        let a = zone_data(i);
+        let a = zones[i];
         let first = d.count;
         heading(d, join_text(suffix(indexed("Zone ", i + 1), "    /    "), a.name), temperature(a.current, estimate));
         pair(d, "Minimum", temperature(a.low, estimate), "Maximum", temperature(a.high, estimate));
@@ -467,11 +464,10 @@ struct WindowsInfo {
     name: Words, release: Words, build: Words, manufacturer: Words, model: Words, bios: Words, graphics: Words,
     revision: u32, gpu: f64, disk: f64, v2: bool, raw: bool, pdh: bool
 }
-extern fn windows_data() -> WindowsInfo;
-fn system_details(d: Details&, links: i32, packs: i32, zones: i32) {
-    let os = windows_data();
-    let p = processor_data();
-    let m = memory_data();
+fn system_details(d: Details&, input: const PanelInput&, links: i32, packs: i32, zones: i32) {
+    let os = input.windows;
+    let p = input.processor;
+    let m = input.memory;
     d.title = os.name;
     summary(d, 0, "Up time", p.uptime);
     summary(d, 1, "Processes", digits(p.processes));
@@ -494,20 +490,28 @@ fn system_details(d: Details&, links: i32, packs: i32, zones: i32) {
     pair(d, "Thermal zones", digits(zones as u64), "Disk activity", percent(os.disk));
 }
 
+// One synchronous panel snapshot. Variable-length records are borrowed
+// from the active panel only. No adapter call occurs during field lookups.
+struct PanelInput {
+    processor: Processor, memory: MemoryInfo, trim: TrimSummary, adapter: Adapter,
+    disk: DiskTotals, network: NetworkInfo, supply: Supply, thermal: Thermal,
+    windows: WindowsInfo, links: i32, packs: i32, zones: i32
+}
 export fn detail_page(d: Details&, page: i32, width: i32, height: i32,
                       loads: const f64[:], masks: const u64[:], drives: const Drive[:],
-                      engines: i32, links: i32, packs: i32, zones: i32) {
+                      input: const PanelInput&, engines: const Engine[:], devices: const Device[:],
+                      links: const Link[:], packs: const Battery[:], zones: const ZoneData[:]) {
     d.narrow = width < 88;
     d.count = 0;
     match page {
-        0 => cpu_details(d, loads, masks),
-        1 => memory_details(d),
-        2 => gpu_details(d, engines),
-        3 => disk_details(d, drives),
-        4 => network_details(d, links),
-        5 => battery_details(d, packs),
-        6 => thermal_details(d, zones),
-        7 => system_details(d, links, packs, zones),
+        0 => cpu_details(d, input, loads, masks),
+        1 => memory_details(d, input),
+        2 => gpu_details(d, input, engines),
+        3 => disk_details(d, input, drives, devices),
+        4 => network_details(d, input, links),
+        5 => battery_details(d, input, packs),
+        6 => thermal_details(d, input, zones),
+        7 => system_details(d, input, input.links, input.packs, input.zones),
         _ => return
     }
     let plot = within((height - 15) / 3, 2, 8);

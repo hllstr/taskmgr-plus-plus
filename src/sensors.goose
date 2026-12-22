@@ -94,6 +94,80 @@ fn token_end(s: const u16[:], token: const u8[:]) -> i64 {
     }
     -1
 }
+
+struct FirmwareFacts {
+    installed: u64, slots: u32, used: u32, speed: u32, kind: u32, form: u32,
+    clock: u32, maximum: u32, unknown: bool
+}
+fn little_word(b: const u8[:], at: i64) -> u32 {
+    if at < 0 || at + 2 > b.len { return 0; }
+    b[at] | ((b[at + 1] as u32) << 8)
+}
+fn little_dword(b: const u8[:], at: i64) -> u32 {
+    if at < 0 || at + 4 > b.len { return 0; }
+    little_word(b, at) | (little_word(b, at + 2) << 16)
+}
+fn dimm(info: FirmwareFacts&, record: const u8[:]) {
+    if record.len < 19 { return; }
+    info.slots++;
+    let size = little_word(record, 12);
+    if size == 0xffff { info.unknown = true; return; }
+    if size == 0 { return; }
+    let rate = little_word(record, 32);
+    let speed = if rate == 0xffff { little_dword(record, 88) & 0x7fffffff } else { rate };
+    if info.used == 0 {
+        info.speed = speed;
+        info.kind = record[18];
+        info.form = record[14];
+    } else {
+        if info.speed != speed { info.speed = 0; }
+        if info.kind != record[18] { info.kind = 0; }
+        if info.form != record[14] { info.form = 0; }
+    }
+    info.used++;
+}
+// SMBIOS type 17 can precede its parent. Resolve system arrays before
+// counting DIMMs, ignoring unrelated video and flash memory.
+export fn decode_smbios(raw: const u8[:], installed: u64) -> FirmwareFacts {
+    var info = default<FirmwareFacts>();
+    info.installed = installed;
+    let size = little_dword(raw, 4) as i64;
+    if raw.len < 8 || size > raw.len - 8 { info.unknown = true; return info; }
+    let data = raw[8..8 + size];
+    var arrays: u32[32] = [0; 32];
+    var count: i64 = 0;
+    for pass in 2 {
+        var pos: i64 = 0;
+        while pos < data.len && data[pos] != 127 {
+            if data.len - pos < 4 { info.unknown = true; break; }
+            let n = data[pos + 1] as i64;
+            if n < 4 || n > data.len - pos { info.unknown = true; break; }
+            let record = data[pos..pos + n];
+            pos += n;
+            while pos + 1 < data.len && (data[pos] != 0 || data[pos + 1] != 0) { pos++; }
+            if pos + 1 >= data.len { info.unknown = true; break; }
+            pos += 2;
+            if pass == 0 {
+                if record[0] == 16 && n >= 6 && record[5] == 3 {
+                    if count >= arrays.len { info.unknown = true; continue; }
+                    arrays[count] = little_word(record, 2);
+                    count++;
+                }
+                if record[0] == 4 && n >= 25 && (record[24] & 64) != 0 {
+                    let maximum = little_word(record, 20);
+                    let speed = little_word(record, 22);
+                    if maximum != 0xffff { info.maximum = maximum; }
+                    if speed != 0xffff { info.clock = speed; }
+                }
+            } else if record[0] == 17 && n >= 19 {
+                for i in count {
+                    if arrays[i] == little_word(record, 4) { dimm(info, record); break; }
+                }
+            }
+        }
+    }
+    info
+}
 // Reject overflow and missing numeric fields before converting to an index.
 fn counter_index(s: const u16[:], first: i64, strict: bool) -> i64 {
     if first < 0 || first >= s.len { return -1; }

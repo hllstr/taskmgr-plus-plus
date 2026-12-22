@@ -43,14 +43,14 @@ static void seedPanels(void) {
     havePerformance = true;
     perfinfo = (PERFORMANCE_INFORMATION){.PageSize = 4096, .SystemCache = 50000, .CommitTotal = 7800,
         .CommitLimit = 412345, .CommitPeak = 17654, .ThreadCount = 2180, .HandleCount = 5001, .ProcessCount = 168};
-    firmware.installed = 8ULL << 30;
-    firmware.used = 1;
-    firmware.slots = 2;
-    firmware.type = 26;
-    firmware.form = 13;
-    firmware.speed = 2400;
+    firmware.installed_g = 8ULL << 30;
+    firmware.used_g = 1;
+    firmware.slots_g = 2;
+    firmware.kind_g = 26;
+    firmware.form_g = 13;
+    firmware.speed_g = 2400;
     mem.ullAvailPhys = 3ULL << 30;
-    ramTotal = firmware.installed - 128 * 1048576;
+    ramTotal = firmware.installed_g - 128 * 1048576;
     ramUsed = ramTotal - mem.ullAvailPhys;
     ramPct = 100 * ramUsed / ramTotal;
     lastReduction = (ReduceResult){.selected = 4, .ok = 3, .measured = 2, .beforeValid = true,

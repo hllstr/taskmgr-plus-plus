@@ -12,7 +12,8 @@ struct Dashboard {
     temp: f64, frequency: f64, used: f64, total: f64, read: f64, write: f64,
     estimated: bool
 }
-extern fn publish_metric(index: i32, value: i32, label: Words, summary: Words);
+struct MetricText { value: i32, label: Words, description: Words }
+struct DashboardOutput { metrics: MetricText[8] }
 fn uptime(seconds: u64) -> Words {
     let day = suffix(digits(seconds / 86400), "d ");
     let hour = integer_text(seconds / 3600 % 24, 2);
@@ -37,24 +38,24 @@ fn cpu_summary(d: Dashboard, estimate: Words) -> Words {
 fn io_pair(a: const u8[:], x: f64, b: const u8[:], y: f64) -> Words {
     join_text(join_text(literal_text(a), human_size(x, true)), join_text(literal_text(b), human_size(y, true)))
 }
-export fn update_dashboard(d: Dashboard, display: Words, estimate: Words, zone: Words) -> Words {
-    publish_metric(0, signal_percent(d.cpu), rounded_percent(d.cpu), cpu_summary(d, estimate));
+export fn update_dashboard(output: DashboardOutput&, d: Dashboard, display: Words, estimate: Words, zone: Words) -> Words {
+    output.metrics[0] = MetricText { signal_percent(d.cpu), rounded_percent(d.cpu), cpu_summary(d, estimate) };
     let used = human_size(d.used, false);
-    publish_metric(1, signal_percent(d.ram), rounded_percent(d.ram), join_text(suffix(used, " / "), human_size(d.total, false)));
-    publish_metric(2, signal_percent(d.gpu), rounded_percent(d.gpu), display);
-    publish_metric(3, signal_percent(d.disk), rounded_percent(d.disk), io_pair("R ", d.read, "    W ", d.write));
+    output.metrics[1] = MetricText { signal_percent(d.ram), rounded_percent(d.ram), join_text(suffix(used, " / "), human_size(d.total, false)) };
+    output.metrics[2] = MetricText { signal_percent(d.gpu), rounded_percent(d.gpu), display };
+    output.metrics[3] = MetricText { signal_percent(d.disk), rounded_percent(d.disk), io_pair("R ", d.read, "    W ", d.write) };
     let high = if d.rx > d.tx { d.rx } else { d.tx };
     let network = if d.rx < 0.0 || d.peak <= 0.0 { -1.0 } else { 100.0 * high / d.peak };
     let speed = if d.rx < 0.0 { unavailable() } else { human_size(d.rx + d.tx, true) };
-    publish_metric(4, signal_percent(network), speed, io_pair("↓ ", d.rx, "    ↑ ", d.tx));
+    output.metrics[4] = MetricText { signal_percent(network), speed, io_pair("↓ ", d.rx, "    ↑ ", d.tx) };
     let supply = if d.ac == 1 { "AC power" } else if d.ac == 0 { "On battery" } else { "N/A" };
     let charge = if d.battery <= 100 { d.battery } else { -1 };
-    publish_metric(5, charge, rounded_percent(charge), literal_text(str(supply, "    ", d.packs, " packs")));
+    output.metrics[5] = MetricText { charge, rounded_percent(charge), literal_text(str(supply, "    ", d.packs, " packs")) };
     let source = if d.estimated { join_text(literal_text("CPU estimate    /    ACPI "), zone) }
                  else if d.zones > 0 { literal_text(str("ACPI thermal zone    /    ", d.zones, " detected")) }
                  else { literal_text("ACPI thermal zones") };
-    publish_metric(6, signal_percent(d.temp), if d.temp < 0.0 { unavailable() } else { temperature(d.temp, d.estimated) }, source);
-    publish_metric(7, -1, uptime(d.seconds), literal_text(str(d.processes, " processes   ", d.threads, " threads")));
+    output.metrics[6] = MetricText { signal_percent(d.temp), if d.temp < 0.0 { unavailable() } else { temperature(d.temp, d.estimated) }, source };
+    output.metrics[7] = MetricText { -1, uptime(d.seconds), literal_text(str(d.processes, " processes   ", d.threads, " threads")) };
     if d.total <= 0.0 || d.used < 0.0 { return unavailable(); }
     if d.used < 1073741824.0 { decimal_text(d.used / 1048576.0, 0, false, " MB") } else { used }
 }

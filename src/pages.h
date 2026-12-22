@@ -281,31 +281,8 @@ static void events(void) {
         api_EvtClose(context);
     api_EvtClose(result);
 }
-gs_i32 system_name_units(gs_i32 index, sl_u16 out) {
-    const W *name = index == -2 ? cpuName : display;
-    int n = min((int)out.len, (int)wcslen(name));
-    if (n > 0)
-        memcpy(out.data, name, n * sizeof(W));
-    return n;
-}
-
-
-Words_g system_value(gs_i32 index) {
-    switch (index) {
-    case -4: return nativeText(iniName);
-    case -3: return nativeText(resolvedFace);
-    case 0: return nativeText(osBuild);
-    case 3: return nativeText(metricval[7]);
-    case 4: return nativeText(cpuEstimate());
-    case 5: return nativeText(cpuZone >= 0 ? zonesACPI[cpuZone].name : NULL);
-    case 6: return nativeText(metricval[6]);
-    case 7: return nativeText(gpuValue);
-    default: return nativeText(NULL);
-    }
-}
-
-
-DiskSpace_g system_space(gs_i32 letter) {
+static Battery_g battery_data(gs_i32 i);
+static DiskSpace_g system_space(gs_i32 letter) {
     W root[] = {(W)letter, L':', L'\\', 0};
     ULARGE_INTEGER total, avail;
     if (GetDriveTypeW(root) == DRIVE_FIXED && GetDiskFreeSpaceExW(root, &avail, &total, NULL))
@@ -341,13 +318,27 @@ static void tabdata(void) {
     case Source_g_Sessions_g_k: users(); break;
     case Source_g_Services_g_k: services(); break;
     case Source_g_Network_g_k: connections(); break;
-    case Source_g_System_g_k:
+    case Source_g_System_g_k: {
         gpuTemperature();
-        nrows = system_rows(SLICE(Record, rows, rowsHigh), sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
-                    cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
+        const Zone *z = cpuZone >= 0 ? &zonesACPI[cpuZone] : NULL;
+        SystemInput_g info = {nativeText(osBuild), nativeText(metricval[7]), nativeText(cpuEstimate()),
+                              nativeText(z ? z->name : NULL), nativeText(metricval[6]), nativeText(gpuValue),
+                              sys.dwNumberOfProcessors, ramTotal, z != NULL, z ? z->current : -1};
+        Battery_g batteries[N(packs)];
+        int n = CLAMP(nb, 0, (int)N(packs));
+        each (i, n) batteries[i] = battery_data(i);
+        DiskSpace_g disks[26];
+        each (i, N(disks)) disks[i] = system_space('A' + i);
+        nrows = system_rows(SLICE(Record, rows, rowsHigh), &info, wideSpan(cpuName), wideSpan(display),
+                            SLICE(Battery, batteries, n), SLICE(DiskSpace, disks, N(disks)));
         break;
+    }
     case Source_g_Events_g_k: events(); break;
-    case Source_g_Settings_g_k: nrows = settings_rows(SLICE(Record, rows, rowsHigh), prefs, faceIndex == 0, ownedSession); break;
+    case Source_g_Settings_g_k: {
+        SettingLabels_g labels = {nativeText(iniName), nativeText(resolvedFace)};
+        nrows = settings_rows(SLICE(Record, rows, rowsHigh), prefs, &labels, faceIndex == 0, ownedSession);
+        break;
+    }
     default: break;
     }
     if (plan.filter_g)

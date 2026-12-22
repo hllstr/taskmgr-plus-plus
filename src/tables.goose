@@ -64,28 +64,29 @@ fn information(out: Record[:], written: i32&, label: const u8[:], value: i32, to
         written++;
     }
 }
-fn setting_row(out: Record[:], written: i32&, option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]) {
-    let text = if option == 0 { system_value(-4) } else if option == 9 { system_value(-3) }
+struct SettingLabels { theme: Words, face: Words }
+fn setting_row(labels: const SettingLabels&, out: Record[:], written: i32&, option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]) {
+    let text = if option == 0 { labels.theme } else if option == 9 { labels.face }
                else { literal_text(value) };
     information(out, written, label, store_words(text), 0, option, store_utf8(hint));
 }
 fn toggle_text(value: bool) -> u8[:] { if value { "On" } else { "Off" } }
-export fn settings_rows(out: Record[:], p: Preferences, automatic: bool, tracing: bool) -> i32 {
+export fn settings_rows(out: Record[:], p: Preferences, labels: const SettingLabels&, automatic: bool, tracing: bool) -> i32 {
     var written: i32 = 0;
-    setting_row(out, written, 0, "Theme", "", "Ctrl+T  Next theme");
-    setting_row(out, written, 9, "Typeface", "", if automatic { "Auto    /    Next font" } else { "Next font" });
-    setting_row(out, written, 3, "Font size", str(p.font, " px"), "Ctrl +/-  Zoom    Ctrl+0  Reset");
-    setting_row(out, written, 1, "Graph style", match p.style { 0 => "Block", 1 => "Braille", _ => "ASCII" }, "Next style");
-    setting_row(out, written, 2, "History window", str(p.seconds, " seconds"), "Next time range");
-    setting_row(out, written, 4, "Resource heatmap", toggle_text(p.heat), "Toggle cell colors");
-    setting_row(out, written, 10, "Auto freeze", toggle_text(p.freeze), "Hold row order during input");
-    setting_row(out, written, 11, "Process highlights", toggle_text(p.highlights), "+ New    - Exited    ! Spike");
-    setting_row(out, written, 12, "Adaptive refresh", toggle_text(p.adaptive), "250 ms / 1 s / 2 s / 5 s");
-    setting_row(out, written, 8, "Process disk / net", if tracing { "ETW active" } else { "Off" },
+    setting_row(labels, out, written, 0, "Theme", "", "Ctrl+T  Next theme");
+    setting_row(labels, out, written, 9, "Typeface", "", if automatic { "Auto    /    Next font" } else { "Next font" });
+    setting_row(labels, out, written, 3, "Font size", str(p.font, " px"), "Ctrl +/-  Zoom    Ctrl+0  Reset");
+    setting_row(labels, out, written, 1, "Graph style", match p.style { 0 => "Block", 1 => "Braille", _ => "ASCII" }, "Next style");
+    setting_row(labels, out, written, 2, "History window", str(p.seconds, " seconds"), "Next time range");
+    setting_row(labels, out, written, 4, "Resource heatmap", toggle_text(p.heat), "Toggle cell colors");
+    setting_row(labels, out, written, 10, "Auto freeze", toggle_text(p.freeze), "Hold row order during input");
+    setting_row(labels, out, written, 11, "Process highlights", toggle_text(p.highlights), "+ New    - Exited    ! Spike");
+    setting_row(labels, out, written, 12, "Adaptive refresh", toggle_text(p.adaptive), "250 ms / 1 s / 2 s / 5 s");
+    setting_row(labels, out, written, 8, "Process disk / net", if tracing { "ETW active" } else { "Off" },
                 "Session only    /    May need admin");
-    setting_row(out, written, 7, "Open portable folder", "Explorer", "Show files");
-    setting_row(out, written, 6, "Restore defaults", "Carbon", "Preview defaults");
-    setting_row(out, written, 5, "Save settings", "config.ini", "Next to Taskmgr++.exe");
+    setting_row(labels, out, written, 7, "Open portable folder", "Explorer", "Show files");
+    setting_row(labels, out, written, 6, "Restore defaults", "Carbon", "Preview defaults");
+    setting_row(labels, out, written, 5, "Save settings", "config.ini", "Next to Taskmgr++.exe");
     written
 }
 
@@ -186,33 +187,29 @@ export fn session_totals(rows: Record[:], samples: const Sample[:]) {
     }
 }
 
-extern fn system_value(index: i32) -> Words;
 fn system_line(out: Record[:], written: i32&, name: const u8[:], data: Words, tone: i32) {
     information(out, written, name, store_words(data), tone, -1, 0);
 }
-extern fn system_name_units(index: i32, out: u16[:]) -> i32;
-fn system_name(out: Record[:], written: i32&, index: i32, label: const u8[:]) {
-    var text: u16[200] = [0; 200];
-    let n = system_name_units(index, text);
-    information(out, written, label, store_units(text[..n]), 0, -1, 0);
-}
 struct DiskSpace { total: u64, available: u64, present: bool }
-extern fn system_space(letter: i32) -> DiskSpace;
-export fn system_rows(out: Record[:], logical: u32, total: f64, packs: i32, estimate: bool, degrees: f64) -> i32 {
+struct SystemInput {
+    build: Words, uptime: Words, estimate: Words, zone: Words, thermal: Words, gpu: Words,
+    logical: u32, total: f64, cpu_zone: bool, degrees: f64
+}
+export fn system_rows(out: Record[:], info: const SystemInput&, cpu: const u16[:], graphics: const u16[:],
+                      packs: const Battery[:], disks: const DiskSpace[:]) -> i32 {
     var written: i32 = 0;
-    system_line(out, written, "Operating system", join_text(literal_text("Windows x64   /   Build "), system_value(0)), 0);
-    system_name(out, written, -2, "CPU");
-    system_line(out, written, "Logical processors", digits(logical), 0);
-    system_line(out, written, "Usable physical memory", human_size(total, false), 0);
-    system_name(out, written, -1, "Graphics adapter");
-    system_line(out, written, "Uptime", system_value(3), 0);
-    if estimate {
-        let temp = join_text(suffix(system_value(4), "    /    ACPI "), system_value(5));
-        system_line(out, written, "CPU temp (estimate)", temp, thermal_tone(degrees));
-    } else { system_line(out, written, "ACPI thermal zone", system_value(6), 0); }
-    system_line(out, written, "GPU temperature", system_value(7), 0);
-    for i in packs {
-        let b = battery_data(i);
+    system_line(out, written, "Operating system", join_text(literal_text("Windows x64   /   Build "), info.build), 0);
+    information(out, written, "CPU", store_units(cpu), 0, -1, 0);
+    system_line(out, written, "Logical processors", digits(info.logical), 0);
+    system_line(out, written, "Usable physical memory", human_size(info.total, false), 0);
+    information(out, written, "Graphics adapter", store_units(graphics), 0, -1, 0);
+    system_line(out, written, "Uptime", info.uptime, 0);
+    if info.cpu_zone {
+        let temp = join_text(suffix(info.estimate, "    /    ACPI "), info.zone);
+        system_line(out, written, "CPU temp (estimate)", temp, thermal_tone(info.degrees));
+    } else { system_line(out, written, "ACPI thermal zone", info.thermal, 0); }
+    system_line(out, written, "GPU temperature", info.gpu, 0);
+    for b, i in packs {
         let state = if b.charging { "Charging" } else if b.discharging { "Discharging" } else { "Idle" };
         let charge = if b.full > 0 { percent(100.0 * b.remaining / b.full) } else { unavailable() };
         let title = join_text(suffix(indexed("Battery ", i + 1), "    "), charge);
@@ -220,9 +217,8 @@ export fn system_rows(out: Record[:], logical: u32, total: f64, packs: i32, esti
         let label = join_text(suffix(title, "    "), quantity);
         system_line(out, written, str("Battery pack ", i + 1), suffix(suffix(label, "    "), state), 0);
     }
-    for i in 26 {
+    for disk, i in disks {
         let letter = 'A' + i as i32;
-        let disk = system_space(letter);
         if !disk.present { continue; }
         let free = suffix(human_size(disk.available, false), " available of ");
         let name: u8[3] = [letter as u8, 58, 92];

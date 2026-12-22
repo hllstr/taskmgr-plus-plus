@@ -2,6 +2,13 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        BYTE smbios[52] = {[4] = 44, [8] = 16, [9] = 6, [10] = 3, [13] = 3, [16] = 17, [17] = 34,
+                           [20] = 3, [28] = 1, [30] = 13, [34] = 26, [48] = 0x60, [49] = 9};
+        FirmwareFacts_g facts = decode_smbios((sl_u8){smbios, sizeof(smbios)}, 8192);
+        CHECK(facts.installed_g == 8192 && facts.used_g == 1 && facts.speed_g == 2400 && !facts.unknown_g);
+        CHECK(decode_smbios((sl_u8){smbios, 7}, 0).unknown_g && decode_smbios((sl_u8){smbios, 51}, 0).unknown_g);
+        smbios[51] = 1;
+        CHECK(decode_smbios((sl_u8){smbios, 52}, 0).unknown_g && !decode_smbios((sl_u8){smbios, 52}, 0).used_g);
         RawIds ids[15] = {0};
         sl_CounterIds_g keys = SLICE(CounterIds, ids, N(ids));
         const W dict[] = L"7\0GPU Engine\0" L"7\0gpu engine\0" L"12\0% Idle Time\0";
