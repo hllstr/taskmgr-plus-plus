@@ -90,19 +90,19 @@ export fn update_filter(current: EventFilter, cmd: i32) -> EventFilter {
     }
     f
 }
-export fn priority_menu() {
-    menu(300, "Low");
-    menu(301, "Below normal");
-    menu(302, "Normal");
-    menu(303, "Above normal");
-    menu(304, "High");
+export fn priority_menu(book: DialogBook&, options: MenuItem[:]) {
+    menu(book, options, 300, "Low");
+    menu(book, options, 301, "Below normal");
+    menu(book, options, 302, "Normal");
+    menu(book, options, 303, "Above normal");
+    menu(book, options, 304, "High");
 }
-export fn affinity_menu(mask: u64, all: u64) {
-    menu(399, "Enable all");
+export fn affinity_menu(book: DialogBook&, options: MenuItem[:], mask: u64, all: u64) {
+    menu(book, options, 399, "Enable all");
     for i in 64 {
         let bit = (1 as u64) << i;
         if (all & bit) != 0 {
-            menu(400 + i as i32, str(if (mask & bit) != 0 { "[x] CPU " } else { "[ ] CPU " }, i));
+            menu(book, options, 400 + i as i32, str(if (mask & bit) != 0 { "[x] CPU " } else { "[ ] CPU " }, i));
         }
     }
 }
@@ -120,28 +120,42 @@ export fn service_plan(cmd: i32) -> ServicePlan {
     ServicePlan { cmd == A_SERVICE_START || restart, cmd == A_SERVICE_STOP || restart, restart, literal_text(verb) }
 }
 // Long Unicode paths and command lines remain in the native dialog storage.
-extern fn property_text(value: Words);
-extern fn property_source(field: i32);
 struct LocalStart { year: u16, month: u16, day: u16, hour: u16, minute: u16, second: u16 }
-export fn property_lines(threads: u32, ticks: u64, start: LocalStart, path: bool, command: bool) {
+fn property_text(book: DialogBook&, value: Words) { record_note(book, value.units, 0); }
+fn property_source(book: DialogBook&, field: i32) {
+    if field == 0 {
+        book.age = book.lines;
+        help_line(book, "Uptime    N/A");
+    } else if book.lines < book.notes.len {
+        book.notes[book.lines].source = if field == 1 { NoteSource.Path } else { NoteSource.Command };
+        book.lines++;
+    }
+}
+export fn property_age(book: DialogBook&, start: u64, now: u64) {
+    if book.age < 0 || book.age >= book.lines || book.age >= book.notes.len { return; }
+    let age = duration_label(age_seconds(start, now));
+    let value = join_text(literal_text("Uptime    "), age);
+    write_label(book.notes[book.age].units, value.units);
+}
+export fn property_lines(book: DialogBook&, options: MenuItem[:], threads: u32, ticks: u64, start: LocalStart, path: bool, command: bool) {
     let count = suffix(digits(threads), " threads    CPU time ");
-    property_text(join_text(count, decimal_text(ticks / 10000000.0, 2, false, " seconds")));
-    property_source(0);
+    property_text(book, join_text(count, decimal_text(ticks / 10000000.0, 2, false, " seconds")));
+    property_source(book, 0);
     if start.year != 0 {
         let year = suffix(integer_text(start.year, 4), "-");
         let month = suffix(integer_text(start.month, 2), "-");
         let date = join_text(join_text(year, month), integer_text(start.day, 2));
         let time = stamp(start.hour as u32 * 3600 + start.minute as u32 * 60 + start.second);
-        property_text(join_text(suffix(join_text(literal_text("Started   "), date), "   "), time));
+        property_text(book, join_text(suffix(join_text(literal_text("Started   "), date), "   "), time));
     }
-    help_line("Path");
-    if path { property_source(1); } else { help_line("Access denied"); }
-    help_line("Command line");
-    if command { property_source(2); } else { help_line("N/A"); }
-    menu(A_DISMISS, "Close");
-    menu(A_PID, "Copy PID");
-    menu(A_PATH, "Copy path");
-    if command { menu(A_CMDLINE, "Copy command line"); }
+    help_line(book, "Path");
+    if path { property_source(book, 1); } else { help_line(book, "Access denied"); }
+    help_line(book, "Command line");
+    if command { property_source(book, 2); } else { help_line(book, "N/A"); }
+    menu(book, options, A_DISMISS, "Close");
+    menu(book, options, A_PID, "Copy PID");
+    menu(book, options, A_PATH, "Copy path");
+    if command { menu(book, options, A_CMDLINE, "Copy command line"); }
 }
 
 enum Restart { Wait, Launch, Cancel }

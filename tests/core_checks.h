@@ -321,8 +321,9 @@ static void coreChecks(void) {
         CHECK(dialog_exit(REDUCE_RUNNING).tag == DialogExit_g_StopReduction_g_k);
         CHECK(change_setting((Preferences_g){0}, 8, true).effect_g.tag == SettingEffect_g_StopTrace_g_k);
         CHECK(change_setting((Preferences_g){0}, 8, false).effect_g.tag == SettingEffect_g_StartTrace_g_k);
-        CHECK(!note_size(-1) && !note_unit(N(noteText), INT_MAX) && option_id(-1) == A_DISMISS);
-        CHECK(!option_unchecked(INT_MAX) && !popup_units((sl_u16){search, 2}, 0, INT_MAX, 1));
+        gs_i32 badMap[] = {-1, 5, 0};
+        CHECK(visible_option(INTS(badMap, 3), -1, 1) == -1 && visible_option(INTS(badMap, 3), 1, 1) == -1);
+        CHECK(visible_option(INTS(badMap, 3), 2, 1) == 0 && visible_option(INTS(badMap, 3), INT_MAX, 1) == -1);
         gs_u16 pair[] = {'a', 0xd83d, 0xde00};
         gs_u16 shortQuery[3] = {0};
         Screen_g filtered = search_changed(screen, (sl_u16){shortQuery, 3}, (sl_u16){pair, 3});

@@ -94,11 +94,11 @@ export fn task_message(c: TaskCounts, count: i32, force: bool) -> TaskMessage {
     }
     TaskMessage { true, literal_text("") }
 }
-export fn result_summary(c: TaskCounts, force: bool) {
-    dialog_title(if force { "Force kill    /    Result" } else { "End task    /    Result" });
-    help_line(str("Exited ", c.exited, "    Protected ", c.protected_count, "    Denied ", c.denied, "    Failed ", c.failed));
+export fn result_summary(book: DialogBook&, options: MenuItem[:], c: TaskCounts, force: bool) {
+    dialog_title(book, if force { "Force kill    /    Result" } else { "End task    /    Result" });
+    help_line(book, str("Exited ", c.exited, "    Protected ", c.protected_count, "    Denied ", c.denied, "    Failed ", c.failed));
     if c.missing != 0 || c.stopping != 0 {
-        help_line(str("Unavailable ", c.missing, "    Pending ", c.stopping));
+        help_line(book, str("Unavailable ", c.missing, "    Pending ", c.stopping));
     }
 }
 fn task_state_name(state: i32) -> Words {
@@ -152,37 +152,37 @@ export fn measure_trim(result: TrimResult&, before: u64, after: u64) {
     result.wsAfter += after;
     result.measured++;
 }
-export fn trim_start() {
-    dialog_title("Reduce memory    /    In progress");
-    help_line("Preparing selected processes...");
-    help_line("Stop cancels the remaining requests only.");
-    menu(A_DISMISS, "Stop              Esc");
+export fn trim_start(book: DialogBook&, options: MenuItem[:]) {
+    dialog_title(book, "Reduce memory    /    In progress");
+    help_line(book, "Preparing selected processes...");
+    help_line(book, "Stop cancels the remaining requests only.");
+    menu(book, options, A_DISMISS, "Stop              Esc");
 }
 export fn trim_progress(attempted: i32, selected: i32, done: bool) -> Words {
     let action = if done { "Measuring available RAM..." } else { "Trimming working sets..." };
     literal_text(str("Processed ", attempted, " of ", selected, "    /    ", action))
 }
-extern fn review_line(line: Words);
-fn compare_memory(name: const u8[:], before: u64, after: u64, valid: bool) {
+fn review_line(book: DialogBook&, value: Words) { record_note(book, value.units, 0); }
+fn compare_memory(book: DialogBook&, options: MenuItem[:], name: const u8[:], before: u64, after: u64, valid: bool) {
     let label = fixed_label(literal_text(name).units, 16);
-    if !valid { review_line(suffix(label, "       N/A")); return; }
+    if !valid { review_line(book, suffix(label, "       N/A")); return; }
     let a = padded(decimal_text(before / 1048576.0, 1, false, ""), 8);
     let b = padded(decimal_text(after / 1048576.0, 1, false, ""), 8);
     let change = decimal_text(((after as f64) - before) / 1048576.0, 1, true, " MiB");
     let pair = join_text(suffix(join_text(label, a), "  → "), b);
-    review_line(join_text(suffix(pair, " MiB    "), change));
+    review_line(book, join_text(suffix(pair, " MiB    "), change));
 }
-export fn trim_result(r: const TrimResult&) {
-    dialog_title(if r.stopped { "Reduce memory    /    Stopped" } else { "Reduce memory    /    Result" });
-    help_line(str("Trimmed ", r.ok, "    Skipped ", r.skipped, "    Failed ", r.failed,
+export fn trim_result(book: DialogBook&, options: MenuItem[:], r: const TrimResult&) {
+    dialog_title(book, if r.stopped { "Reduce memory    /    Stopped" } else { "Reduce memory    /    Result" });
+    help_line(book, str("Trimmed ", r.ok, "    Skipped ", r.skipped, "    Failed ", r.failed,
                   "    Remaining ", r.selected - r.attempted));
-    help_line("                   Before       After         Change");
-    compare_memory("Available RAM", r.ramBefore, r.ramAfter, r.beforeValid && r.afterValid);
-    compare_memory("Working sets", r.wsBefore, r.wsAfter, r.measured > 0);
-    if r.measured == 1 { help_line("Working set for one process."); }
-    else if r.measured == 0 { help_line("No matching samples."); }
-    else { help_line(str("Sum for ", r.measured, " processes. Shared pages can be counted twice.")); }
-    help_line("Available RAM reflects all system activity.");
-    help_line("Apps may reload memory as needed.");
-    menu(A_DISMISS, "Done              Enter / Esc");
+    help_line(book, "                   Before       After         Change");
+    compare_memory(book, options, "Available RAM", r.ramBefore, r.ramAfter, r.beforeValid && r.afterValid);
+    compare_memory(book, options, "Working sets", r.wsBefore, r.wsAfter, r.measured > 0);
+    if r.measured == 1 { help_line(book, "Working set for one process."); }
+    else if r.measured == 0 { help_line(book, "No matching samples."); }
+    else { help_line(book, str("Sum for ", r.measured, " processes. Shared pages can be counted twice.")); }
+    help_line(book, "Available RAM reflects all system activity.");
+    help_line(book, "Apps may reload memory as needed.");
+    menu(book, options, A_DISMISS, "Done              Enter / Esc");
 }

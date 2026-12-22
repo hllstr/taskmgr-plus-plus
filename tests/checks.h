@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+static const W *qaNote(int i) {
+    if (i < 0 || i >= book.lines_g)
+        return L"";
+    if (licenseText)
+        return licenseText + book.offsets_g.e[i];
+    return (W *)book.notes_g.e[i].units_g.e;
+}
 // Headless build: exercise production models against local Windows APIs.
 // No modifications to services, startup, user data or unrelated processes.
 #include "fixtures.h"
@@ -74,10 +81,10 @@ static void licenseChecks(void) {
         else
             inputKey('L');
         paintGrid();
-        CHECK(overlay == MENU && no == 5 && opts[0].id == A_LICENSE_TASKMGR &&
+        CHECK(overlay == MENU && book.count_g == 5 && opts[0].id == A_LICENSE_TASKMGR &&
               opts[1].id == A_LICENSE_GOOSE && opts[2].id == A_LICENSE_LLVM && opts[3].id == A_LICENSE_MINGW);
-        CHECK(nbod == 3 && wcsstr(noteText[0], L"2026 hllstr and contributors"));
-        CHECK(nbod == 3 && wcsstr(noteText[1], L"GPL v3 only") && wcsstr(noteText[2], L"No warranty"));
+        CHECK(book.lines_g == 3 && wcsstr(qaNote(0), L"2026 hllstr and contributors"));
+        CHECK(book.lines_g == 3 && wcsstr(qaNote(1), L"GPL v3 only") && wcsstr(qaNote(2), L"No warranty"));
         if (!small)
             snapshot("licenses.bmp");
         const W *tails[] = {L"why-not-lgpl.html", L"limitations under the License.", L"SOFTWARE.",
@@ -95,7 +102,7 @@ static void licenseChecks(void) {
             }
             inputKey(VK_RETURN);
             paintGrid();
-            CHECK(licenseText && noteLimit > 100 && nbod >= minimum[i]);
+            CHECK(licenseText && noteLimit > 100 && book.lines_g >= minimum[i]);
             if (!small && !i)
                 snapshot("license-text.bmp");
             inputKey(VK_NEXT);
@@ -104,8 +111,8 @@ static void licenseChecks(void) {
             paintGrid();
             CHECK(noteOffset == noteLimit);
             bool tail = false;
-            each (j, nbod)
-                if (wcsstr(noteText[j], tails[i]))
+            each (j, book.lines_g)
+                if (wcsstr(qaNote(j), tails[i]))
                     tail = true;
             CHECK(tail);
             inputKey(VK_ESCAPE);
@@ -118,8 +125,8 @@ static void licenseChecks(void) {
     paintGrid();
     inputKey(VK_F1);
     paintGrid();
-    CHECK(overlay == HELP && nbod == 16 && wcsstr(noteText[14], L"Statistics") &&
-          wcsstr(noteText[15], L"exit"));
+    CHECK(overlay == HELP && book.lines_g == 16 && wcsstr(qaNote(14), L"Statistics") &&
+          wcsstr(qaNote(15), L"exit"));
     snapshot("help.bmp");
     inputKey(VK_ESCAPE);
 }
@@ -879,7 +886,7 @@ static int run_checks(void) {
             CHECK(desk.page_g == STATISTICS && !mapVisible());
             hit(12, false);
             bool statFound = false, aboutFound = false;
-            each (k, no) {
+            each (k, book.count_g) {
                 statFound |= opts[k].id == 31;
                 aboutFound |= opts[k].id == 32;
             }

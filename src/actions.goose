@@ -226,47 +226,46 @@ export fn review_choice(command: i32, reviewing: bool, results: bool, retry: boo
     ReviewChoice.Dismiss
 }
 
-extern fn dialog_title(title: const u8[:]);
-fn review_question(force: bool, ready: i32, total: i32) {
+fn review_question(book: DialogBook&, options: MenuItem[:], force: bool, ready: i32, total: i32) {
     let verb = if force { "Force kill" } else { "Request close for" };
-    help_line(str(verb, " ", ready, " of ", total, " processes?"));
+    help_line(book, str(verb, " ", ready, " of ", total, " processes?"));
 }
-export fn review_dialog(kind: i32, retry: bool, force: bool, admin: bool, stalled: bool,
+export fn review_dialog(book: DialogBook&, options: MenuItem[:], kind: i32, retry: bool, force: bool, admin: bool, stalled: bool,
                         ready: i32, total: i32) {
     let destructive = force || retry;
-    dialog_title(if retry { "End task    /    Still running" }
+    dialog_title(book, if retry { "End task    /    Still running" }
                  else if admin { "Administrator    /    Review processes" }
                  else if kind == A_TREE { "End process tree" }
                  else if kind == A_GROUP_FORCE { "Force kill group" }
                  else if kind == A_BULK { "Bulk kill" }
                  else if force { "Force kill" } else { "End task" });
     if retry {
-        help_line(if stalled { "Windows reports an unresponsive window." }
+        help_line(book, if stalled { "Windows reports an unresponsive window." }
                   else { "No window to close for the remaining processes." });
     }
-    if kind == A_TREE { help_line("Includes descendants, even those with different names."); }
-    if admin { help_line("Check each name and PID before continuing."); }
+    if kind == A_TREE { help_line(book, "Includes descendants, even those with different names."); }
+    if admin { help_line(book, "Check each name and PID before continuing."); }
     if total == 1 {
-        help_line(if destructive { "Force kill this process?" } else { "Ask this application to close?" });
-    } else { review_question(destructive, ready, total); }
-    if destructive { help_line("Unsaved changes may be lost."); }
-    menu(A_DISMISS, "Cancel            Esc");
-    if retry { menu(A_TASK_WAIT, "Wait"); }
-    if destructive { menu(A_TASK_KILL, "Force kill"); } else { menu(A_TASK_END, "End task"); }
+        help_line(book, if destructive { "Force kill this process?" } else { "Ask this application to close?" });
+    } else { review_question(book, options, destructive, ready, total); }
+    if destructive { help_line(book, "Unsaved changes may be lost."); }
+    menu(book, options, A_DISMISS, "Cancel            Esc");
+    if retry { menu(book, options, A_TASK_WAIT, "Wait"); }
+    if destructive { menu(book, options, A_TASK_KILL, "Force kill"); } else { menu(book, options, A_TASK_END, "End task"); }
 }
-export fn result_actions(items: const Target[:], offer: bool, refused: bool) {
-    if offer { help_line("Review denied processes in a new administrator window."); }
-    else if refused { help_line("Windows denied access. No further action taken."); }
+export fn result_actions(book: DialogBook&, options: MenuItem[:], items: const Target[:], offer: bool, refused: bool) {
+    if offer { help_line(book, "Review denied processes in a new administrator window."); }
+    else if refused { help_line(book, "Windows denied access. No further action taken."); }
     if refused {
         for i in items.len {
             if task_state(items[i].state) == TaskState.Denied && items[i].birth == 0 {
-                help_line("Unknown creation time. Select unverified processes manually.");
+                help_line(book, "Unknown creation time. Select unverified processes manually.");
                 break;
             }
         }
     }
-    menu(A_DISMISS, "Done              Esc");
-    if offer { menu(A_TASK_ADMIN, "Run as administrator..."); }
+    menu(book, options, A_DISMISS, "Done              Esc");
+    if offer { menu(book, options, A_TASK_ADMIN, "Run as administrator..."); }
 }
 
 enum TrimChoice { Ignore, Dismiss, Toggle, Start }
@@ -276,19 +275,19 @@ export fn trim_choice(index: i32, options: i32, selected: i32) -> TrimChoice {
     if index >= 2 { return TrimChoice.Toggle; }
     if selected > 0 { TrimChoice.Start } else { TrimChoice.Ignore }
 }
-export fn trim_dialog(cmd: i32) {
-    dialog_title(if cmd == A_GROUP_REDUCE { "Reduce memory    /    Selected group" }
+export fn trim_dialog(book: DialogBook&, options: MenuItem[:], cmd: i32) {
+    dialog_title(book, if cmd == A_GROUP_REDUCE { "Reduce memory    /    Selected group" }
                  else if cmd == A_REDUCE_ONE { "Reduce memory    /    Selected process" }
                  else if cmd == A_REDUCE_MARKED { "Reduce memory    /    Marked processes" }
                  else { "Reduce memory    /    My apps" });
-    help_line("Trim selected working sets once. Apps stay open.");
-    help_line("RAM use may rise again. Switching back may be slower.");
-    help_line("Your session only. Windows and protected processes excluded.");
-    help_line("Working set    /    Largest first");
-    help_line("Space or click  Toggle    /    Home  Actions");
-    menu(A_DISMISS, "Cancel            Esc");
-    menu(A_REDUCE_APPLY, "");
-    menu(A_REDUCE_TOGGLE, "");
+    help_line(book, "Trim selected working sets once. Apps stay open.");
+    help_line(book, "RAM use may rise again. Switching back may be slower.");
+    help_line(book, "Your session only. Windows and protected processes excluded.");
+    help_line(book, "Working set    /    Largest first");
+    help_line(book, "Space or click  Toggle    /    Home  Actions");
+    menu(book, options, A_DISMISS, "Cancel            Esc");
+    menu(book, options, A_REDUCE_APPLY, "");
+    menu(book, options, A_REDUCE_TOGGLE, "");
 }
 enum TrimStep { Apply { index: i32, next: i32 }, Pause, Complete }
 export fn trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep {

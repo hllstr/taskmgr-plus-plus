@@ -98,8 +98,8 @@ static void changeMini(void) {
 }
 static void choose(void) {
     findOptions();
-    const Option *o = visibleOption(choice);
-    PopupChoice_g pick = popup_choice(overlay, o ? mapOpts[choice] : -1, o ? o->id : 0, confirmed);
+    int index = visible_option(INTS(mapOpts, shownOpts), choice, book.count_g);
+    PopupChoice_g pick = popup_choice(overlay, index, index >= 0 ? opts[index].id : 0, book.pending_g);
     switch (pick.tag) {
     case PopupChoice_g_Ignore_g_k: return;
     case PopupChoice_g_Dismiss_g_k: clearPopup(); return;
@@ -137,7 +137,7 @@ static void choose(void) {
 }
 static void help(void) {
     startPopup(HELP, L"Help    /    Keyboard shortcuts", -1, -1);
-    shortcut_help();
+    shortcut_help(DIALOG_OUTPUT);
 }
 static HitContext_g hitContext(void) {
     return (HitContext_g){overlay != 0, nv, ncol, PAGE_COUNT, view_height(Ht), cy, hwVisible};
@@ -288,7 +288,7 @@ static void inputKey(int k) {
     changed = true;
     bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
     if (overlay) {
-        DialogInput_g input = {noteLimit, noteOffset, notePage, no, onscreen, choice,
+        DialogInput_g input = {noteLimit, noteOffset, notePage, book.count_g, onscreen, choice,
                                overlay == REDUCE_REVIEW, overlay == SEARCH || overlay == PALETTE ||
                                overlay == RUN, entry[0] != 0};
         DialogKey_g key = dialog_key(k, ctrl, input);

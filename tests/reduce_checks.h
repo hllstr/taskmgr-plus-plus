@@ -143,9 +143,9 @@ static void reductionChecks(Process *p, HANDLE child) {
     startPopup(MENU, L"Menu test", -1, -1);
     nm = 1;
     marks[0] = p->key;
-    build_menu(0, false, true, false, false, nm != 0, true, 0, 0);
+    build_menu(DIALOG_OUTPUT, 0, false, true, false, false, nm != 0, true, 0, 0);
     bool haveOne = false, haveMarked = false;
-    each (j, no) {
+    each (j, book.count_g) {
         if (opts[j].id == A_REDUCE_ONE)
             haveOne = true;
         if (opts[j].id == A_REDUCE_MARKED)

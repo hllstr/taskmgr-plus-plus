@@ -4,16 +4,21 @@
 typedef struct {
     int id;
     W text[140];
+    bool muted;
 } Option;
+ABI_SIZE(Option, MenuItem);
+ABI_FIELD(Option, MenuItem, text);
+ABI_FIELD(Option, MenuItem, muted);
+static DialogBook_g book;
+#define DIALOG_OUTPUT &book, SLICE(MenuItem, opts, optionCapacity)
 static Option localOpts[140], *opts = localOpts;
 static int optionCapacity = N(localOpts);
-static int no, choice, overlay, ox, oy, ow, oh, onscreen, baseopt;
-static W menuTitle[140], entry[2048], body[MAXCOL][600], cmdline[32768], targetPath[2048];
-static const W *noteText[768];
+static int choice, overlay, ox, oy, ow, oh, onscreen, baseopt;
+static W entry[2048], cmdline[32768], targetPath[2048];
+static int licenseUnits;
 static W *licenseText;
-static int nbod, noteOffset, noteLimit, notePage;
+static int noteOffset, noteLimit, notePage;
 static U targetKey;
-static int confirmed;
 #include "group.h"
 static void releaseTask(void);
 static U inspectedSince;
@@ -25,20 +30,20 @@ static void releaseOptions(void) {
     if (licenseText) {
         free(licenseText);
         licenseText = NULL;
-        nbod = 0;
+        licenseUnits = 0;
     }
     if (opts != localOpts)
         free(opts);
     opts = localOpts;
     optionCapacity = N(localOpts);
-    no = 0;
+    book.count_g = book.lines_g = 0;
 }
 static void releaseReduction(void);
 static void finishReduction(bool stop);
 static void dismissPanel(void) {
     releaseOptions();
     overlay = 0;
-    confirmed = 0;
+    book.pending_g = 0;
     pressed = 0;
     changed = true;
     hot = 0;
@@ -55,15 +60,12 @@ static void clearPopup(void) {
     dismissPanel();
 }
 static void startPopup(int m, const W *title, int x, int y) {
-    // A new operation must never be displaced by an earlier close request.
-    if (m != TASK_REVIEW && m != TASK_RESULT)
-        releaseTask();
     releaseOptions();
+    if (start_dialog(&book, wideSpan(title), m))
+        releaseTask();
     overlay = m;
-    confirmed = 0;
     inspectedSince = 0;
-    copy(menuTitle, title);
-    no = choice = baseopt = nbod = 0;
+    choice = baseopt = 0;
     noteOffset = noteLimit = notePage = 0;
     pressed = 0;
     ox = x;
@@ -72,44 +74,25 @@ static void startPopup(int m, const W *title, int x, int y) {
     changed = true;
 }
 static void option(int cmd, const W *label) {
-    if (no >= optionCapacity)
-        return;
-    opts[no].id = cmd;
-    copy(opts[no].text, label);
-    no++;
+    add_option(DIALOG_OUTPUT, cmd, wideSpan(label));
 }
 static void explain(const W *s) {
-    if (!*s || nbod >= N(body))
-        return;
-    // The two long process strings already live for the lifetime of the dialog.
-    // Keep each logical line intact so resizing can reflow the text.
-    if (s == cmdline || s == targetPath)
-        noteText[nbod] = s;
-    else {
-        copy(body[nbod], s);
-        noteText[nbod] = body[nbod];
-    }
-    nbod++;
+    add_note(&book, wideSpan(s), s == targetPath ? 1 : s == cmdline ? 2 : 0);
 }
 // The original UTF-8 notices are available even in the standalone EXE.
 static const struct {
     int resource;
-    const W *label, *title;
+    const W *title;
 } notices[] = {
-    {203, L"Taskmgr++   /   GPL v3 only", L"Taskmgr++    /    GNU GPL v3 only"},
-    {201, L"Goose       /   Apache 2.0", L"Goose    /    Apache 2.0"},
-    {202, L"LLVM        /   License & terms", L"LLVM    /    Apache 2.0 with LLVM exceptions"},
-    {204, L"MinGW-w64   /   Runtime notices", L"MinGW-w64    /    Runtime notices"},
+    {203, L"Taskmgr++    /    GNU GPL v3 only"},
+    {201, L"Goose    /    Apache 2.0"},
+    {202, L"LLVM    /    Apache 2.0 with LLVM exceptions"},
+    {204, L"MinGW-w64    /    Runtime notices"},
 };
 _Static_assert(N(notices) == A_LICENSE_MINGW - A_LICENSE_TASKMGR + 1, "license command range");
 static void showLicenses(void) {
     startPopup(MENU, L"Licenses", -1, -1);
-    explain(L"\u00a9 2026 " APP_DEVELOPER L" and contributors");
-    explain(L"Redistribution under GPL v3 only.");
-    explain(L"No warranty.");
-    each (i, N(notices))
-        option(A_LICENSE_TASKMGR + i, notices[i].label);
-    option(A_DISMISS, L"Close");
+    license_menu(DIALOG_OUTPUT, wideSpan(L"\u00a9 2026 " APP_DEVELOPER L" and contributors"));
 }
 static void showNotice(int cmd) {
     int i = cmd - A_LICENSE_TASKMGR;
@@ -129,31 +112,17 @@ static void showNotice(int cmd) {
     text[n] = 0;
     startPopup(HELP, notices[i].title, -1, -1);
     licenseText = text;
-    for (W *p = text; *p;) {
-        if (nbod == N(noteText)) {
-            clearPopup();
-            toast(L"License too long to display.");
-            return;
-        }
-        W *end = wcschr(p, L'\n');
-        if (end) {
-            *end = 0;
-            if (end > p && end[-1] == L'\r')
-                end[-1] = 0;
-        }
-        noteText[nbod++] = *p ? p : L" ";
-        if (!end)
-            break;
-        p = end + 1;
+    licenseUnits = n;
+    if (!license_lines(&book, (sl_u16){(gs_u16 *)text, n})) {
+        clearPopup();
+        toast(L"License too long to display.");
+        return;
     }
     option(A_DISMISS, L"Close");
 }
 static void confirmOp(int cmd, const W *title, const W *text) {
     startPopup(CONFIRM, title, -1, -1);
-    confirmed = cmd;
-    explain(text);
-    option(A_DISMISS, L"Cancel   [Esc]");
-    option(800 + cmd, L"Confirm");
+    confirm_dialog(DIALOG_OUTPUT, cmd, wideSpan(text));
 }
 static void clip(const W *s) {
     if (!s || !*s || !OpenClipboard(win))
@@ -335,23 +304,9 @@ static void suspendOwned(Process *p) {
     } else
         toast(L"%d threads suspended. Resume before closing Taskmgr++.", nh - before);
 }
-static int uptimeLine;
 static void updatePropertyAge(void) {
-    if (!inspectedSince || overlay != PROPERTIES || uptimeLine >= nbod)
-        return;
-    W age[40];
-    lifetime(age, N(age), age_seconds(inspectedSince, wallClock));
-    fmt(body[uptimeLine], L"Uptime    %ls", age);
-}
-void property_text(Words_g value) {
-    explain((const W *)value.units_g.e);
-}
-void property_source(gs_i32 field) {
-    if (!field) {
-        uptimeLine = nbod;
-        explain(L"Uptime    N/A");
-    } else
-        explain(field == 1 ? targetPath : cmdline);
+    if (inspectedSince && overlay == PROPERTIES)
+        property_age(&book, inspectedSince, wallClock);
 }
 static void properties(Process *p) {
     W text[512];
@@ -367,7 +322,7 @@ static void properties(Process *p) {
         start = (LocalStart_g){tm.wYear, tm.wMonth, tm.wDay, tm.wHour, tm.wMinute, tm.wSecond};
     bool path = pathOf(p, targetPath, N(targetPath));
     getCommand(p);
-    property_lines(p->threads, p->time, start, path, cmdline[0] != 0);
+    property_lines(DIALOG_OUTPUT, p->threads, p->time, start, path, cmdline[0] != 0);
     updatePropertyAge();
 }
 static void jump(DWORD pid) {
@@ -575,20 +530,6 @@ static void changeStartup(void) {
     else
         toast(L"Could not verify state. Check Windows Startup Apps.");
 }
-void dialog_title(sl_u8 title) {
-    decodeText(menuTitle, N(menuTitle), title);
-}
-
-void menu(gs_i32 id, sl_u8 text) {
-    W s[140];
-    decodeText(s, N(s), text);
-    option(id, s);
-}
-void help_line(sl_u8 text) {
-    W s[140];
-    decodeText(s, N(s), text);
-    explain(s);
-}
 static void menuOpen(int kind, int x, int y) {
     Row *r = selected();
     targetKey = r ? r->key : 0;
@@ -596,10 +537,10 @@ static void menuOpen(int kind, int x, int y) {
     startPopup(kind, kind == PALETTE ? L"Commands" : L"Actions", x, y);
     bool header = r && process_table(desk.page_g) && r->child < 0;
     if (r && process_table(desk.page_g) && kind != PALETTE)
-        copy(menuTitle, value(r, 0));
+        lstrcpynW((W *)book.title_g.e, value(r, 0), N(book.title_g.e));
     if (r && desk.page_g == 6)
         copy(svcTarget, value(r, 0));
-    build_menu(desk.page_g, kind == PALETTE, r != NULL, header, header && captureGroup(r),
+    build_menu(DIALOG_OUTPUT, desk.page_g, kind == PALETTE, r != NULL, header, header && captureGroup(r),
                nm != 0, r && r->pid, desk.page_g == 3 && r ? (int)r->val[1] : 0, r ? r->ref : 0);
 }
 static HANDLE waitRestart;
@@ -751,7 +692,7 @@ static void executeAction(int cmd, int approval) {
         return;
     case Operation_g_Priority_g_k:
         startPopup(MENU, L"Set priority", -1, -1);
-        priority_menu();
+        priority_menu(DIALOG_OUTPUT);
         return;
     case Operation_g_Affinity_g_k: {
         DWORD_PTR mask, all;
@@ -760,7 +701,7 @@ static void executeAction(int cmd, int approval) {
             return;
         }
         startPopup(MENU, L"Affinity    /    Logical CPUs", -1, -1);
-        affinity_menu(mask, all);
+        affinity_menu(DIALOG_OUTPUT, mask, all);
         return;
     }
     case Operation_g_SetClass_g_k:

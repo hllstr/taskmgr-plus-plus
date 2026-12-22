@@ -109,7 +109,10 @@ static void updateReductionChoices(int index) {
     int selected = choose_trim(TRIM_ITEMS, index, reduction.result.selected);
     reduction.result.selected = selected;
     each (i, reduction.count)
+    {
         opts[i + REDUCE_ROWS].text[1] = reduction.list[i].selected ? L'x' : L' ';
+        opts[i + REDUCE_ROWS].muted = !reduction.list[i].selected;
+    }
     Words_g summary = trim_selection(selected, reduction.count);
     copy(opts[1].text, (W *)summary.units_g.e);
     copy(opts[2].text, selected == reduction.count ? L"Clear selection" : L"Select all");
@@ -156,7 +159,7 @@ static void reviewReduction(int cmd, Process *one) {
         opts = more;
         optionCapacity = reduction.count + REDUCE_ROWS;
     }
-    trim_dialog(cmd);
+    trim_dialog(DIALOG_OUTPUT, cmd);
     each (i, reduction.count) {
         ReduceTarget *t = &reduction.list[i];
         int j = findProc(t->pid);
@@ -190,9 +193,6 @@ static void reduceOne(ReduceTarget *t) {
     CloseHandle(h);
     record_trim((TrimResult_g *)r, (Trim_g *)t, true, ok, measured, before);
 }
-void review_line(Words_g line) {
-    explain((const W *)line.units_g.e);
-}
 static void finishReduction(bool stop) {
     if (overlay != REDUCE_RUNNING)
         return;
@@ -214,13 +214,13 @@ static void finishReduction(bool stop) {
     lastReduction = r;
     releaseReduction();
     startPopup(REDUCE_RESULT, L"", -1, -1);
-    trim_result((TrimResult_g *)&r);
+    trim_result(DIALOG_OUTPUT, (TrimResult_g *)&r);
     desk.refresh_g = changed = true;
 }
 static void pickReduction(int index) {
     if (overlay != REDUCE_REVIEW)
         return;
-    TrimChoice_g request = trim_choice(index, no, reduction.result.selected);
+    TrimChoice_g request = trim_choice(index, book.count_g, reduction.result.selected);
     switch (request.tag) {
     case TrimChoice_g_Dismiss_g_k: clearPopup(); return;
     case TrimChoice_g_Toggle_g_k: updateReductionChoices(index); return;
@@ -228,7 +228,7 @@ static void pickReduction(int index) {
     default: return;
     }
     startPopup(REDUCE_RUNNING, L"", -1, -1);
-    trim_start();
+    trim_start(DIALOG_OUTPUT);
     reduction.result.beforeValid = availableBytes(&reduction.result.ramBefore);
     reduction.next = GetTickCount64();
 }
@@ -257,7 +257,7 @@ static void advanceReduction(void) {
     reduction.redraw = wait.redraw_g;
     if (wait.update_g) {
         Words_g line = trim_progress(r->attempted, r->selected, done);
-        copy(body[0], (W *)line.units_g.e);
+        lstrcpynW((W *)book.notes_g.e[0].units_g.e, (W *)line.units_g.e, N(book.notes_g.e[0].units_g.e));
         changed = true;
     }
 }

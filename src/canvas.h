@@ -72,57 +72,27 @@ static int statusLevel(int which, int col, const W *s) {
 }
 #endif
 static int mapOpts[MAXR + REDUCE_ROWS], shownOpts;
+uint8_t matches_option(sl_u16 label, sl_u16 input) {
+    return label.len && input.len && FindStringOrdinal(FIND_FROMSTART, (W *)label.data, (int)label.len,
+                                                      (W *)input.data, (int)input.len, TRUE) >= 0;
+}
 static void findOptions(void) {
-    shownOpts = 0;
-    each (i, no)
-        if (overlay != PALETTE || !entry[0] ||
-            FindStringOrdinal(FIND_FROMSTART, opts[i].text, -1, entry, -1, TRUE) >= 0)
-            mapOpts[shownOpts++] = i;
-    choice = CLAMP(choice, 0, max(0, shownOpts - 1));
-}
-// Borrow native strings for one frame. Goose selects the visible spans.
-static const W *noteLine(int i) {
-    return i >= 0 && i < nbod && i < N(noteText) && noteText[i] ? noteText[i] : L"";
-}
-static const Option *visibleOption(int i) {
-    if (i < 0 || i >= shownOpts || i >= N(mapOpts))
-        return NULL;
-    int index = mapOpts[i];
-    return index >= 0 && index < no && index < optionCapacity ? &opts[index] : NULL;
-}
-gs_i32 note_size(gs_i32 i) {
-    return (int)wcslen(noteLine(i));
-}
-gs_u16 note_unit(gs_i32 i, gs_i32 pos) {
-    const W *s = noteLine(i);
-    return pos >= 0 && (size_t)pos < wcslen(s) ? s[pos] : 0;
-}
-gs_i32 option_id(gs_i32 i) {
-    const Option *o = visibleOption(i);
-    return o ? o->id : A_DISMISS;
-}
-uint8_t option_unchecked(gs_i32 i) {
-    return reduction.list && i >= REDUCE_ROWS && i - REDUCE_ROWS < reduction.count &&
-           !reduction.list[i - REDUCE_ROWS].selected;
-}
-gs_i32 popup_units(sl_u16 out, gs_i32 i, gs_i32 start, gs_i32 units) {
-    if (start < 0 || units < 0 || out.len <= 0)
-        return 0;
-    const Option *o = units ? NULL : visibleOption(i);
-    const W *s = units ? noteLine(i) : i == -1 ? menuTitle : i == -2 ? entry : o ? o->text : L"";
-    size_t n = wcslen(s);
-    if ((size_t)start >= n || (size_t)units > n - start)
-        return 0;
-    return copyUnits(out, s + start, units ? (size_t)units : n - start);
+    VisibleOptions_g view = find_options(SLICE(MenuItem, opts, book.count_g), INTS(mapOpts, N(mapOpts)),
+                                         wideSpan(overlay == PALETTE ? entry : L""), choice);
+    shownOpts = view.count_g;
+    choice = view.choice_g;
 }
 static void popupGrid(void) {
     findOptions();
     nz = 0;
-    Popup_g p = {overlay, Wd, Ht, ox, oy, no, shownOpts, choice, baseopt, nbod, noteOffset, (int)wcslen(entry),
+    Popup_g p = {overlay, Wd, Ht, ox, oy, book.count_g, shownOpts, choice, baseopt, book.lines_g, noteOffset, (int)wcslen(entry),
                  licenseText != NULL, task.force, task.retry, task.adminReview,
                  lastReduction.failed || lastReduction.skipped || lastReduction.stopped,
                  reduction.result.selected != 0};
-    PopupView_g v = draw_popup(p, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), &nz);
+    PopupView_g v = draw_popup(p, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), &nz,
+                               &book, SLICE(MenuItem, opts, book.count_g), INTS(mapOpts, shownOpts),
+                               wideSpan(entry), (sl_u16){(gs_u16 *)licenseText, licenseUnits},
+                               wideSpan(targetPath), wideSpan(cmdline));
     ow = v.width_g;
     oh = v.height_g;
     onscreen = v.lines_g;

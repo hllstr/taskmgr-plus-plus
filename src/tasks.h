@@ -111,7 +111,7 @@ static TaskCounts_g taskCounts(void) {
     return task_counts(SLICE(Target, task.items, task.count));
 }
 static bool showTaskRows(void) {
-    int n = no + task.count;
+    int n = book.count_g + task.count;
     if (n > optionCapacity) {
         Option *large = calloc(n, sizeof(*large));
         if (!large) {
@@ -119,7 +119,7 @@ static bool showTaskRows(void) {
             toast(L"Cannot show the full process list. No further action taken.");
             return false;
         }
-        memcpy(large, opts, no * sizeof(*opts));
+        memcpy(large, opts, book.count_g * sizeof(*opts));
         opts = large;
         optionCapacity = n;
     }
@@ -142,9 +142,9 @@ static void taskResult(void) {
         return;
     }
     startPopup(TASK_RESULT, L"", -1, -1);
-    result_summary(c, task.force);
+    result_summary(DIALOG_OUTPUT, c, task.force);
     bool offer = c.denied_g && !isAdministrator() && !task.adminReview;
-    result_actions(SLICE(Target, task.items, task.count), offer, c.denied_g != 0);
+    result_actions(DIALOG_OUTPUT, SLICE(Target, task.items, task.count), offer, c.denied_g != 0);
     showTaskRows();
 }
 static void reviewTask(void) {
@@ -155,7 +155,7 @@ static void reviewTask(void) {
         return;
     }
     startPopup(TASK_REVIEW, L"", -1, -1);
-    review_dialog(task.kind, task.retry, task.force, task.adminReview, c.hung_g != 0, ready, task.count);
+    review_dialog(DIALOG_OUTPUT, task.kind, task.retry, task.force, task.adminReview, c.hung_g != 0, ready, task.count);
     showTaskRows();
 }
 static bool watchingItem(const TaskItem *t) {

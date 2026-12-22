@@ -3,17 +3,46 @@ import navigation;
 import commands;
 
 import grid;
-// Text remains in its original UTF-16 storage. No references to it survive a frame.
-extern fn note_size(index: i32) -> i32;
-extern fn note_unit(index: i32, pos: i32) -> u16;
-extern fn popup_units(out: u16[:], index: i32, start: i32, units: i32) -> i32;
-fn popup_text(target: Surface&, x: i32, y: i32, w: i32, style: i32, index: i32, start: i32, units: i32) {
-    var buf: u16[2048] = [0; 2048];
-    let n = popup_units(buf, index, start, units);
-    write_cells(target, x, y, w, style, buf[..n]);
+// All sources are borrowed for one paint. Only offsets survive a frame.
+fn note_line(book: const DialogBook&, i: i32, license: const u16[:], path: const u16[:],
+             command: const u16[:]) -> const u16[:] {
+    if i < 0 || i >= book.lines || i >= book.offsets.len { return license[..0]; }
+    if license.len != 0 {
+        let start = book.offsets[i];
+        let n = book.sizes[i];
+        if start < 0 || n < 0 || start >= license.len || n > license.len - start { return license[..0]; }
+        if n == 0 { return license[start..start + 1]; }
+        return license[start..start+n];
+    }
+    if i >= book.notes.len { return license[..0]; }
+    match book.notes[i].source {
+        Command => command,
+        Path => path,
+        Inline => book.notes[i].units[..nul_length(book.notes[i].units)]
+    }
 }
-extern fn option_id(index: i32) -> i32;
-extern fn option_unchecked(index: i32) -> bool;
+export fn visible_option(indices: const i32[:], index: i32, count: i32) -> i32 {
+    mapped_index(indices, index, count)
+}
+fn mapped_index(indices: const i32[:], index: i32, count: i32) -> i32 {
+    if index < 0 || index >= indices.len { return -1; }
+    let raw = indices[index];
+    if raw < 0 || raw >= count { return -1; }
+    raw
+}
+extern fn matches_option(label: const u16[:], input: const u16[:]) -> bool;
+struct VisibleOptions { count: i32, choice: i32 }
+export fn find_options(items: const MenuItem[:], mapping: i32[:], input: const u16[:], cursor: i32) -> VisibleOptions {
+    var n: i32 = 0;
+    for i in items.len {
+        if n >= mapping.len { break; }
+        if input.len == 0 || matches_option(items[i].text[..nul_length(items[i].text)], input) {
+            mapping[n] = i as i32;
+            n++;
+        }
+    }
+    VisibleOptions { n, if n == 0 { 0 } else { within(cursor, 0, n - 1) } }
+}
 struct Popup {
     mode: i32, width: i32, height: i32, x: i32, y: i32,
     count: i32, visible: i32, cursor: i32, first: i32, notes: i32, scroll: i32, entry: i32,
@@ -26,31 +55,33 @@ fn title_style(p: Popup) -> i32 {
     if p.mode == D_TASK_REVIEW && (p.force || p.retry) { return 59; }
     if p.mode == D_CONFIRM { 58 } else { 3 }
 }
-fn option_style(p: Popup, index: i32) -> i32 {
+fn option_style(p: Popup, index: i32, item: const MenuItem&) -> i32 {
     let selected = index == p.cursor;
-    let id = option_id(index);
+    let id = item.id;
     if id == A_FORCE || id == A_BULK || id == A_TREE || id == A_TASK_KILL ||
        id == A_GROUP_FORCE || id == A_GROUP_TREE { return if selected { 31 } else { 35 }; }
     if p.mode == D_REDUCE_REVIEW && !selected {
         if id == A_REDUCE_APPLY { return if p.selected { 33 } else { 8 }; }
-        if option_unchecked(index) { return 8; }
+        if item.muted { return 8; }
     }
     if selected { 4 } else { 10 }
 }
 // Wrap license prose at word boundaries. Preserve every unit of process
 // paths and command lines, including a final partial line.
-fn note_chunk(i: i32, start: i32, left: i32, width: i32, prose: bool) -> i32 {
+fn note_chunk(units: const u16[:], start: i32, left: i32, width: i32, prose: bool) -> i32 {
     if left <= width { return left; }
     if prose {
         var n = width;
         while n > width / 2 {
-            if note_unit(i, start + n - 1) == 32 { return n; }
+            if units[start + n - 1] == 32 { return n; }
             n--;
         }
     }
     width
 }
-export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> PopupView {
+export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&,
+                     book: const DialogBook&, items: const MenuItem[:], indices: const i32[:],
+                     entry: const u16[:], license: const u16[:], path: const u16[:], command: const u16[:]) -> PopupView {
     var surface = Surface { pixels, p.width, hits, 0 };
     let edit: i32 = if p.mode >= D_PALETTE && p.mode <= D_RUN { 1 } else { 0 };
     let target: i32 = if p.mode == D_MENU { 38 } else if p.mode == D_PALETTE { 52 } else if p.license { 84 } else { 78 };
@@ -58,11 +89,12 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     let wrap = w - 4;
     var total: i32 = 0;
     for i in p.notes {
-        let n = note_size(i);
+        let units = note_line(book, i, license, path, command);
+        let n = units.len as i32;
         if !p.license { total += (n + wrap - 1) / wrap; continue; }
         var j: i32 = 0;
         while j < n {
-            j += note_chunk(i, j, n - j, wrap, true);
+            j += note_chunk(units, j, n - j, wrap, true);
             total++;
         }
     }
@@ -81,7 +113,7 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     box(surface, x, y, w, h, 10);
     zone(surface, x, y, w, h, 991);
     box(surface, x, y, w, 1, style);
-    popup_text(surface, x + 2, y, w - 6, style, -1, 0, 0);
+    write_cells(surface, x + 2, y, w - 6, style, book.title[..nul_length(book.title)]);
     draw_txt(surface, x + w - 4, y, 4, style, "  ×");
     zone(surface, x + w - 4, y, 4, 1, 990);
     var line = y + 1;
@@ -89,7 +121,7 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
         let start = within(p.entry - w + 8, 0, p.entry);
         box(surface, x + 1, line, w - 2, 1, 12);
         draw_txt(surface, x + 2, line, 2, 12, "› ");
-        popup_text(surface, x + 4, line, w - 6, 12, -2, start, 0);
+        if start <= entry.len { write_cells(surface, x + 4, line, w - 6, 12, entry[start..]); }
         draw_txt(surface, x + 4 + p.entry - start, line, 1, 12, "▏");
         zone(surface, x + 1, line, w - 2, 1, 991);
         line++;
@@ -98,13 +130,14 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     var remaining = page;
     for i in p.notes {
         if remaining == 0 { break; }
-        let length = note_size(i);
+        let units = note_line(book, i, license, path, command);
+        let length = units.len as i32;
         var start: i32 = 0;
         while start < length && remaining > 0 {
-            let step = note_chunk(i, start, length - start, wrap, p.license);
+            let step = note_chunk(units, start, length - start, wrap, p.license);
             if skip > 0 { skip--; }
             else {
-                popup_text(surface, x + 2, line, wrap, 10, i, start, step);
+                write_cells(surface, x + 2, line, wrap, 10, units[start..start + step]);
                 remaining--;
                 line++;
             }
@@ -116,9 +149,11 @@ export fn draw_popup(p: Popup, pixels: u32[:], hits: Region[:], count: i32&) -> 
     for index in shown {
         let j = first + index;
         if j >= p.visible { break; }
-        let tone = option_style(p, j);
+        let k = mapped_index(indices, j, items.len as i32);
+        if k < 0 { break; }
+        let tone = option_style(p, j, items[k]);
         box(surface, x + 1, line, w - 2, 1, tone);
-        popup_text(surface, x + 3, line, w - 5, tone, j, 0, 0);
+        write_cells(surface, x + 3, line, w - 5, tone, items[k].text[..nul_length(items[k].text)]);
         zone(surface, x + 1, line, w - 2, 1, 30000 + j);
         line++;
     }
