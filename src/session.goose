@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import pages;
+import model;
+import view;
 import navigation;
 import commands;
 import text;
@@ -11,6 +13,52 @@ struct Screen {
     page: i32, panel: i32, detail: i32, column: i32, first: i32,
     top: i32, cursor: i32, selected: u64, hold: u64,
     descending: bool, frozen: bool, sidebar: bool, refresh: bool, reorder: bool
+}
+export fn notice_deadline(now: u64) -> u64 { now + 3600 }
+export fn clear_departures(items: Departed[:]) -> i32 {
+    for i in items.len { items[i] = default<Departed>(); }
+    return 0;
+}
+export fn view_height(height: i32) -> i32 { if height <= 6 { 1 } else { height - 6 } }
+export fn view_index(xs: const i32[:], i: i32) -> i32 { row_for(xs, i) }
+fn row_for(indexes: const i32[:], index: i32) -> i32 {
+    if index < 0 || index >= indexes.len { return -100; }
+    indexes[index]
+}
+export fn position_screen(s: Screen&, rows: const Record[:], indexes: const i32[:], height: i32, show: bool) {
+    let v = viewport(s.cursor, s.top, indexes.len as i32, view_height(height), show);
+    s.cursor = v.cursor;
+    s.top = v.top;
+    if show {
+        let i = row_for(indexes, v.cursor);
+        s.selected = if i >= 0 && i < rows.len { rows[i].key } else { 0 };
+    }
+}
+export fn order_locked(s: Screen) -> bool { s.frozen || s.hold != 0 }
+export fn unlock_order(s: Screen&) {
+    s.frozen = false;
+    s.hold = 0;
+}
+export fn release_hold(s: Screen&) -> bool {
+    if s.hold == 0 { return false; }
+    s.hold = 0;
+    s.reorder = true;
+    true
+}
+export fn expire_hold(s: Screen&, tick: u64, busy: bool) -> bool {
+    hold_expired(s.hold, tick, busy) && release_hold(s)
+}
+export fn update_hold(s: Screen&, tick: u64, enabled: bool, hidden: bool, rows: const Record[:],
+                      order: const i32[:], dead: const Departed[:], keys: u64[:], count: i32&) -> bool {
+    let next = hold_order(s, tick, enabled, hidden, order.len as i32);
+    if next.capture {
+        if order.len > keys.len { return false; }
+        snapshot_order(rows, order, dead, keys[..order.len]);
+        count = order.len as i32;
+    }
+    let changed = s.hold != next.until;
+    s.hold = next.until;
+    changed
 }
 // Page changes discard tab-local selection and filters. Sorting only
 // resets the viewport, preserving the selection set and query.

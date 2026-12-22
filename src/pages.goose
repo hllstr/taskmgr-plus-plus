@@ -20,10 +20,10 @@ fn page_index(p: Page) -> i32 {
         Statistics => 11, About => 12, Unknown => -1
     }
 }
-fn process_table(id: i64) -> bool {
+export fn process_table(id: i64) -> bool {
     match page_at(id) { Processes, Details => true, _ => false }
 }
-fn is_report(id: i64) -> bool {
+export fn is_report(id: i64) -> bool {
     match page_at(id) { Statistics, About => true, _ => false }
 }
 fn page_name(id: i64) -> u8[:] {

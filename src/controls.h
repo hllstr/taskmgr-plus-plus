@@ -376,7 +376,7 @@ static void jump(DWORD pid) {
     if (index < 0)
         toast(L"Process has exited.");
     else {
-        cur = index;
+        desk.cursor_g = index;
         reveal();
     }
 }
@@ -394,7 +394,7 @@ static void serviceResult(DWORD error, const W *name) {
         failure(L"Service", error);
     else
         toast(L"Request sent to %ls.", name);
-    refresh = true;
+    desk.refresh_g = true;
 }
 
 static void pollService(U tick) {
@@ -474,10 +474,10 @@ static void setOption(int id) {
         toast(L"Theme    %ls", iniName);
         break;
     case SettingEffect_g_Release_g_k:
-        releaseHold();
+        changed |= release_hold(&desk);
         break;
     case SettingEffect_g_Pulses_g_k:
-        clearExits();
+        exitCursor = clear_departures(DEPARTED);
         clear_pulses(SAMPLES);
         break;
     case SettingEffect_g_Font_g_k:
@@ -515,7 +515,7 @@ static void setOption(int id) {
         break;
     }
     }
-    refresh = true;
+    desk.refresh_g = true;
     changed = true;
 }
 static W approvedName[512], approvedCommand[4096];
@@ -541,8 +541,8 @@ static void changeStartup(void) {
         if (rows[i].ref == approvedType && rows[i].val[1] == approvedState &&
             !wcscmp(approvedName, value(rows + i, 0)) && !wcscmp(approvedCommand, value(rows + i, 3)))
             same = true;
-    refresh = true;
-    if (!same || page != 3) {
+    desk.refresh_g = true;
+    if (!same || desk.page_g != 3) {
         toast(L"Startup registration changed. Refresh and try again.");
         return;
     }
@@ -594,13 +594,13 @@ static void menuOpen(int kind, int x, int y) {
     targetKey = r ? r->key : 0;
     releaseGroup();
     startPopup(kind, kind == PALETTE ? L"Commands" : L"Actions", x, y);
-    bool header = r && orderedPage() && r->child < 0;
-    if (r && orderedPage() && kind != PALETTE)
+    bool header = r && process_table(desk.page_g) && r->child < 0;
+    if (r && process_table(desk.page_g) && kind != PALETTE)
         copy(menuTitle, value(r, 0));
-    if (r && page == 6)
+    if (r && desk.page_g == 6)
         copy(svcTarget, value(r, 0));
-    build_menu(page, kind == PALETTE, r != NULL, header, header && captureGroup(r),
-               nm != 0, r && r->pid, page == 3 && r ? (int)r->val[1] : 0, r ? r->ref : 0);
+    build_menu(desk.page_g, kind == PALETTE, r != NULL, header, header && captureGroup(r),
+               nm != 0, r && r->pid, desk.page_g == 3 && r ? (int)r->val[1] : 0, r ? r->ref : 0);
 }
 static HANDLE waitRestart;
 static U restartTimeout;
@@ -628,13 +628,13 @@ static void processSetting(Process *p, Request_g op) {
     }
     CloseHandle(h);
     toast(ok ? L"Process setting updated." : L"Cannot apply that setting.");
-    refresh = true;
+    desk.refresh_g = true;
 }
 static void executeAction(int cmd, int approval) {
     W buf[2200];
     Row *r = selected();
     Process *p = procByKey(targetKey);
-    CommandContext_g c = {page, approval, r ? r->pid : 0, r && r->key == targetKey, p != NULL,
+    CommandContext_g c = {desk.page_g, approval, r ? r->pid : 0, r && r->key == targetKey, p != NULL,
                           waitRestart != NULL, p ? p->pid : 0};
     Request_g op = command_request(cmd, c);
     if (op.verify_g && (!p || !live(p))) {
@@ -680,9 +680,9 @@ static void executeAction(int cmd, int approval) {
         eventKind = f.source_g;
         eventLevel = f.level_g;
         eventHours = f.hours_g;
-        refresh = true;
-        top = cur = 0;
-        keySel = 0;
+        desk.refresh_g = true;
+        desk.top_g = desk.cursor_g = 0;
+        desk.selected_g = 0;
         return;
     }
     case Operation_g_ServiceReview_g_k: {
@@ -696,10 +696,10 @@ static void executeAction(int cmd, int approval) {
         jump(op.kind_g.u.v_Jump_g.pid_g);
         return;
     case Operation_g_Expand_g_k:
-        toggle(collapsed, &ncollapsed, targetKey);
-        unlockOrder();
-        clearExits();
-        refresh = true;
+        ncollapsed = toggle_key(KEYS(collapsed, N(collapsed)), ncollapsed, targetKey);
+        unlock_order(&desk);
+        exitCursor = clear_departures(DEPARTED);
+        desk.refresh_g = true;
         return;
     case Operation_g_NeedSelection_g_k: toast(L"Select an individual process first."); return;
     }
@@ -707,12 +707,12 @@ static void executeAction(int cmd, int approval) {
         return;
     switch (op.kind_g.tag) {
     case Operation_g_CopyPid_g_k: fmt(buf, L"%lu", p->pid); clip(buf); return;
-    case Operation_g_Mark_g_k: toggle(marks, &nm, targetKey); changed = true; return;
+    case Operation_g_Mark_g_k: nm = toggle_key(KEYS(marks, N(marks)), nm, targetKey); changed = true; return;
     case Operation_g_Pin_g_k:
-        releaseHold();
-        clearExits();
-        toggle(pins, &np, targetKey);
-        refresh = true;
+        changed |= release_hold(&desk);
+        exitCursor = clear_departures(DEPARTED);
+        np = toggle_key(KEYS(pins, N(pins)), np, targetKey);
+        desk.refresh_g = true;
         return;
     case Operation_g_Properties_g_k: properties(p); return;
     case Operation_g_CopyCommand_g_k: clip(cmdline); return;

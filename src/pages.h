@@ -10,21 +10,11 @@ static Words_g nativeText(const W *s) {
         lstrcpynW((W *)out.units_g.e, s, N(out.units_g.e));
     return out;
 }
-static int pageRows(void) {
-    return max(1, Ht - 6);
-}
-static void positionView(bool showSelection) {
-    Viewport_g v = viewport(cur, top, nv, pageRows(), showSelection);
-    cur = v.cursor_g;
-    top = v.top_g;
-}
 static void clampView(void) {
-    positionView(false);
+    position_screen(&desk, RECORDS, INTS(views, nv), Ht, false);
 }
 static void reveal(void) {
-    positionView(true);
-    Row *r = selected();
-    keySel = r ? r->key : 0;
+    position_screen(&desk, RECORDS, INTS(views, nv), Ht, true);
 }
 uint8_t same_image(gs_i32 a, gs_i32 b) {
     return !_wcsicmp(processName(pr + a), processName(pr + b));
@@ -338,8 +328,8 @@ static void tabdata(void) {
     nrows = 0;
     used = 1;
     copy(emptymessage, L"No matches");
-    table_layout(page);
-    PagePlan_g plan = table_plan(page, sortcol, count, MAXR, *query != 0);
+    table_layout(desk.page_g);
+    PagePlan_g plan = table_plan(desk.page_g, desk.column_g, count, MAXR, *query != 0);
     switch (plan.source_g.tag) {
     case Source_g_Processes_g_k:
         processData(plan);
@@ -378,38 +368,23 @@ static void captureOrder(void) {
     frozenN = nv;
     snapshot_order(RECORDS, INTS(views, nv), DEPARTED, KEYS(frozenKeys, nv));
 }
-static Screen_g screenState(void);
 static void interact(U t) {
-    Hold_g plan = hold_order(screenState(), t, autoFreeze, hidden || mini, nv);
-    if (plan.capture_g)
-        captureOrder();
-    changed |= holdUntil != plan.until_g;
-    holdUntil = plan.until_g;
-}
-static void releaseHold(void) {
-    if (holdUntil) {
-        holdUntil = 0;
-        needView = true;
-        changed = true;
-    }
-}
-static void expireHold(U t, bool busy) {
-    if (hold_expired(holdUntil, t, busy))
-        releaseHold();
+    changed |= update_hold(&desk, t, autoFreeze, hidden || mini, RECORDS, INTS(views, nv), DEPARTED,
+                           KEYS(frozenKeys, N(frozenKeys)), &frozenN);
 }
 static void retireOldRows(void) {
     if (expire_rows(DEPARTED, now))
-        needView = changed = true;
+        desk.reorder_g = changed = true;
 }
 static void rebuildView(void) {
-    TableState_g state = {keySel, now, page, sortcol, *query ? 0 : folds, cur, top,
-                          pageRows(), desc != 0, orderLocked(), highlights};
+    TableState_g state = {desk.selected_g, now, desk.page_g, desk.column_g, *query ? 0 : folds, desk.cursor_g, desk.top_g,
+                          view_height(Ht), desk.descending_g != 0, order_locked(desk), highlights};
     TableView_g result = make_view(RECORDS, INTS(views, N(views)), DEPARTED,
                                    KEYS(frozenKeys, frozenN), SAMPLES, state);
     nv = result.count_g;
-    cur = result.cursor_g;
-    top = result.top_g;
-    needView = false;
+    desk.cursor_g = result.cursor_g;
+    desk.top_g = result.top_g;
+    desk.reorder_g = false;
     changed = true;
 }
 static void buildRows(void) {
@@ -428,7 +403,7 @@ static void buildRows(void) {
     static const char *const mark[PAGE_COUNT] = {
         "Processes",   "Performance", "App history", "startupData", "users",      "Details", "services",
         "connections", "System info", "events",      "settings",    "Statistics", "About"};
-    MEMSTEP(mark[page]);
+    MEMSTEP(mark[desk.page_g]);
 #endif
     rebuildView();
     MEMSTEP("make_view");
@@ -437,34 +412,14 @@ static void buildRows(void) {
 // memory strings, GPU engine labels and the name-sorted index untouched.
 static void refreshProcessTimes(void) {
     refresh_cpu(SAMPLES, RECORDS, now, highlights);
-    if (sortcol == 2 || needView)
+    if (desk.column_g == 2 || desk.reorder_g)
         rebuildView();
 }
-static Screen_g screenState(void) {
-    return (Screen_g){page, panel, detail, sortcol, first, top, cur, keySel, holdUntil,
-                      desc != 0, freeze, collapse, refresh, needView};
-}
-static void applyScreen(Screen_g s) {
-    page = s.page_g;
-    panel = s.panel_g;
-    detail = s.detail_g;
-    sortcol = s.column_g;
-    first = s.first_g;
-    top = s.top_g;
-    cur = s.cursor_g;
-    keySel = s.selected_g;
-    holdUntil = s.hold_g;
-    desc = s.descending_g;
-    freeze = s.frozen_g;
-    collapse = s.sidebar_g;
-    refresh = s.refresh_g;
-    needView = s.reorder_g;
-}
 static void pageTo(int p) {
-    PageChange_g change = switch_page(screenState(), p, PAGE_COUNT);
+    PageChange_g change = switch_page(desk, p, PAGE_COUNT);
     if (change.tag != PageChange_g_Open_g_k)
         return;
-    applyScreen(change.u.v_Open_g.state_g);
+    desk = change.u.v_Open_g.state_g;
     switch (change.u.v_Open_g.prepare_g.tag) {
     case OnEnter_g_Performance_g_k:
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
@@ -472,12 +427,12 @@ static void pageTo(int p) {
     case OnEnter_g_Report_g_k: enterReport(); break;
     case OnEnter_g_Table_g_k: break;
     }
-    clearExits();
+    exitCursor = clear_departures(DEPARTED);
     TabLocal_g local = clear_tab((sl_u16){(gs_u16 *)query, N(query)});
     nm = local.marked_g;
     eventOffset = local.event_offset_g;
     noticeEnd = local.notice_until_g;
     buildRows();
-    cur = initial_cursor(page, nv);
+    desk.cursor_g = initial_cursor(desk.page_g, nv);
     reveal();
 }

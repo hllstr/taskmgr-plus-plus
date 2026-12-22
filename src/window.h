@@ -104,8 +104,8 @@ static void choose(void) {
     case PopupChoice_g_Ignore_g_k: return;
     case PopupChoice_g_Dismiss_g_k: clearPopup(); return;
     case PopupChoice_g_Search_g_k:
-        applyScreen(search_changed(screenState(), (sl_u16){(gs_u16 *)query, N(query)}, wideSpan(entry)));
-        clearExits();
+        desk = search_changed(desk, (sl_u16){(gs_u16 *)query, N(query)}, wideSpan(entry));
+        exitCursor = clear_departures(DEPARTED);
         clearPopup();
         return;
     case PopupChoice_g_Run_g_k: {
@@ -140,18 +140,18 @@ static void help(void) {
     shortcut_help();
 }
 static HitContext_g hitContext(void) {
-    return (HitContext_g){overlay != 0, nv, ncol, PAGE_COUNT, pageRows(), cy, hwVisible};
+    return (HitContext_g){overlay != 0, nv, ncol, PAGE_COUNT, view_height(Ht), cy, hwVisible};
 }
 static void dispatchInput(Dispatch_g d, bool twice) {
     changed = true;
-    applyScreen(d.state_g);
+    desk = d.state_g;
     switch (d.route_g.tag) {
     case Route_g_Ignore_g_k: return;
     case Route_g_Theme_g_k: setOption(0); return;
     case Route_g_Zoom_g_k: zoomFont(d.route_g.u.v_Zoom_g.step_g); return;
     case Route_g_StopWaiting_g_k: releaseTask(); return;
-    case Route_g_Release_g_k: releaseHold(); return;
-    case Route_g_ClearSearch_g_k: query[0] = 0; clearExits(); return;
+    case Route_g_Release_g_k: changed |= release_hold(&desk); return;
+    case Route_g_ClearSearch_g_k: query[0] = 0; exitCursor = clear_departures(DEPARTED); return;
     case Route_g_Menu_g_k: menuOpen(MENU, -1, -1); return;
     case Route_g_ReportScroll_g_k: reportScroll(d.route_g.u.v_ReportScroll_g.delta_g); return;
     case Route_g_Panel_g_k:
@@ -188,8 +188,8 @@ static void dispatchInput(Dispatch_g d, bool twice) {
     case Route_g_Refresh_g_k:
         if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Hardware_g_k)
             nextGpuTemp = 0;
-        if (page == 1 && detail >= 0)
-            nextInfo[detail] = 0;
+        if (desk.page_g == 1 && desk.detail_g >= 0)
+            nextInfo[desk.detail_g] = 0;
         if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Report_g_k)
             requestSample = true;
         return;
@@ -213,17 +213,17 @@ static void dispatchInput(Dispatch_g d, bool twice) {
     case Route_g_Tile_g_k:
         if (mini)
             changeMini();
-        if (page != 1)
+        if (desk.page_g != 1)
             pageTo(1);
         hwOffset = 0;
-        detail = d.route_g.tag == Route_g_Overview_g_k ? -1 : d.route_g.u.v_Tile_g.panel_g;
-        if (detail >= 0)
-            panel = detail;
+        desk.detail_g = d.route_g.tag == Route_g_Overview_g_k ? -1 : d.route_g.u.v_Tile_g.panel_g;
+        if (desk.detail_g >= 0)
+            desk.panel_g = desk.detail_g;
         metricsUI();
         return;
     case Route_g_Sort_g_k:
     case Route_g_Regroup_g_k:
-        clearExits();
+        exitCursor = clear_departures(DEPARTED);
         if (d.route_g.tag == Route_g_Regroup_g_k)
             buildRows();
         return;
@@ -231,21 +231,21 @@ static void dispatchInput(Dispatch_g d, bool twice) {
         int prev = d.route_g.u.v_Row_g.previous_g;
         Row *r = selected();
         reveal();
-        RowClick_g click = click_row(page, viewRow(cur), r && r->child < 0,
+        RowClick_g click = click_row(desk.page_g, view_index(INTS(views, nv), desk.cursor_g), r && r->child < 0,
                                      GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0,
-                                     freeze, query[0] != 0, twice);
+                                     desk.frozen_g, query[0] != 0, twice);
         if (r)
             targetKey = r->key;
         switch (click.tag) {
         case RowClick_g_Fold_g_k:
-            releaseHold();
-            clearExits();
+            changed |= release_hold(&desk);
+            exitCursor = clear_departures(DEPARTED);
             folds ^= click.u.v_Fold_g.bit_g;
-            needView = true;
+            desk.reorder_g = true;
             break;
         case RowClick_g_Command_g_k: action(click.u.v_Command_g.id_g); break;
         case RowClick_g_Extend_g_k:
-            nm = extend_marks(RECORDS, INTS(views, nv), KEYS(marks, N(marks)), nm, prev, cur);
+            nm = extend_marks(RECORDS, INTS(views, nv), KEYS(marks, N(marks)), nm, prev, desk.cursor_g);
             break;
         case RowClick_g_Open_g_k: hit(11, true); break;
         }
@@ -253,12 +253,12 @@ static void dispatchInput(Dispatch_g d, bool twice) {
     }
     case Route_g_Open_g_k: {
         Row *r = selected();
-        OpenRow_g intent = open_row(page, twice, r != NULL, r && r->child < 0,
-                                    cur >= 0 && cur < nv && viewRow(cur) >= -3);
+        OpenRow_g intent = open_row(desk.page_g, twice, r != NULL, r && r->child < 0,
+                                    desk.cursor_g >= 0 && desk.cursor_g < nv && view_index(INTS(views, nv), desk.cursor_g) >= -3);
         switch (intent.tag) {
         case OpenRow_g_End_g_k: endSelection(false); return;
-        case OpenRow_g_Panel_g_k: hit(50 + panel, false); return;
-        case OpenRow_g_Header_g_k: hit(1000 + cur, false); return;
+        case OpenRow_g_Panel_g_k: hit(50 + desk.panel_g, false); return;
+        case OpenRow_g_Header_g_k: hit(1000 + desk.cursor_g, false); return;
         }
         if (!r)
             return;
@@ -282,7 +282,7 @@ static void dispatchInput(Dispatch_g d, bool twice) {
     }
 }
 static void hit(int id, bool twice) {
-    dispatchInput(route_hit(screenState(), id, hitContext()), twice);
+    dispatchInput(route_hit(desk, id, hitContext()), twice);
 }
 static void inputKey(int k) {
     changed = true;
@@ -321,11 +321,11 @@ static void inputKey(int k) {
     }
     if (interacting_key(k, shift))
         interact(GetTickCount64());
-    bool hardware = page == 1 && detail >= 0;
-    Navigation_g nav = {page, PAGE_COUNT, hardware ? hwVisible : pageRows(), cur,
-                        hardware ? hwCount : onReport() ? reportRows() : nv, panel,
-                        detail >= 0, mini, task.watching, otherVisible(), mapVisible(), holdUntil != 0, *query != 0};
-    dispatchInput(route_key(screenState(), k, ctrl, shift, nav, hitContext()), false);
+    bool hardware = desk.page_g == 1 && desk.detail_g >= 0;
+    Navigation_g nav = {desk.page_g, PAGE_COUNT, hardware ? hwVisible : view_height(Ht), desk.cursor_g,
+                        hardware ? hwCount : is_report(desk.page_g) ? reportRows() : nv, desk.panel_g,
+                        desk.detail_g >= 0, mini, task.watching, otherVisible(), mapVisible(), desk.hold_g != 0, *query != 0};
+    dispatchInput(route_key(desk, k, ctrl, shift, nav, hitContext()), false);
 }
 #ifdef QA
 static int cadence(U t) {
@@ -335,7 +335,7 @@ static int cadence(U t) {
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
     DWORD delay = next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
-                              reduction.next, holdUntil, pressed || overlay || dragscroll);
+                              reduction.next, desk.hold_g, pressed || overlay || dragscroll);
     return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.next);
 }
 #endif
@@ -347,11 +347,11 @@ static void housekeeping(void) {
         pollTask(now);
     if (overlay == REDUCE_RUNNING)
         advanceReduction();
-    expireHold(now, overlay || pressed || dragscroll);
-    if (orderedPage())
+    changed |= expire_hold(&desk, now, overlay || pressed || dragscroll);
+    if (process_table(desk.page_g))
         retireOldRows();
-    Activity_g activity = {now, lastInput, firstStart, page, adaptive, hidden, background, q || pdReady,
-                           refresh, query[0] != 0, nrows >= count, needView};
+    Activity_g activity = {now, lastInput, firstStart, desk.page_g, adaptive, hidden, background, q || pdReady,
+                           desk.refresh_g, query[0] != 0, nrows >= count, desk.reorder_g};
     Frame_g frame = frame_plan(activity);
     refreshMs = frame.interval_g;
     if (waitRestart) {
@@ -403,7 +403,7 @@ static void housekeeping(void) {
         refreshProcessTimes();
     else if (plan.redraw_g.tag == Redraw_g_Rows_g_k) {
         buildRows();
-        refresh = false;
+        desk.refresh_g = false;
     } else if (plan.redraw_g.tag == Redraw_g_Order_g_k)
         rebuildView();
     if (changed && !hidden)
@@ -469,12 +469,12 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SIZE:
         hidden = wp == SIZE_MINIMIZED;
         if (hidden)
-            releaseHold();
+            changed |= release_hold(&desk);
         else
             lastInput = GetTickCount64();
         if (!hidden && win && ready) {
             syncLayout();
-            refresh = true;
+            desk.refresh_g = true;
             paintGrid();
         }
         return 0;
@@ -496,7 +496,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEWHEEL: {
         Wheel_g wheel = wheel_input(scrollrem + GET_WHEEL_DELTA_WPARAM(wp), WHEEL_DELTA,
                                     GET_KEYSTATE_WPARAM(wp) & MK_SHIFT ? 1 : 0, overlay != 0, noteLimit != 0,
-                                    page == 1 && detail >= 0, onReport(), mini);
+                                    desk.page_g == 1 && desk.detail_g >= 0, is_report(desk.page_g), mini);
         scrollrem = wheel.carry_g;
         int delta = wheel.delta_g;
         switch (wheel.target_g.tag) {
@@ -508,7 +508,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WheelTarget_g_Table_g_k:
             if (delta)
                 interact(lastInput);
-            top += delta;
+            desk.top_g += delta;
             clampView();
             wheelPending = delta != 0;
             break;
@@ -526,7 +526,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         cy = GET_Y_LPARAM(lp) / ch;
         int k = hitAt(cx, cy);
         Row *row = k >= 1000 && k < 30000 ? at(k - 1000) : NULL;
-        Pointer_g state = {k, pressed, hot, page, overlay != 0, dragscroll, mini, row && row->child >= 0,
+        Pointer_g state = {k, pressed, hot, desk.page_g, overlay != 0, dragscroll, mini, row && row->child >= 0,
                            row ? row->key : 0, targetKey};
         PointerAction_g a = pointer_action(state, msg == WM_MOUSEMOVE, msg == WM_RBUTTONDOWN,
                                            msg == WM_RBUTTONUP, msg == WM_LBUTTONDBLCLK, msg == WM_LBUTTONDOWN);
@@ -546,7 +546,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case Gesture_g_Dismiss_g_k: clearPopup(); break;
         case Gesture_g_Context_g_k:
             if (a.index_g >= 0) {
-                cur = a.index_g;
+                desk.cursor_g = a.index_g;
                 reveal();
             }
             if (a.click_g)

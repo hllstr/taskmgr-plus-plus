@@ -60,13 +60,9 @@ typedef struct {
 #include "bridge.h"
 static ExitRow exits[64];
 static int exitCursor;
-static void clearExits(void) {
-    memset(exits, 0, sizeof(exits));
-    exitCursor = 0;
-}
 static void retire(Process *p) {
     exitCursor = record_departure(DEPARTED, exitCursor, RECORDS, INTS(views, nv), p->key, p->pid,
-                                  wideSpan(processName(p)), now, page, highlights, ready && !hidden && !mini);
+                                  wideSpan(processName(p)), now, desk.page_g, highlights, ready && !hidden && !mini);
     if (p->handle)
         CloseHandle(p->handle);
 }
@@ -344,7 +340,7 @@ static void measure(void) {
         ramUsed = sample.used_g;
         ramPct = sample.percent_g;
     }
-    if (page == 1 || page == 8)
+    if (desk.page_g == 1 || desk.page_g == 8)
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
     each (i, count) {
         Process *p = &pr[i];
@@ -521,7 +517,7 @@ static bool collectCounters(bool thermal) {
 }
 static void slowCounters(void) {
     static U nextThermal;
-    bool sampleTemp = sample_thermal(adaptive, page, now, nextThermal, rawOn || thermalQ);
+    bool sampleTemp = sample_thermal(adaptive, desk.page_g, now, nextThermal, rawOn || thermalQ);
     if (sampleTemp)
         beginThermalSample();
     if (!collectCounters(sampleTemp))

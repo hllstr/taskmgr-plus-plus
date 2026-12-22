@@ -215,7 +215,7 @@ static void finishReduction(bool stop) {
     releaseReduction();
     startPopup(REDUCE_RESULT, L"", -1, -1);
     trim_result((TrimResult_g *)&r);
-    refresh = changed = true;
+    desk.refresh_g = changed = true;
 }
 static void pickReduction(int index) {
     if (overlay != REDUCE_REVIEW)

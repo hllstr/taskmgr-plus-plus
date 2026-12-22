@@ -109,7 +109,7 @@ static void licenseChecks(void) {
                     tail = true;
             CHECK(tail);
             inputKey(VK_ESCAPE);
-            CHECK(!overlay && !licenseText && page == ABOUT);
+            CHECK(!overlay && !licenseText && desk.page_g == ABOUT);
         }
         inputKey(VK_HOME);
     }
@@ -311,13 +311,13 @@ static void themeChecks(void) {
     CHECK(front[Wd * 2 + 2].c == 33 && front[Wd * 2 + 2 + Wd / 6].c == 34 &&
           front[Wd * 2 + 2 + 2 * (Wd / 6)].c == 35);
     snapshot("demo-performance.bmp");
-    page = 0;
-    first = 1;
-    cur = 3;
-    sortcol = desc = folds = 0;
+    desk.page_g = 0;
+    desk.first_g = 1;
+    desk.cursor_g = 3;
+    desk.column_g = desk.descending_g = folds = 0;
     nv = nrows = 0;
     used = 1;
-    keySel = 0;
+    desk.selected_g = 0;
     pids = 144;
     threadcount = 1584;
     ramTotal = 8ULL << 30;
@@ -376,13 +376,13 @@ static void themeChecks(void) {
             }
         }
     }
-    sortcol = 3;
-    desc = 1;
+    desk.column_g = 3;
+    desk.descending_g = 1;
     rebuildView();
     paintGrid();
     CHECK(nv == nrows && at(0) == rows + 6 && at(2) == rows + 1);
     snapshot("demo-sorted.bmp");
-    sortcol = desc = 0;
+    desk.column_g = desk.descending_g = 0;
     nrows = N(mb);
     memcpy(rows, groupedRows, sizeof(groupedRows));
     exits[0] = (ExitRow){.position = 10, .pid = 123, .key = 987654321, .until = now + 3000};
@@ -391,8 +391,8 @@ static void themeChecks(void) {
     interact(now);
     paintGrid();
     snapshot("demo-highlight.bmp");
-    unlockOrder();
-    clearExits();
+    unlock_order(&desk);
+    exitCursor = clear_departures(DEPARTED);
     rebuildView();
     int zoomChecks[] = {12, 15, 17, 22};
     each (i, N(zoomChecks)) {
@@ -496,13 +496,13 @@ static void monitorChecks(void) {
     fprintf(report, "Virtual 3h scheduler ticks %d samples %d\n", 43200, samples);
     // A disappeared record is inert even if another row reuses its PID.
     now = GetTickCount64();
-    unlockOrder();
-    clearExits();
+    unlock_order(&desk);
+    exitCursor = clear_departures(DEPARTED);
     nrows = nv = 0;
     used = 1;
-    keySel = 0;
-    sortcol = 2;
-    desc = 1;
+    desk.selected_g = 0;
+    desk.column_g = 2;
+    desk.descending_g = 1;
     Row *a = appendRow(90001, L"A"), *b = appendRow(90002, L"B");
     a->pid = 501;
     b->pid = 502;
@@ -511,24 +511,24 @@ static void monitorChecks(void) {
     rebuildView();
     CHECK(at(0) == a);
     interact(now);
-    CHECK(orderLocked() && !freeze);
+    CHECK(order_locked(desk) && !desk.frozen_g);
     a->val[2] = 0;
     rebuildView();
     CHECK(at(0) == a && at(1) == b);
-    expireHold(now + 1700, true);
-    CHECK(orderLocked());
-    expireHold(now + 1700, false);
+    changed |= expire_hold(&desk, now + 1700, true);
+    CHECK(order_locked(desk));
+    changed |= expire_hold(&desk, now + 1700, false);
     rebuildView();
-    CHECK(!orderLocked() && at(0) == b);
+    CHECK(!order_locked(desk) && at(0) == b);
     interact(now);
     hit(5, false);
-    expireHold(now + 3000, false);
-    CHECK(freeze && orderLocked() && !holdUntil);
+    changed |= expire_hold(&desk, now + 3000, false);
+    CHECK(desk.frozen_g && order_locked(desk) && !desk.hold_g);
     hit(5, false);
-    CHECK(!orderLocked());
+    CHECK(!order_locked(desk));
     autoFreeze = false;
     interact(now);
-    CHECK(!holdUntil);
+    CHECK(!desk.hold_g);
     autoFreeze = true;
     Process old = {.pid = 502, .key = 90002, .arrivedUntil = now + 3000, .burstUntil = now + 4000};
     copy(old.name, L"gone.exe");
@@ -539,17 +539,17 @@ static void monitorChecks(void) {
     retire(&old);
     b->key = 90102;
     rebuildView();
-    CHECK(!at(0) && exitIndex(viewRow(0)) >= 0 && at(1) == a);
+    CHECK(!at(0) && exitIndex(view_index(INTS(views, nv), 0)) >= 0 && at(1) == a);
     hit(1000, false);
     CHECK(!selected() && !folds);
     now += 3100;
     retireOldRows();
     rebuildView();
-    CHECK(!at(0) && viewRow(0) == -100);
-    releaseHold();
+    CHECK(!at(0) && view_index(INTS(views, nv), 0) == -100);
+    changed |= release_hold(&desk);
     rebuildView();
     CHECK(at(0) == b && at(0)->key != old.key);
-    clearExits();
+    exitCursor = clear_departures(DEPARTED);
     now = GetTickCount64();
     pageTo(0);
 }
@@ -621,11 +621,11 @@ static void processSortChecks(void) {
         memoryX++;
     CHECK(memoryX < Wd);
     hit(hitAt(memoryX, 3), false);
-    CHECK(desc && nrows == count && nv == count && at(0) == rows + 1 && at(1) == rows + 2 &&
+    CHECK(desk.descending_g && nrows == count && nv == count && at(0) == rows + 1 && at(1) == rows + 2 &&
           at(2) == rows && at(3) == rows + 3 && at(4) == rows + 4 && !at(0)->child && at(3)->pin);
     hit(73, false);
     rebuildView();
-    CHECK(!desc && at(0) == rows + 3 && at(3) == rows + 1 && at(4) == rows + 4);
+    CHECK(!desk.descending_g && at(0) == rows + 3 && at(3) == rows + 1 && at(4) == rows + 4);
     hit(72, false);
     rebuildView();
     CHECK(at(0) == rows + 2 && at(3) == rows + 3 && at(4) == rows + 4);
@@ -652,7 +652,7 @@ static void processSortChecks(void) {
     paintGrid();
     CHECK(hitAt(sw + 2, 3) == 70);
     hit(hitAt(sw + 2, 3), false);
-    CHECK(!desc && nv == 5 && viewRow(0) == -1 && viewRow(2) == -2 && viewRow(3) == -3 &&
+    CHECK(!desk.descending_g && nv == 5 && view_index(INTS(views, nv), 0) == -1 && view_index(INTS(views, nv), 2) == -2 && view_index(INTS(views, nv), 3) == -3 &&
           at(1) && at(1)->child == -1 && at(1)->val[3] == 100 * 1048576.);
     folds = 0;
     collapsed[ncollapsed++] = rows[count].key;
@@ -718,7 +718,7 @@ static int run_checks(void) {
     CHECK(rate_bytes(100, 50, 250) == 200.);
     CHECK(percent_ticks(2, 8) == 25.);
     CHECK(!quitting);
-    CHECK(nv > 0 && page == 0);
+    CHECK(nv > 0 && desk.page_g == 0);
     CHECK(findProc(GetCurrentProcessId()) >= 0);
     int me = findProc(GetCurrentProcessId());
     fprintf(report, "Native inventory %d\n", nativeInventory);
@@ -850,7 +850,7 @@ static int run_checks(void) {
             CHECK(!requestSample && resident.valid && mapVisible());
             inputKey(VK_ESCAPE);
             paintGrid();
-            CHECK(!mapVisible() && page == STATISTICS);
+            CHECK(!mapVisible() && desk.page_g == STATISTICS);
             U beforeMini = sampleTime;
             changeMini();
             paintGrid();
@@ -873,10 +873,10 @@ static int run_checks(void) {
             }
             inputKey(VK_RETURN);
             paintGrid();
-            CHECK(page == ABOUT && wcsstr(selfText[36], APP_VERSION));
+            CHECK(desk.page_g == ABOUT && wcsstr(selfText[36], APP_VERSION));
             inputKey(VK_RETURN);
             paintGrid();
-            CHECK(page == STATISTICS && !mapVisible());
+            CHECK(desk.page_g == STATISTICS && !mapVisible());
             hit(12, false);
             bool statFound = false, aboutFound = false;
             each (k, no) {
@@ -894,14 +894,14 @@ static int run_checks(void) {
     processSortChecks();
     memoryHeaderChecks();
     hit(5, false);
-    CHECK(freeze);
+    CHECK(desk.frozen_g);
     int before = nv;
     buildRows();
     CHECK(before == nv);
     hit(5, false);
     hit(72, false);
     rebuildView();
-    CHECK(sortcol == 2 && desc);
+    CHECK(desk.column_g == 2 && desk.descending_g);
     copy(query, L"__qa_non_existent_name_1234__");
     buildRows();
     CHECK(nv == 0);
@@ -932,7 +932,7 @@ static int run_checks(void) {
     hit(4, false);
     hit(5, false);
     paintGrid();
-    CHECK(freeze);
+    CHECK(desk.frozen_g);
     hit(5, false);
     startPopup(SEARCH, L"Search", -1, -1);
     copy(entry, L"checks.exe");

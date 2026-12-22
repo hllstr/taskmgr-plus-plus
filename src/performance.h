@@ -173,10 +173,10 @@ WindowsInfo_g windows_data(void) {
                            nativeText(display), revision, sysGpu, diskPct, v2Active, rawOn, q != NULL};
 }
 static void buildHardware(void) {
-    if (detail < 0 || detail >= 8)
+    if (desk.detail_g < 0 || desk.detail_g >= 8)
         return;
     deviceInfo();
-    detail_page((Details_g *)&detailView, detail, Wd - sw, Ht,
+    detail_page((Details_g *)&detailView, desk.detail_g, Wd - sw, Ht,
                 (sl_f64){cores, min(sys.dwNumberOfProcessors, 64u)}, KEYS(coreMask, nphysical),
                 SLICE(Drive, drives, N(drives)), N(engineName), na, nb, knownZones);
 }

@@ -15,8 +15,8 @@ static void labDraw(void) {
         ps.rcPaint = (RECT){0, 0, pxw, pxh};
         drawWindow(dc, ps);
         GdiFlush();
-        labStep(page == 0   ? "drawWindow / Processes"
-                : page == 1 ? "drawWindow / Performance"
+        labStep(desk.page_g == 0   ? "drawWindow / Processes"
+                : desk.page_g == 1 ? "drawWindow / Performance"
                             : "drawWindow / Statistics");
         SelectObject(dc, old);
     } else

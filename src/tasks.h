@@ -132,7 +132,7 @@ static bool showTaskRows(void) {
 }
 static void taskResult(void) {
     TaskCounts_g c = taskCounts();
-    refresh = changed = true;
+    desk.refresh_g = changed = true;
     task.watching = task.retry = false;
     TaskMessage_g result = task_message(c, task.count, task.force);
     if (!result.summary_g) {

@@ -361,22 +361,22 @@ static void readSystem(void) {
 static U nextInfo[8];
 static DWORD lastDiskMask;
 static void deviceInfo(void) {
-    if (detail == 2 || detail == 6)
+    if (desk.detail_g == 2 || desk.detail_g == 6)
         gpuTemperature();
-    DevicePlan_g plan = device_plan(detail, now, nextInfo[detail], lastDiskMask,
+    DevicePlan_g plan = device_plan(desk.detail_g, now, nextInfo[desk.detail_g], lastDiskMask,
                                     SLICE(Drive, drives, ALL_DISKS));
     lastDiskMask = plan.mask_g;
-    nextInfo[detail] = plan.next_g;
+    nextInfo[desk.detail_g] = plan.next_g;
     if (!plan.due_g)
         return;
-    if (detail == 0 || detail == 1)
+    if (desk.detail_g == 0 || desk.detail_g == 1)
         readFirmware();
-    if (detail == 2)
+    if (desk.detail_g == 2)
         readGraphics();
-    if (detail == 3)
+    if (desk.detail_g == 3)
         readDrives();
-    if (detail == 4)
+    if (desk.detail_g == 4)
         readIP();
-    if (detail == 7)
+    if (desk.detail_g == 7)
         readSystem();
 }

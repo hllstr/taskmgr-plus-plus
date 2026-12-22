@@ -121,7 +121,7 @@ static void detailChecks(void) {
     each (i, 8) {
         hit(50 + i, false);
         paintGrid();
-        CHECK(detail == i && hwCount > 0 && hwVisible > 0 && *lead[0].key);
+        CHECK(desk.detail_g == i && hwCount > 0 && hwVisible > 0 && *lead[0].key);
         CHECK(hwVisible + hwPlot + 7 == Ht - 2 && hwOffset == 0);
         if (cpuZone >= 0 && (i == 0 || i == 6)) {
             int slot = i == 0 ? 2 : 0;
@@ -170,13 +170,13 @@ static void detailChecks(void) {
         CHECK(hwOffset == 0);
         inputKey(VK_RIGHT);
         paintGrid();
-        CHECK(detail == (i + 1) % 8);
+        CHECK(desk.detail_g == (i + 1) % 8);
         inputKey(VK_LEFT);
         paintGrid();
-        CHECK(detail == i);
+        CHECK(desk.detail_g == i);
         inputKey(VK_ESCAPE);
         paintGrid();
-        CHECK(detail == -1);
+        CHECK(desk.detail_g == -1);
     }
     int w = Wd, h = Ht;
     Wd = 74;
@@ -215,7 +215,7 @@ static void detailChecks(void) {
     Ht = h;
     hit(49, false);
     paintGrid();
-    CHECK(detail == -1);
+    CHECK(desk.detail_g == -1);
     DiskRaw a = {10000, 5, 2, 3, 0, 31}, b = {90000, 9, 3, 6, 2, 31};
     DiskDetail saved = drives[0];
     diskCounters(0, &a, &b, 10000000, 2, true);

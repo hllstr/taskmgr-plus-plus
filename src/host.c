@@ -51,7 +51,6 @@ typedef wchar_t W;
 #define APP_VERSION L"2.0.0-experimental"
 #define APP_DEVELOPER L"hllstr"
 enum { STATISTICS = 11, ABOUT, PAGE_COUNT };
-static bool onReport(void);
 static void enterReport(void);
 static HWND win;
 static HFONT font, strongFont;
@@ -62,33 +61,20 @@ static W resolvedFace[LF_FACESIZE];
 static int faceIndex;
 
 static int cw = 9, ch = 21, dpi = 96, Wd, Ht, sw = 18, pxw, pxh;
-static bool mini, collapse, hidden, freeze, heat = true, ready, dragscroll, changed, quitting,
-                                            refresh = true, needView = true;
+// The host holds one complete screen value across message dispatches.
+static Screen_g desk = {.detail_g = -1, .first_g = 1, .refresh_g = true, .reorder_g = true};
+static bool mini, hidden, heat = true, ready, dragscroll, changed, quitting;
 static RECT normalRect;
-static int page, detail = -1, panel, cur, top, first = 1, sortcol, desc, folds, hot, pressed, scrollrem,
-                 graphmode, span = 60, fontSize = 14;
+static int folds, hot, pressed, scrollrem, graphmode, span = 60, fontSize = 14;
 static W exe[MAX_PATH * 2], folder[MAX_PATH * 2], cfg[640], theme[640], notice[500], query[192];
-static U now, noticeEnd, firstStart, lastInput, holdUntil;
+static U now, noticeEnd, firstStart, lastInput;
 static bool autoFreeze = true, highlights = true, adaptive = true, background = false;
 static int refreshMs = 250;
-static bool onReport(void) {
-    return page == STATISTICS || page == ABOUT;
-}
-static bool orderedPage(void) {
-    return page == 0 || page == 5;
-}
-static bool orderLocked(void) {
-    return freeze || holdUntil != 0;
-}
-static void unlockOrder(void) {
-    freeze = false;
-    holdUntil = 0;
-}
 static int counters[8];
 static W metricval[8][80], summary[8][144], statline[400], emptymessage[320];
 static W *cols[MAXCOL];
 static int widths[MAXCOL], ncol;
-static U keySel, marks[MAXR], pins[MAXR], collapsed[MAXR];
+static U marks[MAXR], pins[MAXR], collapsed[MAXR];
 static int nm, np, ncollapsed;
 // Reserve table addresses without forcing all 8192 rows into the working set.
 static void *tableMemory(size_t n) {
@@ -114,22 +100,19 @@ static int rowsHigh;
 static int nrows, views[MAXR + 4], nv, ngroup[3];
 static U frozenKeys[MAXR + 4];
 static int frozenN;
-static int viewRow(int id) {
-    return id >= 0 && id < nv ? views[id] : -100;
-}
 static Row *at(int i) {
-    int r = viewRow(i);
+    int r = view_index((sl_i32){(gs_i32 *)views, nv}, i);
     return r >= 0 && r < nrows ? &rows[r] : NULL;
 }
 static Row *selected(void) {
-    return at(cur);
+    return at(desk.cursor_g);
 }
 static void toast(const W *format, ...) {
     va_list ap;
     va_start(ap, format);
     vswprintf(notice, N(notice), format, ap);
     va_end(ap);
-    noticeEnd = GetTickCount64() + 3600;
+    noticeEnd = notice_deadline(GetTickCount64());
     changed = true;
 }
 static void failure(const W *what, DWORD err) {
@@ -141,9 +124,6 @@ static void failure(const W *what, DWORD err) {
 }
 static sl_u16 wideSpan(const W *s) {
     return (sl_u16){(gs_u16 *)s, s ? wcslen(s) : 0};
-}
-static void toggle(U *a, int *n, U key) {
-    *n = toggle_key((sl_u64){(gs_u64 *)a, MAXR}, *n, key);
 }
 static U uid(const W *s, U seed) {
     return row_identity(wideSpan(s), seed);

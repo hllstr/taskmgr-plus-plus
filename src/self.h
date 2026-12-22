@@ -105,7 +105,7 @@ static void enterReport(void) {
     requestSample = true;
 }
 static int reportRows(void) {
-    return report_rows(page == STATISTICS, mapVisible(), otherVisible(), mapCount);
+    return report_rows(desk.page_g == STATISTICS, mapVisible(), otherVisible(), mapCount);
 }
 static int reportMax(void) {
     return report_offset(reportRows(), Ht, 0, INT_MAX);
@@ -291,7 +291,7 @@ static void statisticsSample(U t) {
 }
 static void updateReport(void) {
     U t = GetTickCount64();
-    ReportWork_g work = report_work(page, inspection, t, sampleTime, requestSample);
+    ReportWork_g work = report_work(desk.page_g, inspection, t, sampleTime, requestSample);
     if (work.tag == ReportWork_g_Capture_g_k) {
         statisticsSample(t);
         requestSample = false;
@@ -307,7 +307,7 @@ static void updateReport(void) {
 
 
 static void inspectView(int command) {
-    ReportChange_g change = inspect_view(page, command, inspection);
+    ReportChange_g change = inspect_view(desk.page_g, command, inspection);
     if (change.effect_g.tag == ReportEffect_g_Ignore_g_k)
         return;
     inspection = change.view_g;
@@ -336,7 +336,7 @@ static void copyReport(void) {
     }
     if (serialize_report((sl_u16){(gs_u16 *)list, limit}, (ResidentBytes_g *)&resident,
                          (HeapBreakdown_g *)&other, SLICE(ModuleBytes, memoryMap, mapCount),
-                         nativeText(APP_VERSION), page == ABOUT, otherVisible(), mapVisible()))
+                         nativeText(APP_VERSION), desk.page_g == ABOUT, otherVisible(), mapVisible()))
         clip(list);
     else
         toast(otherVisible() ? L"Snapshot unavailable. Press F5 to retry." : L"Sample unavailable. Press F5 to retry.");

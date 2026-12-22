@@ -11,11 +11,11 @@ static bool pickTaskOption(int cmd) {
     return false;
 }
 static void taskSnapshot(const char *file) {
-    int savedPage = page;
-    page = ABOUT;
+    int savedPage = desk.page_g;
+    desk.page_g = ABOUT;
     paintGrid();
     snapshot(file);
-    page = savedPage;
+    desk.page_g = savedPage;
     paintGrid();
 }
 static void reviewChecks(Process *p) {
@@ -105,7 +105,7 @@ static bool selectTestGroup(Process *root) {
     pageTo(0);
     each (i, nv)
         if (at(i) && at(i)->child < 0 && at(i)->pid == root->pid) {
-            cur = i;
+            desk.cursor_g = i;
             reveal();
             return true;
         }

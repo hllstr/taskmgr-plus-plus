@@ -298,6 +298,15 @@ static void coreChecks(void) {
         gs_u16 search[] = {'x', 0};
         TabLocal_g local = clear_tab((sl_u16){search, 2});
         CHECK(!search[0] && !local.marked_g && !local.event_offset_g && !local.notice_until_g);
+        Screen_g moving = {.page_g = 0, .cursor_g = 9};
+        gs_i32 indexes[] = {-1, 0};
+        Record_g selectedRow = {.key_g = 123};
+        position_screen(&moving, SLICE(Record, &selectedRow, 1), INTS(indexes, 2), 7, true);
+        CHECK(moving.selected_g == 123 && moving.cursor_g == 1 && moving.top_g == 1);
+        moving.cursor_g = 0;
+        position_screen(&moving, SLICE(Record, &selectedRow, 1), INTS(indexes, 2), 7, true);
+        CHECK(!moving.selected_g && !moving.top_g && view_height(INT_MIN) == 1);
+        CHECK(view_index(INTS(indexes, 2), 2) == -100 && !release_hold(&moving));
         CHECK(!hold_expired(100, 101, true) && hold_expired(100, 100, false));
         CHECK(popup_choice(CONFIRM, 1, 800 + A_RESTART, A_ADMIN).tag == PopupChoice_g_Dismiss_g_k);
         CHECK(popup_choice(MENU, 1, 800 + A_ADMIN, A_ADMIN).tag == PopupChoice_g_Dismiss_g_k);

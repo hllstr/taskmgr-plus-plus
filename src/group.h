@@ -37,7 +37,7 @@ static void releaseGroup(void) {
 }
 static bool captureGroup(Row *r) {
     releaseGroup();
-    if (page != 0 || !r || r->child >= 0)
+    if (desk.page_g != 0 || !r || r->child >= 0)
         return false;
     Process *root = procByKey(r->key ^ 0x8000000000000000ULL);
     if (!root || root->pid != r->pid)

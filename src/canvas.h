@@ -135,11 +135,11 @@ static void writeStatus(void) {
     if (transient_status((sl_u16){(gs_u16 *)statline, N(statline)}, task.watching, overlay != 0,
                          now, noticeEnd, wideSpan(task.progress), wideSpan(notice), wideSpan(query), nv))
         return;
-    Row *item = page == 3 ? selected() : NULL;
-    Footer_g data = {page, nv, pids, threadcount, nm, refreshMs, span, graphmode,
+    Row *item = desk.page_g == 3 ? selected() : NULL;
+    Footer_g data = {desk.page_g, nv, pids, threadcount, nm, refreshMs, span, graphmode,
                      item ? (int)item->val[1] : -1, eventKind, eventLevel, eventHours, eventOffset,
-                     hwOffset, hwVisible, hwCount, reportOffset, Ht, reportRows(), freeze, holdUntil != 0,
-                     detail >= 0, resident.valid && (!otherVisible() || other.valid), mapVisible(), otherVisible(),
+                     hwOffset, hwVisible, hwCount, reportOffset, Ht, reportRows(), desk.frozen_g, desk.hold_g != 0,
+                     desk.detail_g >= 0, resident.valid && (!otherVisible() || other.valid), mapVisible(), otherVisible(),
                      reportMax() > 0};
     Words_g line = status_text(data, nativeText(metricval[7]));
     copy(statline, (W *)line.units_g.e);
@@ -153,7 +153,7 @@ static bool wheelPending;
 // Reuse only the previous viewport. Header, scrollbar and sidebar are stationary.
 // The normal cell diff still repaints any sampled values that changed mid-scroll.
 static void shiftTable(int delta) {
-    if (hidden || mini || overlay || page == 1 || onReport())
+    if (hidden || mini || overlay || desk.page_g == 1 || is_report(desk.page_g))
         return;
     Scroll_g shift = scroll_plan(delta, Wd, Ht, sw);
     if (!shift.kept_g)
@@ -185,8 +185,8 @@ static void paintGrid(void) {
         return;
     changed = false;
     nz = 0;
-    PaintPlan_g plan = plan_paint(page, Wd, Ht, top, collapse, mini, overlay != 0, wheelPending,
-                                  detail, pressed, hot);
+    PaintPlan_g plan = plan_paint(desk.page_g, Wd, Ht, desk.top_g, desk.sidebar_g, mini, overlay != 0, wheelPending,
+                                  desk.detail_g, pressed, hot);
     if (plan.shift_g)
         shiftTable(plan.shift_g);
     wheelPending = false;
@@ -196,8 +196,8 @@ static void paintGrid(void) {
     if (plan.hardware_g)
         buildHardware();
     writeStatus();
-    Presentation_g state = {page, mini, nv, top, cur, ncol, first, detail, sortcol, desc, hot,
-                            graphmode, span, IsZoomed(win), sw, freeze, panel, (I)ramTotal, hwOffset,
+    Presentation_g state = {desk.page_g, mini, nv, desk.top_g, desk.cursor_g, ncol, desk.first_g, desk.detail_g, desk.column_g, desk.descending_g, hot,
+                            graphmode, span, IsZoomed(win), sw, desk.frozen_g, desk.panel_g, (I)ramTotal, hwOffset,
                             hwCount, hwPlot, hwVisible, cpu_graph(), thermalColors, plan.button_g, now,
                             cpuZone >= 0 ? zonesACPI[cpuZone].current : -1, cpuZone >= 0, *query != 0,
                             highlights, heat, folds, reportOffset, reportRows(), selfScale, sampleTime / 1000,

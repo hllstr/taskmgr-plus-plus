@@ -43,12 +43,12 @@ static void fixture(int size) {
     np = 1;
     ncollapsed = 1;
     folds = 0;
-    page = 0;
-    sortcol = 0;
-    desc = 0;
-    keySel = 0;
+    desk.page_g = 0;
+    desk.column_g = 0;
+    desk.descending_g = 0;
+    desk.selected_g = 0;
     query[0] = 0;
-    unlockOrder();
+    unlock_order(&desk);
     each (i, count) {
         DWORD pid = 40 + i * 4;
         int family = i / 4;
@@ -67,9 +67,9 @@ static void exercise(int sequence) {
     // Five families of workloads including sorting missing values in both
     // directions, Unicode searches, partial PIDs, details and the Name reset.
     int phase = sequence % 10;
-    page = phase == 9 ? 5 : 0;
-    sortcol = (int[]){0, 2, 2, 3, 6, 0, 0, 4, 3, 1}[phase];
-    desc = phase & 1;
+    desk.page_g = phase == 9 ? 5 : 0;
+    desk.column_g = (int[]){0, 2, 2, 3, 6, 0, 0, 4, 3, 1}[phase];
+    desk.descending_g = phase & 1;
     folds = phase == 5 ? 2 : 0;
     copy(query, phase == 6 ? L"\u00c9DITOR-00" : phase == 8 ? L"18" : L"");
     buildRows();
@@ -77,7 +77,7 @@ static void exercise(int sequence) {
 static void churn(void) {
     fixture(100);
     buildRows();
-    freeze = true;
+    desk.frozen_g = true;
     captureOrder();
     each (i, 10000) {
         Process *p = pr + (i % count);
@@ -85,15 +85,15 @@ static void churn(void) {
         p->cpu = i % 100;
         buildRows();
         mix(nv);
-        mix(viewRow(i % nv));
+        mix(view_index(INTS(views, nv), i % nv));
         if (i % 25 == 24) {
-            unlockOrder();
+            unlock_order(&desk);
             rebuildView();
             captureOrder();
-            freeze = true;
+            desk.frozen_g = true;
         }
     }
-    unlockOrder();
+    unlock_order(&desk);
 }
 static void sensors(void) {
     // An identical pair of snapshots goes through the full sensor publisher

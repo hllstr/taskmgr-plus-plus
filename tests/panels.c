@@ -118,7 +118,7 @@ int main(int argc, char **argv) {
         Wd = scenario == 1 ? 74 : 122;
         Ht = scenario == 1 ? 17 : 30;
         sw = scenario == 1 ? 4 : 18;
-        for (detail = 0; detail < 8; ++detail) {
+        for (desk.detail_g = 0; desk.detail_g < 8; ++desk.detail_g) {
             hwOffset = 300;
             buildHardware();
             hash = 1;
@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
                 each (j, 2)
                     digestCell(&hwRows[i].side[j]);
             }
-            printf("case=%d panel=%d rows=%d digest=%016llx\n", scenario, detail, hwCount, hash);
+            printf("case=%d panel=%d rows=%d digest=%016llx\n", scenario, desk.detail_g, hwCount, hash);
         }
     }
     goose_exit();
