@@ -129,7 +129,7 @@ export fn trim_line(name: const u16[:], pid: u32, bytes: u64) -> Words {
     let size = padded(decimal_text(bytes / 1048576.0, 1, false, ""), 8);
     suffix(join_text(suffix(header, "  "), size), " MiB")
 }
-export fn trim_selection(selected: i32, total: i32) -> Words {
+fn trim_selection(selected: i32, total: i32) -> Words {
     literal_text(str("Reduce memory     ", selected, " of ", total, " selected"))
 }
 struct TrimResult {
@@ -158,7 +158,7 @@ export fn trim_start(book: DialogBook&, options: MenuItem[:]) {
     help_line(book, "Stop cancels the remaining requests only.");
     menu(book, options, A_DISMISS, "Stop              Esc");
 }
-export fn trim_progress(attempted: i32, selected: i32, done: bool) -> Words {
+fn trim_progress(attempted: i32, selected: i32, done: bool) -> Words {
     let action = if done { "Measuring available RAM..." } else { "Trimming working sets..." };
     literal_text(str("Processed ", attempted, " of ", selected, "    /    ", action))
 }
@@ -200,3 +200,37 @@ export fn task_rows(book: DialogBook&, options: MenuItem[:], targets: const Targ
     }
     true
 }
+
+export fn select_trim(book: const DialogBook&, options: MenuItem[:], items: Trim[:], index: i32, previous: i32) -> i32 {
+    if book.count != items.len + 3 || book.count > options.len { return 0; }
+    let selected = choose_trim(items, index, previous);
+    for item, i in items {
+        options[i + 3].text[1] = if item.selected { 120 } else { 32 };
+        options[i + 3].muted = !item.selected;
+    }
+    write_label(options[1].text, trim_selection(selected, items.len as i32).units);
+    if selected == items.len { write_utf8(options[2].text, "Clear selection"); }
+    else { write_utf8(options[2].text, "Select all"); }
+    selected
+}
+
+struct TrimBatch { next: u64, redraw: u64, cursor: i32 }
+// Advance before returning a target. Skips, refusals and failed reads cannot
+// cause the same working set to be trimmed twice.
+export fn take_trim(batch: TrimBatch&, items: const Trim[:], attempted: i32, elapsed: u64) -> i32 {
+    match plan_trim_step(items, batch.cursor, attempted, elapsed) {
+        Apply step => { batch.cursor = step.next; return step.index; },
+        Complete => { batch.cursor = items.len as i32; },
+        Pause => {}
+    }
+    -1
+}
+export fn schedule_trim(book: DialogBook&, batch: TrimBatch&, r: const TrimResult&, count: i32, tick: u64, finished: u64) -> bool {
+    let done = batch.cursor == count;
+    let wait = plan_trim_wait(done, tick, finished, batch.redraw);
+    batch.next = wait.next;
+    batch.redraw = wait.redraw;
+    if wait.update { write_label(book.notes[0].units, trim_progress(r.attempted, r.selected, done).units); }
+    wait.update
+}
+export fn stop_trim(r: TrimResult&, requested: bool) { r.stopped = requested && r.attempted < r.selected; }

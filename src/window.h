@@ -333,7 +333,7 @@ static int cadence(U t) {
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
     DWORD delay = next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
-                              reduction.next, desk.hold_g, pressed || overlay || dragscroll);
+                              reduction.batch.next_g, desk.hold_g, pressed || overlay || dragscroll);
     return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.timer.next_g);
 }
 #endif

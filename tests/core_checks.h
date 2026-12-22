@@ -483,6 +483,10 @@ static void coreChecks(void) {
     CHECK(trim_choice(1, 4, 1).tag == TrimChoice_g_Start_g_k);
     Trim_g trim[4] = {{0}, {.selected_g = true}, {0}, {.selected_g = true}};
     sl_Trim_g list = {trim, N(trim)};
+    TrimBatch_g runTrim = {0};
+    CHECK(take_trim(&runTrim, list, 0, 0) == 1 && runTrim.cursor_g == 2);
+    CHECK(take_trim(&runTrim, list, 1, 8) == -1 && runTrim.cursor_g == 2);
+    CHECK(take_trim(&runTrim, list, 0, 0) == 3 && take_trim(&runTrim, list, 0, 0) == -1);
     TrimStep_g firstStep = trim_step(list, 0, 0, 0), lastStep = trim_step(list, 2, 1, 7);
     CHECK(firstStep.tag == TrimStep_g_Apply_g_k && firstStep.u.v_Apply_g.index_g == 1);
     CHECK(lastStep.tag == TrimStep_g_Apply_g_k && lastStep.u.v_Apply_g.index_g == 3);

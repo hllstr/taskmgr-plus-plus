@@ -128,7 +128,7 @@ export fn rank_trim(items: Trim[:]) {
         if a.working != b.working { a.working > b.working } else { a.pid < b.pid }
     };
 }
-export fn choose_trim(items: Trim[:], option: i32, previous: i32) -> i32 {
+fn choose_trim(items: Trim[:], option: i32, previous: i32) -> i32 {
     var n: i32 = 0;
     for i in items.len {
         if option == 2 { items[i].selected = previous != items.len; }
@@ -295,7 +295,8 @@ export fn trim_dialog(book: DialogBook&, options: MenuItem[:], cmd: i32) {
     menu(book, options, A_REDUCE_TOGGLE, "");
 }
 enum TrimStep { Apply { index: i32, next: i32 }, Pause, Complete }
-export fn trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep {
+export fn trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep { plan_trim_step(items, cursor, attempted, elapsed) }
+fn plan_trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep {
     if cursor < 0 || cursor >= items.len { return TrimStep.Complete; }
     if attempted >= 3 || (attempted > 0 && elapsed >= 8) { return TrimStep.Pause; }
     for i in cursor..items.len {
@@ -309,7 +310,8 @@ export fn trim_phase(active: bool, tick: u64, next: u64, cursor: i32, count: i32
     if cursor < 0 || cursor >= count { TrimPhase.Finish } else { TrimPhase.Work }
 }
 struct TrimWait { next: u64, redraw: u64, update: bool }
-export fn trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait {
+export fn trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait { plan_trim_wait(done, tick, finished, redraw) }
+fn plan_trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait {
     let update = done || tick >= redraw;
     TrimWait { finished + (if done { 500 } else { 10 }), if update { tick + 75 } else { redraw }, update }
 }
@@ -425,6 +427,7 @@ export fn group_action(key: u64, cmd: i32) -> GroupAction {
 export fn mark_group(samples: const Sample[:], keys: u64[:], count: i32) -> Marked {
     do_mark_members(samples, captured[..], keys, count)
 }
-export fn reduction_target(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:]) -> bool {
+export fn reduction_target(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:], own_pid: u32) -> bool {
+    sample.pid > 4 && sample.pid != own_pid && sample.start != 0 && sample.group != 2 &&
     do_trim_scope(cmd, sample, single, marks, captured[..])
 }

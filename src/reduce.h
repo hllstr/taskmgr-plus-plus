@@ -38,8 +38,8 @@ static struct {
     ReduceOwner owner;
     ReduceTarget *list;
     ReduceResult result;
-    int count, cursor;
-    U next, redraw;
+    int count;
+    TrimBatch_g batch;
 } reduction;
 static ReduceResult lastReduction;
 #ifdef QA
@@ -106,16 +106,7 @@ static bool availableBytes(U *out) {
 }
 enum { REDUCE_ROWS = 3 };
 static void updateReductionChoices(int index) {
-    int selected = choose_trim(TRIM_ITEMS, index, reduction.result.selected);
-    reduction.result.selected = selected;
-    each (i, reduction.count)
-    {
-        opts[i + REDUCE_ROWS].text[1] = reduction.list[i].selected ? L'x' : L' ';
-        opts[i + REDUCE_ROWS].muted = !reduction.list[i].selected;
-    }
-    Words_g summary = trim_selection(selected, reduction.count);
-    copy(opts[1].text, (W *)summary.units_g.e);
-    copy(opts[2].text, selected == reduction.count ? L"Clear selection" : L"Select all");
+    reduction.result.selected = select_trim(DIALOG_OUTPUT, TRIM_ITEMS, index, reduction.result.selected);
     changed = true;
 }
 static void reviewReduction(int cmd, Process *one) {
@@ -133,7 +124,7 @@ static void reviewReduction(int cmd, Process *one) {
     }
     each (i, count) {
         Process *p = pr + i;
-        if (!reduction_target(cmd, (Sample_g *)p, p == one, KEYS(marks, nm)))
+        if (!reduction_target(cmd, (Sample_g *)p, p == one, KEYS(marks, nm), GetCurrentProcessId()))
             continue;
         U working;
         if (!canReduce(p, p->handle) || !workingBytes(p->handle, &working))
@@ -196,7 +187,7 @@ static void finishReduction(bool stop) {
     if (overlay != REDUCE_RUNNING)
         return;
     ReduceResult r = reduction.result;
-    r.stopped = stop && r.attempted < r.selected;
+    stop_trim((TrimResult_g *)&r, stop);
     // Sample both sides of the comparison for the same surviving identities.
     // A read immediately after EmptyWorkingSet can report a transient zero.
     each (i, reduction.count) {
@@ -229,34 +220,24 @@ static void pickReduction(int index) {
     startPopup(REDUCE_RUNNING, L"", -1, -1);
     trim_start(DIALOG_OUTPUT);
     reduction.result.beforeValid = availableBytes(&reduction.result.ramBefore);
-    reduction.next = GetTickCount64();
+    reduction.batch.next_g = GetTickCount64();
 }
 // Keep normal sampling, painting and cancellation alive between small batches.
 static void advanceReduction(void) {
-    TrimPhase_g phase = trim_phase(overlay == REDUCE_RUNNING, now, reduction.next,
-                                   reduction.cursor, reduction.count);
+    TrimPhase_g phase = trim_phase(overlay == REDUCE_RUNNING, now, reduction.batch.next_g,
+                                   reduction.batch.cursor_g, reduction.count);
     switch (phase.tag) {
     case TrimPhase_g_Wait_g_k: return;
     case TrimPhase_g_Finish_g_k: finishReduction(false); return;
     case TrimPhase_g_Work_g_k: break;
     }
-    ReduceResult *r = &reduction.result;
     for (int batch = 0;; batch++) {
-        TrimStep_g step = trim_step(TRIM_ITEMS, reduction.cursor, batch, GetTickCount64() - now);
-        if (step.tag == TrimStep_g_Complete_g_k)
-            reduction.cursor = reduction.count;
-        if (step.tag != TrimStep_g_Apply_g_k)
+        int index = take_trim(&reduction.batch, TRIM_ITEMS, batch, GetTickCount64() - now);
+        if (index < 0 || index >= reduction.count)
             break;
-        reduction.cursor = step.u.v_Apply_g.next_g;
-        reduceOne(&reduction.list[step.u.v_Apply_g.index_g]);
+        reduceOne(&reduction.list[index]);
     }
-    bool done = reduction.cursor == reduction.count;
-    TrimWait_g wait = trim_wait(done, now, GetTickCount64(), reduction.redraw);
-    reduction.next = wait.next_g;
-    reduction.redraw = wait.redraw_g;
-    if (wait.update_g) {
-        Words_g line = trim_progress(r->attempted, r->selected, done);
-        lstrcpynW((W *)book.notes_g.e[0].units_g.e, (W *)line.units_g.e, N(book.notes_g.e[0].units_g.e));
+    if (schedule_trim(&book, &reduction.batch, (TrimResult_g *)&reduction.result,
+                      reduction.count, now, GetTickCount64()))
         changed = true;
-    }
 }
