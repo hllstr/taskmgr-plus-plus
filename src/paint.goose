@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import navigation;
 import commands;
 import details;
@@ -198,7 +199,7 @@ fn special_row_impl(view: i32, column: i32, page: i32, style: i32, tick: u64,
             return Decorated { name, 62 };
         }
         if column == 1 && valid {
-            return Decorated { if page == 0 { literal_text("Exited") } else { digits(dead[i].pid) }, 62 };
+            return Decorated { if page_at(page) == Page.Processes { literal_text("Exited") } else { digits(dead[i].pid) }, 62 };
         }
         return blank;
     }

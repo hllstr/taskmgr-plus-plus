@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import navigation;
 import commands;
 import interaction;
@@ -10,7 +11,13 @@ struct Screen {
     top: i32, cursor: i32, selected: u64, hold: u64,
     descending: bool, frozen: bool, sidebar: bool, refresh: bool, reorder: bool
 }
-fn report_page(p: i32) -> bool { p == 11 || p == 12 }
+// Page changes discard tab-local selection and filters. Sorting only
+// resets the viewport, preserving the selection set and query.
+struct TabLocal { marked: i32, event_offset: i32, notice_until: u64 }
+export fn clear_tab(query: u16[:]) -> TabLocal {
+    if query.len != 0 { query[0] = 0; }
+    default<TabLocal>()
+}
 fn reset_view(s: Screen&) {
     s.top = 0;
     s.cursor = 0;
@@ -18,21 +25,25 @@ fn reset_view(s: Screen&) {
     s.frozen = false;
     s.hold = 0;
 }
-struct PageChange { state: Screen, valid: bool, performance: bool, report: bool }
+enum OnEnter { Table, Performance, Report }
+enum PageChange { Invalid, Open { state: Screen, prepare: OnEnter } }
 export fn switch_page(screen: Screen, page: i32, count: i32) -> PageChange {
     var s = screen;
-    if page < 0 || page >= count { return PageChange { s, false, false, false }; }
+    if page_at(page) == Page.Unknown || page >= count { return PageChange.Invalid; }
     reset_view(s);
     s.page = page;
     s.panel = 0;
     s.detail = -1;
     s.first = 1;
     s.column = 0;
-    s.descending = page == 9;
-    PageChange { s, true, page == 1, report_page(page) }
+    s.descending = page_at(page) == Page.Events;
+    let prepare = match page_at(page) {
+        Performance => OnEnter.Performance, Statistics, About => OnEnter.Report, _ => OnEnter.Table
+    };
+    PageChange.Open { s, prepare }
 }
 export fn initial_cursor(page: i32, rows: i32) -> i32 {
-    if page == 0 && rows > 1 { 1 } else { 0 }
+    if page_at(page) == Page.Processes && rows > 1 { 1 } else { 0 }
 }
 struct HitContext {
     popup: bool, count: i32, columns: i32, pages: i32,
@@ -59,24 +70,24 @@ export fn route_hit(screen: Screen, id: i32, c: HitContext) -> Dispatch {
 }
 fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
     var s = screen;
-    let p = s.page;
-    let report = report_page(p);
+    let p = page_at(s.page);
+    let report = is_report(s.page);
     if c.popup {
         if id >= 30000 { return Dispatch { s, Route.Pick { id - 30000 } }; }
         return Dispatch { s, if id == 991 { Route.Ignore } else { Route.Dismiss } };
     }
     if id == 4 { s.sidebar = !s.sidebar; }
-    if id == 60 && p == 1 && s.detail == 1 { return Dispatch { s, Route.Command { A_REDUCE } }; }
-    if id == 19 && p == 12 { return Dispatch { s, Route.Licenses }; }
+    if id == 60 && p == Page.Performance && s.detail == 1 { return Dispatch { s, Route.Command { A_REDUCE } }; }
+    if id == 19 && p == Page.About { return Dispatch { s, Route.Licenses }; }
     if id == 14 {
         s.refresh = true;
-        let scope = if p == 1 || p == 8 { RefreshScope.Hardware }
+        let scope = if p == Page.Performance || p == Page.SystemInfo { RefreshScope.Hardware }
                     else if report { RefreshScope.Report } else { RefreshScope.Visible };
         return Dispatch { s, Route.Refresh { scope } };
     }
     if id == 15 && report { return Dispatch { s, Route.CopyReport }; }
     if id == 5 {
-        if p == 1 || p == 10 || report { return Dispatch { s, Route.RejectFreeze }; }
+        if p == Page.Performance || p == Page.Settings || report { return Dispatch { s, Route.RejectFreeze }; }
         let capture = !s.frozen && s.hold == 0;
         s.frozen = !s.frozen;
         s.hold = 0;
@@ -84,7 +95,7 @@ fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
         return Dispatch { s, if capture { Route.Capture } else { Route.Frozen } };
     }
     if id == 7 {
-        let kind = if report { Route.Palette } else if p == 1 { Route.SelectTile } else { Route.Search };
+        let kind = if report { Route.Palette } else if p == Page.Performance { Route.SelectTile } else { Route.Search };
         return Dispatch { s, kind };
     }
     if id == 8 || id == 9 {
@@ -92,10 +103,10 @@ fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
         s.first = within(s.first + (if id == 9 { 1 } else { -1 }), 1, limit);
     }
     if id == 10 {
-        if p == 1 && s.detail >= 0 { return Dispatch { s, Route.HardwareThumb { c.pointer_y } }; }
+        if p == Page.Performance && s.detail >= 0 { return Dispatch { s, Route.HardwareThumb { c.pointer_y } }; }
         s.top = scroll_thumb(c.pointer_y, c.visible, c.count);
     }
-    if p == 1 && (id == 58 || id == 59) {
+    if p == Page.Performance && (id == 58 || id == 59) {
         return Dispatch { s, Route.HardwareScroll { if id == 58 { -c.panel_height } else { c.panel_height } } };
     }
     if id >= 20 && id < 20 + c.pages { return Dispatch { s, Route.Page { id - 20 } }; }
@@ -106,7 +117,7 @@ fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
     }
     if id >= 70 && id < 86 {
         let column = id - 70;
-        let sort = sort_choice(p, s.column, s.descending, column);
+        let sort = sort_choice(s.page, s.column, s.descending, column);
         reset_view(s);
         s.column = column;
         s.descending = sort.descending;
@@ -127,7 +138,7 @@ fn hit_event(screen: Screen, id: i32, c: HitContext) -> Dispatch {
 
 struct Hold { until: u64, capture: bool }
 export fn hold_order(s: Screen, tick: u64, enabled: bool, hidden: bool, rows: i32) -> Hold {
-    let ordered = s.page == 0 || s.page == 5;
+    let ordered = process_table(s.page);
     if !enabled || s.frozen || !ordered || hidden || rows == 0 { return Hold { s.hold, false }; }
     Hold { tick + 1500, s.hold == 0 }
 }
@@ -159,12 +170,12 @@ export fn route_key(screen: Screen, k: i32, ctrl: bool, shift: bool, n: Navigati
     }
     if k == escape_key {
         if n.waiting { return Dispatch { s, Route.StopWaiting }; }
-        if n.page == 11 && n.other { return Dispatch { s, Route.Other }; }
-        if n.page == 11 && n.map { return Dispatch { s, Route.Map }; }
+        if page_at(n.page) == Page.Statistics && n.other { return Dispatch { s, Route.Other }; }
+        if page_at(n.page) == Page.Statistics && n.map { return Dispatch { s, Route.Map }; }
         if n.holding { return Dispatch { s, Route.Release }; }
         if n.searching { s.selected = 0; s.frozen = false; s.hold = 0; s.top = 0; s.refresh = true;
             return Dispatch { s, Route.ClearSearch }; }
-        if n.page == 1 && n.detail { s.detail = -1; return Dispatch { s, Route.Ignore }; }
+        if page_at(n.page) == Page.Performance && n.detail { s.detail = -1; return Dispatch { s, Route.Ignore }; }
         return Dispatch { s, Route.Ignore };
     }
     if k == f1_key { return Dispatch { s, Route.Help }; }
@@ -182,22 +193,22 @@ export fn route_key(screen: Screen, k: i32, ctrl: bool, shift: bool, n: Navigati
         if k == 'N' { return Dispatch { s, Route.Command { A_RUN } }; }
         if k == 'B' { return hit_event(s, 4, c); }
     }
-    if n.page == 11 || n.page == 12 {
-        if !ctrl && k == 'L' && n.page == 12 { return hit_event(s, 19, c); }
+    if is_report(n.page) {
+        if !ctrl && k == 'L' && page_at(n.page) == Page.About { return hit_event(s, 19, c); }
         if !ctrl && k == 'O' { return Dispatch { s, Route.Other }; }
         if !ctrl && k == 'M' { return Dispatch { s, Route.Map }; }
         if !ctrl && k == 'S' { return Dispatch { s, Route.SortMap }; }
         if ctrl && k == 'C' { return Dispatch { s, Route.CopyReport }; }
-        if k == enter_key { return Dispatch { s, Route.Page { if n.page == 12 { 11 } else { 12 } } }; }
+        if k == enter_key { return Dispatch { s, Route.Page { page_index(if page_at(n.page) == Page.About { Page.Statistics } else { Page.About }) } }; }
         let delta = movement(k, n.height, n.count);
         if delta != 0 { return Dispatch { s, Route.ReportScroll { delta } }; }
         return Dispatch { s, Route.Ignore };
     }
     if k == enter_key { return Dispatch { s, Route.Open }; }
-    if n.page == 9 && (k == 219 || k == 221) { return Dispatch { s, Route.Command { if k == 221 { A_NEXT } else { A_PREV } } }; }
+    if page_at(n.page) == Page.Events && (k == 219 || k == 221) { return Dispatch { s, Route.Command { if k == 221 { A_NEXT } else { A_PREV } } }; }
     let horizontal = k == left_key || k == right_key;
     let delta = movement(k, n.height, n.count);
-    if n.page == 1 {
+    if page_at(n.page) == Page.Performance {
         if n.detail && movement(k, 1, 1) != 0 { return Dispatch { s, Route.HardwareScroll { delta } }; }
         let step: i32 = if k == left_key { -1 } else if k == right_key { 1 }
                         else if k == up_key { -2 } else if k == down_key { 2 } else { 0 };
@@ -209,7 +220,7 @@ export fn route_key(screen: Screen, k: i32, ctrl: bool, shift: bool, n: Navigati
     if k == home_key { s.cursor = 0; return Dispatch { s, Route.Reveal }; }
     if k == end_key { s.cursor = n.count - 1; return Dispatch { s, Route.Reveal }; }
     if delta != 0 { s.cursor = n.cursor + delta; return Dispatch { s, Route.Reveal }; }
-    if n.page == 0 || n.page == 5 {
+    if process_table(n.page) {
         if k == f9_key || k == delete_key { return Dispatch { s, Route.End { if shift { EndMode.RequestForce } else { EndMode.RequestClose } } }; }
         if k == space_key { return Dispatch { s, Route.Mark }; }
         return Dispatch { s, Route.Remember };

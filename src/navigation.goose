@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 // Decode Win32 virtual key codes into typed application requests. The host
 // executes the request after Goose returns (a window message can re-enter it).
 let backspace_key: i32 = 8;
@@ -55,8 +56,8 @@ export fn viewport(cursor: i32, top: i32, count: i32, height: i32, reveal: bool)
 }
 struct SortChoice { descending: bool, regroup: bool }
 export fn sort_choice(page: i32, prev: i32, desc: bool, col: i32) -> SortChoice {
-    let descending = if col == prev { !desc } else { col > 0 && page != 9 };
-    SortChoice { descending, page == 0 && ((prev == 0) != (col == 0)) }
+    let descending = if col == prev { !desc } else { col > 0 && page_at(page) != Page.Events };
+    SortChoice { descending, page_at(page) == Page.Processes && ((prev == 0) != (col == 0)) }
 }
 struct Preferences {
     style: i32, seconds: i32, font: i32, heat: bool, freeze: bool, highlights: bool, adaptive: bool

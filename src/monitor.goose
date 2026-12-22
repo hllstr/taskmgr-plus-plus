@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 // All sampling deadlines use the same monotonic Windows tick count.
 // Bit mask returned to the native host. The UI loop does not busy-wait.
 var due: u64[7] = [0; 7];
@@ -113,10 +114,10 @@ export fn plan_refresh(tick: u64, mask: i32, initializing: bool, page: i32, refr
         if last_second != 0 { gaps = second - last_second - 1; }
         last_second = second;
     }
-    let processes = page == 0 || page == 5 || page == 2;
-    let system = page == 4 || page == 6 || page == 7 || page == 8;
+    let processes = process_table(page) || page_at(page) == Page.History;
+    let system = page_at(page) == Page.Users || page_at(page) == Page.Services || page_at(page) == Page.Network || page_at(page) == Page.SystemInfo;
     var redraw = Redraw.None;
-    if fast && !inventory && !slow && page == 0 && !refresh && !searching && complete {
+    if fast && !inventory && !slow && page_at(page) == Page.Processes && !refresh && !searching && complete {
         redraw = Redraw.CpuColumn;
     } else if ((fast || inventory || slow) && processes) || ((mask & 16) != 0 && system) || refresh {
         redraw = Redraw.Rows;

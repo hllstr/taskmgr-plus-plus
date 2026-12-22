@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import commands;
 import actions;
 import details;
@@ -6,66 +7,75 @@ import reports;
 import monitor;
 
 enum Operation {
-    Ignore, Notice, Hit, Setting, ConfirmAdmin, Admin, Startup, StartupReview, StartSettings,
-    StartupFolder, EventViewer, Events, ServiceReview, Service, RestartReview, Restart,
-    Reduce, Run, End, Jump, Expand, NeedSelection, CopyPid, CopyPath, CopyCommand,
-    Mark, Pin, Properties, Folder, Switch, Suspend, Resume, Priority, Affinity, SetClass,
-    SetMask, Reject
+    Ignore, Notice { id: i32 }, Hit { id: i32 }, Setting { index: i32 }, ConfirmAdmin, Admin,
+    Startup, StartupReview, StartSettings, StartupFolder, EventViewer, Events { id: i32 },
+    ServiceReview { command: i32 }, Service { command: i32 }, RestartReview, Restart,
+    Reduce { scope: i32 }, Run, End { command: i32 }, Jump { pid: u32 }, Expand, NeedSelection,
+    CopyPid, CopyPath, CopyCommand, Mark, Pin, Properties, Folder, Switch, Suspend, Resume,
+    Priority, Affinity, SetClass { index: i32 }, SetMask { command: i32 }, Reject
 }
 struct CommandContext {
-    page: i32, confirmed: i32, row_pid: u32, row_matches: bool, process: bool, restarting: bool
+    page: i32, confirmed: i32, row_pid: u32, row_matches: bool, process: bool, restarting: bool,
+    process_pid: u32
 }
-struct Request { kind: Operation, argument: i32, verify: bool }
-// An operation can request a native identity check. It can never skip the
-// separate handle validation performed at the point of mutation.
-export fn command_request(cmd: i32, c: CommandContext) -> Request {
-    if cmd < 0 || cmd == A_DISMISS { return Request { Operation.Ignore, 0, false }; }
-    if cmd < 200 { return Request { Operation.Hit, cmd, false }; }
-    if cmd >= A_LICENSE_TASKMGR && cmd <= A_LICENSE_MINGW { return Request { Operation.Notice, cmd, false }; }
-    if cmd >= 800 {
-        let id = cmd - 800;
-        if id != c.confirmed { return Request { Operation.Reject, 0, false }; }
-        if id == A_CHANGE_STARTUP { return Request { Operation.Startup, id, false }; }
-        if id == A_ADMIN { return Request { Operation.Admin, id, false }; }
-        if id >= A_SERVICE_START && id <= A_SERVICE_RESTART { return Request { Operation.Service, id, false }; }
-        if id == A_RESTART && c.process && !c.restarting { return Request { Operation.Restart, id, true }; }
-        return Request { Operation.Reject, 0, false };
+struct Request { kind: Operation, verify: bool }
+
+fn confirmed_action(id: i32, c: CommandContext) -> Operation {
+    if id != c.confirmed { return Operation.Reject; }
+    match id {
+        A_CHANGE_STARTUP => Operation.Startup,
+        A_ADMIN => Operation.Admin,
+        A_SERVICE_START, A_SERVICE_STOP, A_SERVICE_RESTART => Operation.Service { id },
+        A_RESTART => if c.process && !c.restarting { Operation.Restart } else { Operation.Reject },
+        _ => Operation.Reject
     }
-    if cmd >= 500 && cmd < 513 { return Request { Operation.Setting, cmd - 500, false }; }
-    if cmd == A_RELOAD { return Request { Operation.Hit, 14, false }; }
-    if cmd >= A_PREV && cmd <= A_TIME { return Request { Operation.Events, cmd, false }; }
-    if cmd >= A_SERVICE_START && cmd <= A_SERVICE_RESTART { return Request { Operation.ServiceReview, cmd, false }; }
-    if cmd == A_DETAILS && c.row_pid != 0 && c.page != 0 && c.page != 5 {
-        return Request { Operation.Jump, 1, false };
+}
+fn selected_action(cmd: i32, c: CommandContext) -> Operation {
+    if !c.process { return Operation.NeedSelection; }
+    if cmd >= 300 && cmd <= 304 { return Operation.SetClass { cmd - 300 }; }
+    if cmd >= 399 && cmd <= 463 { return Operation.SetMask { cmd }; }
+    match cmd {
+        A_PID => Operation.CopyPid, A_MARK => Operation.Mark, A_PIN => Operation.Pin,
+        A_PROPS => Operation.Properties, A_DETAILS => Operation.Jump { c.process_pid },
+        A_CMDLINE => Operation.CopyCommand, A_PATH => Operation.CopyPath,
+        A_FOLDER => Operation.Folder, A_SWITCH => Operation.Switch, A_RESTART => Operation.RestartReview,
+        A_SUSPEND => Operation.Suspend, A_RESUME => Operation.Resume, A_PRIORITY => Operation.Priority,
+        A_AFFINITY => Operation.Affinity, _ => Operation.Ignore
     }
-    if cmd == A_CHANGE_STARTUP {
-        let kind = if c.row_matches && c.page == 3 { Operation.StartupReview } else { Operation.Reject };
-        return Request { kind, cmd, false };
-    }
-    let direct = match cmd {
+}
+fn decode_command(cmd: i32, c: CommandContext) -> Operation {
+    if cmd < 0 || cmd == A_DISMISS { return Operation.Ignore; }
+    if cmd < 200 { return Operation.Hit { cmd }; }
+    if cmd >= A_LICENSE_TASKMGR && cmd <= A_LICENSE_MINGW { return Operation.Notice { cmd }; }
+    if cmd >= 800 { return confirmed_action(cmd - 800, c); }
+    if cmd >= 500 && cmd < 513 { return Operation.Setting { cmd - 500 }; }
+    if cmd >= A_PREV && cmd <= A_TIME { return Operation.Events { cmd }; }
+    if cmd == A_DETAILS && c.row_pid != 0 && !process_table(c.page) { return Operation.Jump { c.row_pid }; }
+    match cmd {
+        A_RELOAD => Operation.Hit { 14 },
+        A_SERVICE_START, A_SERVICE_STOP, A_SERVICE_RESTART => Operation.ServiceReview { cmd },
+        A_CHANGE_STARTUP => if c.row_matches && page_at(c.page) == Page.Startup {
+            Operation.StartupReview
+        } else { Operation.Reject },
         A_ADMIN => Operation.ConfirmAdmin, A_RUN => Operation.Run, A_STARTUP => Operation.StartSettings,
         A_SHOWDIR => Operation.StartupFolder, A_OPENLOG => Operation.EventViewer,
-        A_EXPAND => Operation.Expand, A_REDUCE => Operation.Reduce, A_REDUCE_ONE => Operation.Reduce,
-        A_REDUCE_MARKED => Operation.Reduce, A_BULK => Operation.End, A_CLOSE => Operation.End,
-        A_FORCE => Operation.End, A_TREE => Operation.End, _ => Operation.Ignore
+        A_EXPAND => Operation.Expand, A_REDUCE, A_REDUCE_ONE, A_REDUCE_MARKED => Operation.Reduce { cmd },
+        A_BULK, A_CLOSE, A_FORCE, A_TREE => Operation.End { cmd },
+        _ => selected_action(cmd, c)
+    }
+}
+// Every new operation must declare its preflight policy. The native executor
+// also verifies the actual handle and creation time immediately before use.
+export fn command_request(cmd: i32, c: CommandContext) -> Request {
+    let kind = decode_command(cmd, c);
+    let verify = match kind {
+        CopyPath, Folder, Switch, RestartReview, Restart, Suspend, Resume, Priority,
+        Affinity, SetClass, SetMask => true,
+        Ignore, Notice, Hit, Setting, ConfirmAdmin, Admin, Startup, StartupReview,
+        StartSettings, StartupFolder, EventViewer, Events, ServiceReview, Service, Reduce,
+        Run, End, Jump, Expand, NeedSelection, CopyPid, CopyCommand, Mark, Pin, Properties, Reject => false
     };
-    if direct != Operation.Ignore { return Request { direct, cmd, false }; }
-    if !c.process { return Request { Operation.NeedSelection, cmd, false }; }
-    let local = match cmd {
-        A_PID => Operation.CopyPid, A_MARK => Operation.Mark, A_PIN => Operation.Pin,
-        A_PROPS => Operation.Properties, A_DETAILS => Operation.Jump, A_CMDLINE => Operation.CopyCommand,
-        _ => Operation.Ignore
-    };
-    if local != Operation.Ignore { return Request { local, cmd, false }; }
-    // Only IDs actually offered by the priority and affinity menus are valid.
-    if cmd >= 300 && cmd <= 304 { return Request { Operation.SetClass, cmd - 300, true }; }
-    if cmd >= 399 && cmd <= 463 { return Request { Operation.SetMask, cmd, true }; }
-    let verified = match cmd {
-        A_PATH => Operation.CopyPath, A_FOLDER => Operation.Folder, A_SWITCH => Operation.Switch,
-        A_RESTART => Operation.RestartReview, A_SUSPEND => Operation.Suspend, A_RESUME => Operation.Resume,
-        A_PRIORITY => Operation.Priority, A_AFFINITY => Operation.Affinity, _ => Operation.Ignore
-    };
-    Request { verified, cmd, true }
+    Request { kind, verify }
 }
 struct EventFilter { offset: i32, source: i32, level: i32, hours: i32 }
 export fn update_filter(current: EventFilter, cmd: i32) -> EventFilter {

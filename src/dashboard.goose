@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import details;
 import monitor;
 import session;
@@ -93,14 +94,14 @@ export fn transient_status(dst: u16[:], watching: bool, popup: bool, now: u64, u
     true
 }
 export fn status_text(s: Footer, time: Words) -> Words {
-    if s.page == 0 || s.page == 5 {
+    if process_table(s.page) {
         let head = literal_text(str(s.processes, " processes    ", s.threads, " threads    "));
         var t = suffix(join_text(head, time), "    ");
         if s.marked > 0 { t = suffix(t, str(s.marked, " marked    ")); }
         if s.frozen { t = suffix(t, "Frozen    "); } else if s.holding { t = suffix(t, "Hold    "); }
         return suffix(t, str(s.interval, " ms"));
     }
-    if s.page == 1 {
+    if page_at(s.page) == Page.Performance {
         if !s.detail {
             let mode = match s.graph { 0 => "Block", 1 => "Braille", _ => "ASCII" };
             return literal_text(str(s.span, " s history    /    ", mode));
@@ -110,26 +111,26 @@ export fn status_text(s: Footer, time: Words) -> Words {
         }
         return literal_text("");
     }
-    if s.page == 2 { return literal_text("* Sampled peak per process    /    I/O includes devices"); }
-    if s.page == 3 {
+    if page_at(s.page) == Page.History { return literal_text("* Sampled peak per process    /    I/O includes devices"); }
+    if page_at(s.page) == Page.Startup {
         return literal_text(match s.startup {
             -1 => "", 0 => "Enter  Open Windows Startup Apps",
             1 => "Enter  Review disabling this app at startup", _ => "Enter  Review enabling this app at startup"
         });
     }
-    if s.page == 9 {
+    if page_at(s.page) == Page.Events {
         let name = if s.kind == 0 { "System" } else { "Application" };
         let level = match s.level { 0 => "All levels", 1 => "Errors", _ => "Warnings" };
         let hours = match s.hours { 0 => "All time", 1 => "1 h", _ => "24 h" };
         return literal_text(str(name, "    ", level, "    ", hours, "    /    Page ", s.offset + 1, "    [ ]    /    Right-click for filters"));
     }
-    if report_page(s.page) {
-        if s.page == 11 && !s.valid { return literal_text("Sample unavailable. Press F5 to retry."); }
-        if s.page == 11 && s.map { return row_hint(s.report_first, s.height - 8, s.report_total, "Esc  Back"); }
+    if is_report(s.page) {
+        if page_at(s.page) == Page.Statistics && !s.valid { return literal_text("Sample unavailable. Press F5 to retry."); }
+        if page_at(s.page) == Page.Statistics && s.map { return row_hint(s.report_first, s.height - 8, s.report_total, "Esc  Back"); }
         if s.scroll { return row_hint(s.report_first, s.height - 5, s.report_total, "↑ ↓ Scroll"); }
-        return literal_text(if s.page == 11 && s.other { "Esc  Back" } else { "" });
+        return literal_text(if page_at(s.page) == Page.Statistics && s.other { "Esc  Back" } else { "" });
     }
-    if s.page == 10 { return literal_text(""); }
-    let item = match s.page { 4 => "session", 6 => "service", 7 => "endpoint", _ => "item" };
+    if page_at(s.page) == Page.Settings { return literal_text(""); }
+    let item = match page_at(s.page) { Users => "session", Services => "service", Network => "endpoint", _ => "item" };
     literal_text(str(s.rows, " ", item, if s.rows == 1 { "" } else { "s" }, "    /    ← → Columns"))
 }

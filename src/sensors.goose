@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import inventory;
 import model;
 import monitor;
@@ -66,7 +67,7 @@ export fn observe_zone(table: ThermalSample[:], state: Zones, slot: i32,
 }
 
 export fn sample_thermal(adaptive: bool, page: i32, now: u64, deadline: u64, separate: bool) -> bool {
-    !adaptive || page == 1 || page == 8 || now >= deadline || !separate
+    !adaptive || page_at(page) == Page.Performance || page_at(page) == Page.SystemInfo || now >= deadline || !separate
 }
 export fn valid_pack(full: u32, current: u32) -> bool {
     full != 0 && full != 0xffffffff && current != 0xffffffff

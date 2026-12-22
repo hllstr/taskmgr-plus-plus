@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import grid;
 import paint;
 import details;
@@ -28,7 +29,7 @@ fn prop(cv: Canvas&, row: i64, col: i64) -> i64 {
     let i = cv.view[row];
     if i < 0 || i >= cv.rows.len { return if i <= -100 { 4 } else { 1 }; }
     if col == 10 { return if find_key(cv.marked, cv.rows[i].key) >= 0 { 2 } else { 0 }; }
-    if !cv.state.heat || cv.state.page != 0 { return 0; }
+    if !cv.state.heat || page_at(cv.state.page) != Page.Processes { return 0; }
     (cv.rows[i].val[col - 20] * 1000.0) as i64
 }
 fn perf_cell(cv: Canvas&, row: i64, side: i64) -> i64 {

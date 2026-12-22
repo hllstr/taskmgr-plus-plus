@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import navigation;
 
 // Policy is independent of Win32 message delivery. The host executes each
@@ -76,7 +77,7 @@ export fn pointer_action(p: Pointer, motion: bool, right_down: bool, right_up: b
             result.click = !p.mini;
         }
     } else if twice {
-        if row && p.selectable && p.page != 10 { result.gesture = Gesture.Activate; }
+        if row && p.selectable && page_at(p.page) != Page.Settings { result.gesture = Gesture.Activate; }
     } else if down {
         result.gesture = Gesture.Capture;
         result.remember = row;

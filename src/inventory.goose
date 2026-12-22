@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import model;
 import monitor;
 
@@ -92,7 +93,7 @@ export fn expire_rows(dead: Departed[:], tick: u64) -> bool {
 export fn record_departure(dead: Departed[:], next: i32, rows: const Record[:], view: const i32[:],
                            key: u64, pid: u32, name: const u16[:], tick: u64, page: i32,
                            enabled: bool, visible: bool) -> i32 {
-    if !enabled || !visible || (page != 0 && page != 5) || next < 0 || next >= dead.len { return next; }
+    if !enabled || !visible || (!process_table(page)) || next < 0 || next >= dead.len { return next; }
     let slot = retired_slot(rows, view, key);
     if slot < 0 { return next; }
     let n = if name.len < 96 { name.len } else { 95 };

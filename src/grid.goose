@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 // Each 32-bit cell is an opaque UTF-16 code unit and a style. The native
 // adapter moves pixels with ScrollWindowEx or BitBlt before calling reuse_rows.
 struct Scroll {
@@ -102,15 +103,15 @@ struct PaintPlan { next: PreviousFrame, shift: i32, report: bool, hardware: bool
 var previous_frame: PreviousFrame = PreviousFrame { -1, 0, 0, 0, 0, false };
 export fn plan_paint(page: i32, width: i32, height: i32, top: i32, collapsed: bool,
                      mini: bool, popup: bool, wheel: bool, detail: i32, pressed: i32, hot: i32) -> PaintPlan {
-    let report = page == 11 || page == 12;
+    let report = is_report(page);
     let sidebar: i32 = if collapsed || width < 90 { 4 } else { 18 };
     let old = previous_frame;
-    let reuse = wheel && !mini && !popup && !old.covered && !report && page != 1 &&
+    let reuse = wheel && !mini && !popup && !old.covered && !report && page_at(page) != Page.Performance &&
                 old.page == page && old.width == width && old.height == height && old.sidebar == sidebar;
     let delta = if reuse { top - old.top } else { 0 };
     let button = if !popup && pressed == hot && pressed >= 1 && pressed <= 3 { pressed } else { 0 };
     previous_frame = PreviousFrame { page, width, height, sidebar, top, popup || mini };
-    PaintPlan { previous_frame, delta, report && !mini, page == 1 && detail >= 0 && !mini, button }
+    PaintPlan { previous_frame, delta, report && !mini, page_at(page) == Page.Performance && detail >= 0 && !mini, button }
 }
 
 // Each render borrows the host's back buffer and hit regions until it returns.

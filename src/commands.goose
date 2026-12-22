@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 // Action IDs are shared with the Windows adapter. Existing IDs are stable.
 let D_MENU: i32 = 1;
 let D_PALETTE: i32 = 2;
@@ -75,9 +76,6 @@ let A_TASK_ADMIN: i32 = 258;
 extern fn menu(id: i32, caption: const u8[:]);
 extern fn help_line(caption: const u8[:]);
 
-fn page_name(p: i64) -> u8[:] {
-    match p { 0 => "Processes", 1 => "Performance", 2 => "App history", 3 => "Startup", 4 => "Users", 5 => "Details", 6 => "Services", 7 => "Network", 8 => "System info", 9 => "Event log", 10 => "Settings", 11 => "Statistics", _ => "About" }
-}
 fn process_options(marked: bool) {
     menu(A_SWITCH, "Switch to");
     menu(A_CLOSE, "End task                 F9");
@@ -101,7 +99,7 @@ fn process_options(marked: bool) {
 }
 export fn build_menu(page: i32, palette: bool, selected: bool, header: bool, captured: bool,
                      marked: bool, has_pid: bool, startup: i32, setting: i32) {
-    let report = page == 11 || page == 12;
+    let report = is_report(page);
     if palette {
         for i in 13 { menu(20 + (i as i32), page_name(i)); }
         menu(A_RUN, "Run new task");
@@ -114,7 +112,7 @@ export fn build_menu(page: i32, palette: bool, selected: bool, header: bool, cap
         menu(A_ADMIN, "Open as administrator");
         menu(13, "Keyboard help");
     }
-    if selected && (page == 0 || page == 5) {
+    if selected && (process_table(page)) {
         if header {
             menu(A_EXPAND, "Expand / collapse group");
             if captured {
@@ -126,35 +124,35 @@ export fn build_menu(page: i32, palette: bool, selected: bool, header: bool, cap
             }
         } else { process_options(marked); }
         if !palette { menu(A_RUN, "Run new task"); }
-    } else if page == 6 && selected {
+    } else if page_at(page) == Page.Services && selected {
         menu(A_SERVICE_START, "Start service");
         menu(A_SERVICE_STOP, "Stop service");
         menu(A_SERVICE_RESTART, "Restart service");
         if has_pid { menu(A_DETAILS, "Go to details"); }
-    } else if page == 9 {
+    } else if page_at(page) == Page.Events {
         menu(A_OPENLOG, "Open Event Viewer");
         menu(A_LOG, "Change log");
         menu(A_SEV, "Filter level");
         menu(A_TIME, "Filter time");
         menu(A_NEXT, "Older events");
         menu(A_PREV, "Newer events");
-    } else if page == 3 {
+    } else if page_at(page) == Page.Startup {
         if selected && startup != 0 {
             menu(A_CHANGE_STARTUP, if startup == 1 { "Disable startup item" } else { "Enable startup item" });
         }
         menu(A_STARTUP, "Windows Startup Apps");
         menu(A_SHOWDIR, "Open user Startup folder");
-    } else if page == 7 && selected && has_pid { menu(A_DETAILS, "Go to details"); }
-    else if page == 10 && selected { menu(500 + setting, "Change / activate"); }
-    if page == 11 {
+    } else if page_at(page) == Page.Network && selected && has_pid { menu(A_DETAILS, "Go to details"); }
+    else if page_at(page) == Page.Settings && selected { menu(500 + setting, "Change / activate"); }
+    if page_at(page) == Page.Statistics {
         menu(16, "Toggle memory map         M");
         menu(18, "Inspect Other private     O");
     }
-    if page == 12 { menu(19, "Licenses                  L"); }
+    if page_at(page) == Page.About { menu(19, "Licenses                  L"); }
     if report { menu(15, "Copy summary          Ctrl+C"); }
     menu(A_RELOAD, "Refresh                  F5");
     if !palette {
-        if page == 1 { menu(A_REDUCE, "Reduce memory          Ctrl+R"); }
+        if page_at(page) == Page.Performance { menu(A_REDUCE, "Reduce memory          Ctrl+R"); }
         menu(12, "All commands         Ctrl+K");
     }
 }

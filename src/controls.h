@@ -614,14 +614,14 @@ static void processSetting(Process *p, Request_g op) {
     if (op.kind_g.tag == Operation_g_SetClass_g_k) {
         static const DWORD classes[] = {IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
                                          ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS};
-        if ((unsigned)op.argument_g < N(classes)) {
-            DWORD priority = classes[op.argument_g];
+        if ((unsigned)op.kind_g.u.v_SetClass_g.index_g < N(classes)) {
+            DWORD priority = classes[op.kind_g.u.v_SetClass_g.index_g];
             ok = SetPriorityClass(h, priority) && GetPriorityClass(h) == priority;
         }
     } else {
         DWORD_PTR mask, all;
         if (GetProcessAffinityMask(h, &mask, &all)) {
-            DWORD_PTR next = affinity_change(op.argument_g, mask, all);
+            DWORD_PTR next = affinity_change(op.kind_g.u.v_SetMask_g.command_g, mask, all);
             ok = next && SetProcessAffinityMask(h, next) && GetProcessAffinityMask(h, &mask, &all) && mask == next;
         }
     }
@@ -633,24 +633,24 @@ static void action(int cmd) {
     W buf[2200];
     Row *r = selected();
     Process *p = procByKey(targetKey);
-    CommandContext_g c = {page, confirmed, r ? r->pid : 0, r && r->key == targetKey, p != NULL, waitRestart != NULL};
+    CommandContext_g c = {page, confirmed, r ? r->pid : 0, r && r->key == targetKey, p != NULL,
+                          waitRestart != NULL, p ? p->pid : 0};
     Request_g op = command_request(cmd, c);
     if (op.verify_g && (!p || !live(p))) {
         toast(L"Cannot verify target. It has exited or is protected.");
         return;
     }
-    int arg = op.argument_g;
     switch (op.kind_g.tag) {
     case Operation_g_Ignore_g_k: return;
-    case Operation_g_Notice_g_k: showNotice(arg); return;
-    case Operation_g_Hit_g_k: hit(arg, false); return;
-    case Operation_g_Setting_g_k: setOption(arg); return;
+    case Operation_g_Notice_g_k: showNotice(op.kind_g.u.v_Notice_g.id_g); return;
+    case Operation_g_Hit_g_k: hit(op.kind_g.u.v_Hit_g.id_g, false); return;
+    case Operation_g_Setting_g_k: setOption(op.kind_g.u.v_Setting_g.index_g); return;
     case Operation_g_Startup_g_k: changeStartup(); return;
     case Operation_g_Admin_g_k:
         if (!shellApi() || (INT_PTR)api_ShellExecuteW(win, L"runas", exe, NULL, folder, SW_SHOWNORMAL) <= 32)
             toast(L"Administrator window cancelled.");
         return;
-    case Operation_g_Service_g_k: changeService(arg); return;
+    case Operation_g_Service_g_k: changeService(op.kind_g.u.v_Service_g.command_g); return;
     case Operation_g_Restart_g_k:
         if (p && pathOf(p, restartPath, N(restartPath))) {
             HANDLE h = checked(p, 0);
@@ -664,17 +664,17 @@ static void action(int cmd) {
         // fall through
     case Operation_g_Reject_g_k: toast(L"Action cancelled. Verify target."); return;
     case Operation_g_ConfirmAdmin_g_k:
-        confirmOp(arg, L"Administrator", L"Open a separate elevated Taskmgr++ window?");
+        confirmOp(A_ADMIN, L"Administrator", L"Open a separate elevated Taskmgr++ window?");
         return;
-    case Operation_g_Reduce_g_k: reviewReduction(arg, p); return;
+    case Operation_g_Reduce_g_k: reviewReduction(op.kind_g.u.v_Reduce_g.scope_g, p); return;
     case Operation_g_Run_g_k: startPopup(RUN, L"Run new task  /  Application or path", -1, -1); return;
-    case Operation_g_End_g_k: beginTask(arg, p); return;
+    case Operation_g_End_g_k: beginTask(op.kind_g.u.v_End_g.command_g, p); return;
     case Operation_g_StartupReview_g_k: requestStartup(r); return;
     case Operation_g_StartSettings_g_k: shell(L"ms-settings:startupapps", NULL); return;
     case Operation_g_StartupFolder_g_k: shell(L"shell:startup", NULL); return;
     case Operation_g_EventViewer_g_k: shell(L"eventvwr.msc", NULL); return;
     case Operation_g_Events_g_k: {
-        EventFilter_g f = update_filter((EventFilter_g){eventOffset, eventKind, eventLevel, eventHours}, arg);
+        EventFilter_g f = update_filter((EventFilter_g){eventOffset, eventKind, eventLevel, eventHours}, op.kind_g.u.v_Events_g.id_g);
         eventOffset = f.offset_g;
         eventKind = f.source_g;
         eventLevel = f.level_g;
@@ -685,15 +685,14 @@ static void action(int cmd) {
         return;
     }
     case Operation_g_ServiceReview_g_k: {
-        ServicePlan_g plan = service_plan(arg);
+        ServicePlan_g plan = service_plan(op.kind_g.u.v_ServiceReview_g.command_g);
         fmt(buf, L"%ls %ls? Dependent services will not be stopped automatically.",
             (W *)plan.action_g.units_g.e, svcTarget);
-        confirmOp(arg, L"Service control", buf);
+        confirmOp(op.kind_g.u.v_ServiceReview_g.command_g, L"Service control", buf);
         return;
     }
     case Operation_g_Jump_g_k:
-        if (arg == 1 && r) jump(r->pid);
-        else if (p) jump(p->pid);
+        jump(op.kind_g.u.v_Jump_g.pid_g);
         return;
     case Operation_g_Expand_g_k:
         toggle(collapsed, &ncollapsed, targetKey);

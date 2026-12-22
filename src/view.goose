@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import std;
 import model;
 
@@ -7,7 +8,7 @@ extern fn compare_text(left: i32, right: i32) -> i32;
 // Only indexes move. UTF-16 strings stay in the native arena, and only tied
 // numeric values need an ordinal comparison in the host.
 fn before(rows: const Record[:], a: i32, b: i32, page: i64, col: i64, desc: bool) -> bool {
-    if page == 0 && col != 0 {
+    if page_at(page) == Page.Processes && col != 0 {
         if col >= col_cpu && col <= col_gpu {
             let missing = rows[a].val[col] < 0.0;
             if missing != (rows[b].val[col] < 0.0) { return !missing; }
@@ -16,11 +17,11 @@ fn before(rows: const Record[:], a: i32, b: i32, page: i64, col: i64, desc: bool
         if rows[a].group != rows[b].group { return rows[a].group < rows[b].group; }
         if rows[a].pin != rows[b].pin { return rows[a].pin; }
     }
-    let grouped = page == 0 && col == 0;
+    let grouped = page_at(page) == Page.Processes && col == 0;
     let x = if grouped { rows[a].family } else { a };
     let y = if grouped { rows[b].family } else { b };
     if x != y {
-        if page == 8 || page == 10 { return if desc { x > y } else { x < y }; }
+        if page_at(page) == Page.SystemInfo || page_at(page) == Page.Settings { return if desc { x > y } else { x < y }; }
         let lhs = rows[x].val[col];
         let rhs = rows[y].val[col];
         if lhs != rhs { return if desc { lhs > rhs } else { lhs < rhs }; }
@@ -35,7 +36,7 @@ export fn ordered_view(rows: const Record[:], view: i32[:], page: i64, col: i64,
                        desc: bool, folded: i64) -> i32 {
     // Leave room for the three category headers. Unfolding into the front
     // can never overtake an unread index. Flat lists need no second pass.
-    let grouped = page == 0 && col == 0;
+    let grouped = page_at(page) == Page.Processes && col == 0;
     let base = if grouped { 3 } else { 0 };
     var end = base;
     for i in rows.len {

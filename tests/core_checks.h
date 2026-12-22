@@ -216,6 +216,13 @@ static void coreChecks(void) {
     {
         CommandContext_g c = {.process_g = true, .confirmed_g = A_RESTART};
         CHECK(command_request(A_FORCE, c).kind_g.tag == Operation_g_End_g_k);
+        c.process_pid_g = 77;
+        c.row_pid_g = 42;
+        CHECK(command_request(A_DETAILS, c).kind_g.u.v_Jump_g.pid_g == 77);
+        c.page_g = 7;
+        CHECK(command_request(A_DETAILS, c).kind_g.u.v_Jump_g.pid_g == 42);
+        CHECK(command_request(A_PATH, c).verify_g && !command_request(A_PID, c).verify_g);
+        CHECK(command_request(304, c).kind_g.u.v_SetClass_g.index_g == 4);
         CHECK(command_request(A_ADMIN, c).kind_g.tag == Operation_g_ConfirmAdmin_g_k);
         CHECK(command_request(800 + A_ADMIN, c).kind_g.tag == Operation_g_Reject_g_k);
         CHECK(command_request(800 + A_RESTART, c).verify_g);
@@ -260,9 +267,15 @@ static void coreChecks(void) {
         CHECK(close.tag == Route_g_End_g_k && close.u.v_End_g.mode_g.tag == EndMode_g_RequestClose_g_k);
         Route_g force = route_key(screen, VK_F9, false, true, nav, input).route_g;
         CHECK(force.tag == Route_g_End_g_k && force.u.v_End_g.mode_g.tag == EndMode_g_RequestForce_g_k);
-        CHECK(!switch_page(screen, -1, PAGE_COUNT).valid_g);
-        CHECK(switch_page(screen, 9, PAGE_COUNT).state_g.descending_g);
-        CHECK(switch_page(screen, ABOUT, PAGE_COUNT).report_g);
+        CHECK(switch_page(screen, -1, PAGE_COUNT).tag == PageChange_g_Invalid_g_k);
+        CHECK(switch_page(screen, PAGE_COUNT, 999).tag == PageChange_g_Invalid_g_k);
+        PageChange_g events = switch_page(screen, 9, PAGE_COUNT);
+        CHECK(events.tag == PageChange_g_Open_g_k && events.u.v_Open_g.state_g.descending_g);
+        PageChange_g about = switch_page(screen, ABOUT, PAGE_COUNT);
+        CHECK(about.tag == PageChange_g_Open_g_k && about.u.v_Open_g.prepare_g.tag == OnEnter_g_Report_g_k);
+        gs_u16 search[] = {'x', 0};
+        TabLocal_g local = clear_tab((sl_u16){search, 2});
+        CHECK(!search[0] && !local.marked_g && !local.event_offset_g && !local.notice_until_g);
         CHECK(!hold_expired(100, 101, true) && hold_expired(100, 100, false));
         CHECK(popup_choice(REDUCE_REVIEW, 0, false).tag == PopupChoice_g_Ignore_g_k);
         CHECK(popup_choice(TASK_REVIEW, 1, false).tag == PopupChoice_g_Task_g_k);

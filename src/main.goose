@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 // Goose application entry points. Native snapshots and Windows text are
 // borrowed synchronously. All OS resources stay with the platform layer.
 import std;
@@ -279,7 +280,7 @@ fn table(cv: Canvas&, x: i64, w: i64, h: i64, page: i64) {
     let cur = cv.state.cursor;
     let cols = cv.state.cols;
     let first = cv.state.first;
-    let wide = if page == 0 { 32 } else { 36 };
+    let wide = if page_at(page) == Page.Processes { 32 } else { 36 };
     let label = if w > 106 { wide } else if w > 65 { 26 } else { 20 };
     box(cv.surface, x, 3, w, 1, 8);
     var offset = 0;
@@ -312,7 +313,7 @@ fn table(cv: Canvas&, x: i64, w: i64, h: i64, page: i64) {
         else {
             for c in cols {
                 if widths[c] < 2 { continue; }
-                let heat = if page == 0 && (flags & 4) == 0 && (style == 0 || style == 4 || style == 12) { heat_level(c, prop(cv, row, 20 + c) * 0.001, cv.state.ram) } else { 0 };
+                let heat = if page_at(page) == Page.Processes && (flags & 4) == 0 && (style == 0 || style == 4 || style == 12) { heat_level(c, prop(cv, row, 20 + c) * 0.001, cv.state.ram) } else { 0 };
                 let color = if style == 0 && heat > 0 { 4 + heat } else if heat > 0 && heat <= 3 && style == 4 { 28 + heat } else if heat > 0 && heat <= 3 && style == 12 { 48 + heat } else { style };
                 if heat > 0 { box(cv.surface, x + starts[c], y, widths[c], 1, color); }
                 field(cv, x + starts[c] + 1, y, widths[c] - 1, color, row, c);
@@ -510,12 +511,12 @@ fn report_page(cv: Canvas&, s: i64, w: i64, h: i64, p: i64) {
     let first = self_metric(cv, 0);
     let width = w - 3;
     if h < 6 || width < 1 { return; }
-    if p == 11 && self_metric(cv, 13) != 0 { memory_map(cv, s + 1, width, h); return; }
+    if page_at(p) == Page.Statistics && self_metric(cv, 13) != 0 { memory_map(cv, s + 1, width, h); return; }
     for i in h - 5 {
         let r = first + i;
         if r >= count { break; }
-        if p == 11 && self_metric(cv, 15) != 0 { private_line(cv, s + 1, i + 3, width, r); }
-        else if p == 11 { stats_line(cv, s + 1, i + 3, width, r); }
+        if page_at(p) == Page.Statistics && self_metric(cv, 15) != 0 { private_line(cv, s + 1, i + 3, width, r); }
+        else if page_at(p) == Page.Statistics { stats_line(cv, s + 1, i + 3, width, r); }
         else { about_line(cv, s + 1, i + 3, width, r); }
     }
     if count > h - 5 {
@@ -551,13 +552,13 @@ fn draw_screen(cv: Canvas&, w: i64, h: i64) {
     if mini != 0 { return; }
     let s = cv.state.sidebar;
     side(cv, h, page, s);
-    if page == 1 { perf(cv, s, w - s, h); }
-    else if page >= 11 { report_page(cv, s, w - s, h, page); }
+    if page_at(page) == Page.Performance { perf(cv, s, w - s, h); }
+    else if is_report(page) { report_page(cv, s, w - s, h, page); }
     else { table(cv, s, w - s, h, page); }
     box(cv.surface, s, h - 2, w - s, 1, 2);
     field(cv, s + 1, h - 2, w - s - 1, 2, -2, 0);
     box(cv.surface, 0, h - 1, w, 1, 8);
-    if page == 1 {
+    if page_at(page) == Page.Performance {
         if cv.state.detail >= 0 {
             button(cv, 0, h - 1, 15, 49, 9, " Esc Overview");
             button(cv, 15, h - 1, 12, 14, 8, " F5 Refresh");
@@ -575,11 +576,11 @@ fn draw_screen(cv: Canvas&, w: i64, h: i64) {
         button(cv, w - 10, h - 1, 10, 13, 8, " F1 Help");
         return;
     }
-    if page >= 11 {
+    if is_report(page) {
         button(cv, 0, h - 1, 12, 14, 9, " F5 Refresh");
         button(cv, 12, h - 1, 13, 15, 8, " Ctrl+C Copy");
-        button(cv, 25, h - 1, 18, if page == 11 { 32 } else { 31 }, 9, if page == 11 { " Enter About" } else { " Enter Statistics" });
-        if page == 11 {
+        button(cv, 25, h - 1, 18, if page_at(page) == Page.Statistics { 32 } else { 31 }, 9, if page_at(page) == Page.Statistics { " Enter About" } else { " Enter Statistics" });
+        if page_at(page) == Page.Statistics {
             button(cv, 43, h - 1, 16, 16, 13, if self_metric(cv, 13) != 0 { " M Overview" } else { " M Memory map" });
             if w >= 88 { button(cv, 59, h - 1, 18, 18, 13, if self_metric(cv, 15) != 0 { " O Overview" } else { " O Other private" }); }
             if w >= 98 { button(cv, 77, h - 1, 10, 6, 8, " F8 Mini"); }
@@ -594,7 +595,7 @@ fn draw_screen(cv: Canvas&, w: i64, h: i64) {
     button(cv, 0, h - 1, 11, 7, 9, "  / Search");
     button(cv, 11, h - 1, 12, 5, if cv.state.frozen != 0 { 34 } else { 8 }, if cv.state.frozen != 0 { " F6 Resume" } else { " F6 Freeze" });
     button(cv, 23, h - 1, 10, 6, 8, " F8 Mini");
-    button(cv, 33, h - 1, 14, 11, if page == 0 || page == 5 { 35 } else { 9 }, if page == 0 || page == 5 { " F9 End task" } else { " Enter Open" });
+    button(cv, 33, h - 1, 14, 11, if process_table(page) { 35 } else { 9 }, if process_table(page) { " F9 End task" } else { " Enter Open" });
     button(cv, 47, h - 1, 17, 12, 8, " Ctrl+K Commands");
     if w >= 75 { button(cv, w - 10, h - 1, 10, 13, 8, " F1 Help"); }
 }

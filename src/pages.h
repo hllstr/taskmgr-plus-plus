@@ -462,18 +462,21 @@ static void applyScreen(Screen_g s) {
 }
 static void pageTo(int p) {
     PageChange_g change = switch_page(screenState(), p, PAGE_COUNT);
-    if (!change.valid_g)
+    if (change.tag != PageChange_g_Open_g_k)
         return;
-    applyScreen(change.state_g);
-    if (change.performance_g)
+    applyScreen(change.u.v_Open_g.state_g);
+    switch (change.u.v_Open_g.prepare_g.tag) {
+    case OnEnter_g_Performance_g_k:
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
-    if (change.report_g)
-        enterReport();
+        break;
+    case OnEnter_g_Report_g_k: enterReport(); break;
+    case OnEnter_g_Table_g_k: break;
+    }
     clearExits();
-    nm = 0;
-    query[0] = 0;
-    eventOffset = 0;
-    noticeEnd = 0;
+    TabLocal_g local = clear_tab((sl_u16){(gs_u16 *)query, N(query)});
+    nm = local.marked_g;
+    eventOffset = local.event_offset_g;
+    noticeEnd = local.notice_until_g;
     buildRows();
     cur = initial_cursor(page, nv);
     reveal();

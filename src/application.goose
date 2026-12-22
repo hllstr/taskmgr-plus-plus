@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import monitor;
 import view;
 import navigation;
@@ -35,7 +36,7 @@ export fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:],
         count = frozen_view(rows, out, dead, frozen, state.tick);
     } else {
         count = ordered_view(rows, out, state.page, state.column, state.descending, state.folds);
-        if (state.page == 0 || state.page == 5) && state.highlights {
+        if (process_table(state.page)) && state.highlights {
             count = insert_exits(out, count, dead, samples, state.tick);
         }
     }
@@ -46,14 +47,15 @@ export fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:],
 
 enum OpenRow { None, End, Panel, Header, Expand, Properties, Setting, Startup, Menu, Details }
 export fn open_row(page: i32, twice: bool, selected: bool, group: bool, header: bool) -> OpenRow {
-    let processes = page == 0 || page == 5;
+    let processes = process_table(page);
     if !twice && processes { return OpenRow.End; }
-    if page == 1 { return OpenRow.Panel; }
+    if page_at(page) == Page.Performance { return OpenRow.Panel; }
     if !selected { return if header { OpenRow.Header } else { OpenRow.None }; }
     if group { return OpenRow.Expand; }
     if processes { return OpenRow.Properties; }
-    match page {
-        10 => OpenRow.Setting, 3 => OpenRow.Startup, 6 => OpenRow.Menu, 7 => OpenRow.Menu, 9 => OpenRow.Menu, _ => OpenRow.Details
+    match page_at(page) {
+        Settings => OpenRow.Setting, Startup => OpenRow.Startup,
+        Services, Network, Events => OpenRow.Menu, Unknown => OpenRow.None, _ => OpenRow.Details
     }
 }
 enum RowClick { Ignore, Fold { bit: i32 }, Command { id: i32 }, Extend, Open }
@@ -64,11 +66,11 @@ export fn click_row(page: i32, row: i32, group: bool, ctrl: bool, shift: bool, f
         return RowClick.Ignore;
     }
     if group { return RowClick.Command { A_EXPAND }; }
-    if page == 0 || page == 5 {
+    if process_table(page) {
         if ctrl { return RowClick.Command { A_MARK }; }
         if shift { return RowClick.Extend; }
     }
-    if page == 10 || twice { RowClick.Open } else { RowClick.Ignore }
+    if page_at(page) == Page.Settings || twice { RowClick.Open } else { RowClick.Ignore }
 }
 export fn extend_marks(rows: const Record[:], order: const i32[:], marks: u64[:],
                        count: i32, anchor: i32, cursor: i32) -> i32 {

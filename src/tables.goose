@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import model;
 import dashboard;
 import details;
@@ -22,22 +23,22 @@ fn table_schema(labels: const u8[:], widths: const i32[:]) {
     assert(col == widths.len);
 }
 export fn table_layout(page: i32) {
-    match page {
-        0 => table_schema("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend",
+    match page_at(page) {
+        Processes => table_schema("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend",
                           [31, 16, 9, 13, 12, 12, 9, 20, 16, 22]),
-        1 => table_schema("Hardware", [30]),
-        2 => table_schema("App (since launch)|Running|CPU time|Peak RAM*|I/O read|I/O write",
+        Performance => table_schema("Hardware", [30]),
+        History => table_schema("App (since launch)|Running|CPU time|Peak RAM*|I/O read|I/O write",
                           [32, 11, 14, 14, 15, 15]),
-        3 => table_schema("Startup item|Status|Scope|Command", [32, 14, 20, 110]),
-        4 => table_schema("User|Session|State|Processes|CPU|Memory|Station", [32, 11, 16, 13, 10, 16, 24]),
-        5 => table_schema("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
+        Startup => table_schema("Startup item|Status|Scope|Command", [32, 14, 20, 110]),
+        Users => table_schema("User|Session|State|Processes|CPU|Memory|Station", [32, 11, 16, 13, 10, 16, 24]),
+        Details => table_schema("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
                           [32, 10, 9, 15, 17, 11, 15, 15, 15, 14, 10, 85]),
-        6 => table_schema("Service|Status|PID|Display name", [32, 14, 10, 80]),
-        7 => table_schema("Process|PID|Protocol|Local endpoint|Remote endpoint|State", [32, 9, 11, 29, 30, 16]),
-        8 => table_schema("System|Value", [32, 84]),
-        9 => table_schema("Time (local)|Level|Event ID|Source|Log", [30, 14, 12, 50, 22]),
-        10 => table_schema("Setting|Value|Action or shortcut", [26, 22, 36]),
-        _ => table_schema("Taskmgr++", [30])
+        Services => table_schema("Service|Status|PID|Display name", [32, 14, 10, 80]),
+        Network => table_schema("Process|PID|Protocol|Local endpoint|Remote endpoint|State", [32, 9, 11, 29, 30, 16]),
+        SystemInfo => table_schema("System|Value", [32, 84]),
+        Events => table_schema("Time (local)|Level|Event ID|Source|Log", [30, 14, 12, 50, 22]),
+        Settings => table_schema("Setting|Value|Action or shortcut", [26, 22, 36]),
+        Statistics, About, Unknown => table_schema("Taskmgr++", [30])
     }
 }
 
@@ -291,13 +292,14 @@ export fn log_entry(key: u64, date: const u16[:], level: i32, id: u32, source: c
 enum Source { None, Processes, History, Startup, Sessions, Services, Network, System, Events, Settings }
 struct PagePlan { source: Source, filter: bool, grouped: bool, details: bool, capacity: i32 }
 export fn table_plan(page: i32, sort: i32, processes: i32, limit: i32, query: bool) -> PagePlan {
-    let data = match page {
-        0, 5 => Source.Processes, 2 => Source.History, 3 => Source.Startup, 4 => Source.Sessions,
-        6 => Source.Services, 7 => Source.Network, 8 => Source.System, 9 => Source.Events,
-        10 => Source.Settings, _ => Source.None
+    let data = match page_at(page) {
+        Processes, Details => Source.Processes, History => Source.History, Startup => Source.Startup,
+        Users => Source.Sessions, Services => Source.Services, Network => Source.Network,
+        SystemInfo => Source.System, Events => Source.Events, Settings => Source.Settings,
+        Performance, Statistics, About, Unknown => Source.None
     };
-    let grouped = page == 0 && sort == 0;
+    let grouped = page_at(page) == Page.Processes && sort == 0;
     let required = if grouped { processes + processes / 2 } else { processes };
-    PagePlan { data, query && page != 0 && page != 5, grouped, page == 5,
+    PagePlan { data, query && !process_table(page), grouped, page_at(page) == Page.Details,
                if required < limit { required } else { limit } }
 }

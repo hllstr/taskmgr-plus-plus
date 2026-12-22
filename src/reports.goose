@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import pages;
 import statistics;
 import monitor;
 import dashboard;
@@ -234,7 +235,7 @@ export fn serialize_report(dst: u16[:], r: const ResidentBytes&, heap: const Hea
 
 struct Inspector { map: bool, other: bool, private_only: bool, resample: bool, reorder: bool }
 export fn inspect_view(page: i32, action: i32, map: bool, other: bool, private_only: bool) -> Inspector {
-    if page == 11 {
+    if page_at(page) == Page.Statistics {
         if action == 16 { return Inspector { !map, false, private_only, true, false }; }
         if action == 18 { return Inspector { false, !other, private_only, true, false }; }
         if action == 17 && map { return Inspector { true, false, !private_only, false, true }; }
