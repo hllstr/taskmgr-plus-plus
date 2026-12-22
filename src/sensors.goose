@@ -330,3 +330,95 @@ export fn reset_engines(loads: f64[:], names: EngineName[:]) {
     for i in loads.len { if loads[i] != 0.0 { loads[i] = 0.0; } }
     for i in names.len { if names[i].units[0] != 0 { names[i].units[0] = 0; } }
 }
+
+struct CounterIds { id: u32[64], count: i32 }
+fn counter_label(i: i32, name: const u16[:]) -> bool {
+    match i {
+        0 => label_matches(name, "gpu engine"),
+        1 => label_matches(name, "gpu adapter memory"),
+        2 => label_matches(name, "processor information"),
+        3 => label_matches(name, "physicaldisk"),
+        4 => label_matches(name, "thermal zone information"),
+        5 => label_matches(name, "utilization percentage"),
+        6 => label_matches(name, "shared usage"),
+        7 => label_matches(name, "dedicated usage"),
+        8 => label_matches(name, "% processor time"),
+        9 => label_matches(name, "processor frequency"),
+        10 => label_matches(name, "% idle time"),
+        11 => label_matches(name, "% idle time"),
+        12 => label_matches(name, "disk read bytes/sec"),
+        13 => label_matches(name, "disk write bytes/sec"),
+        14 => label_matches(name, "temperature"),
+        _ => false
+    }
+}
+fn add_id(ids: CounterIds&, id: u32) -> bool {
+    if ids.count < 0 || ids.count > ids.id.len { return false; }
+    for i in ids.count { if ids.id[i] == id { return true; } }
+    if ids.count == ids.id.len { return false; }
+    ids.id[ids.count] = id;
+    ids.count++;
+    true
+}
+// English Perflib MULTI_SZ. Each numeric ID and label must terminate inside
+// the reported byte count. Idle time deliberately supplies two typed fields.
+export fn counter_dictionary(data: const u16[:], keys: CounterIds[:]) -> bool {
+    if keys.len != 15 || data.len == 0 { return false; }
+    for i in keys.len { keys[i].count = 0; }
+    var p: i64 = 0;
+    while p < data.len && data[p] != 0 {
+        var id: u64 = 0;
+        while p < data.len && data[p] != 0 {
+            if data[p] < 48 || data[p] > 57 { return false; }
+            id = id * 10 + (data[p] - 48);
+            if id >= 0xffffffff { return false; }
+            p++;
+        }
+        if p >= data.len { return false; }
+        p++;
+        let start = p;
+        while p < data.len && data[p] != 0 { p++; }
+        if p == data.len { return false; }
+        for i in keys.len {
+            if counter_label(i as i32, data[start..p]) && !add_id(keys[i], id as u32) { return false; }
+        }
+        p++;
+    }
+    true
+}
+export fn counter_query(keys: const CounterIds[:], thermal: bool, dst: u16[:]) -> bool {
+    if keys.len != 15 || dst.len == 0 { return false; }
+    for key in keys { if key.count <= 0 || key.count > key.id.len { return false; } }
+    let sets = if thermal { 5 } else { 4 };
+    var p: i64 = 0;
+    for i in sets {
+        if keys[i].count != 1 { return false; }
+        let word = digits(keys[i].id[0]);
+        if i > 0 {
+            if p + 1 >= dst.len { return false; }
+            dst[p] = 32;
+            p++;
+        }
+        for c in word.units {
+            if c == 0 { break; }
+            if p + 1 >= dst.len { return false; }
+            dst[p] = c;
+            p++;
+        }
+    }
+    dst[p] = 0;
+    true
+}
+struct InstanceLink { next: i32, equal: bool }
+extern fn instance_link(index: i32, name: const u16[:]) -> InstanceLink;
+export fn paired_instance(first: i32, count: i32, name: const u16[:]) -> i32 {
+    if count <= 0 { return -1; }
+    var cursor = first;
+    for i in count {
+        if cursor <= 0 || cursor > count { break; }
+        let link = instance_link(cursor - 1, name);
+        if link.equal { return cursor - 1; }
+        cursor = link.next;
+    }
+    -1
+}

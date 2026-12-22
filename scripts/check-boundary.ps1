@@ -34,7 +34,7 @@ try {
     $found = 0
     # ETW runs on its own thread. scanDefault holds the Windows process heap
     # lock. Neither context may enter Goose, even through a native helper.
-    $native = @('accountEvent', 'consumeTrace', 'scanDefault')
+    $native = @('accountEvent', 'consumeTrace', 'scanDefault', 'seeWindow', 'detachTraffic')
     foreach ($entry in (@($imports.Keys) + $native)) {
         if (!$calls.ContainsKey($entry)) { throw "Missing host definition for $entry" }
         $queue = [System.Collections.Generic.Queue[string]]::new()

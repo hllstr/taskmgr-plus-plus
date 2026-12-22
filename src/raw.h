@@ -60,10 +60,16 @@ static RawFrame rawFrame[2];
 static int rawLast;
 static bool rawOn, rawLocal, v2Active;
 static W rawQuery[2][96];
-static struct {
+typedef struct {
     DWORD id[64];
     int count;
-} rawKey[R_FIELDS];
+} RawIds;
+ABI_SIZE(RawIds, CounterIds);
+ABI_FIELD(RawIds, CounterIds, id);
+ABI_FIELD(RawIds, CounterIds, count);
+_Static_assert(R_FIELDS == 15 && R_TEMP == 4, "Perflib schema");
+static RawIds rawKey[R_FIELDS];
+#define RAW_IDS SLICE(CounterIds, rawKey, N(rawKey))
 
 static bool rawMatches(int key, DWORD id) {
     each (i, rawKey[key].count)
@@ -96,61 +102,34 @@ static bool rawFetch(HKEY source, const W *query, BYTE **buffer, DWORD *capacity
     }
 }
 static bool rawBuildQuery(void) {
-    each (i, R_FIELDS)
-        if (!rawKey[i].count)
-            return false;
-    each (t, 2) {
-        int pos = 0;
-        each (i, R_TEMP + t) {
-            if (rawKey[i].count != 1)
-                return false;
-            int len =
-                swprintf(rawQuery[t] + pos, N(rawQuery[t]) - pos, i ? L" %lu" : L"%lu", rawKey[i].id[0]);
-            if (len <= 0 || len >= N(rawQuery[t]) - pos)
-                return false;
-            pos += len;
-        }
-    }
-    return true;
+    return counter_query(RAW_IDS, false, (sl_u16){(gs_u16 *)rawQuery[0], N(rawQuery[0])}) &&
+           counter_query(RAW_IDS, true, (sl_u16){(gs_u16 *)rawQuery[1], N(rawQuery[1])});
 }
 static bool rawDictionary(const W *text, DWORD bytes) {
-    if (!bytes || (bytes % sizeof(W)))
+    if (!text || !bytes || bytes % sizeof(W))
         return false;
-    const W *end = text + bytes / sizeof(W);
     memset(rawKey, 0, sizeof(rawKey));
-    while (text < end && *text) {
-        const W *sep = wmemchr(text, 0, end - text);
-        if (!sep || sep + 1 >= end || !iswdigit(*text))
-            return false;
-        W *tail;
-        DWORD id = wcstoul(text, &tail, 10);
-        if (tail != sep || id == MAXDWORD)
-            return false;
-        text = sep + 1;
-        sep = wmemchr(text, 0, end - text);
-        if (!sep)
-            return false;
-        each (i, R_FIELDS) {
-            if (!_wcsicmp(text, rawLabel[i]) && !rawMatches(i, id)) {
-                if (rawKey[i].count == N(rawKey[i].id))
-                    return false;
-                rawKey[i].id[rawKey[i].count++] = id;
-            }
-        }
-        text = sep + 1;
-    }
-    return rawBuildQuery();
+    return counter_dictionary((sl_u16){(gs_u16 *)text, bytes / sizeof(W)}, RAW_IDS) && rawBuildQuery();
 }
 
+// A synchronous, UI-thread-only borrow. Validated strings remain in the
+// original provider frame, never in the Goose heap or the ETW worker.
+static const RawTable *pairTable;
+InstanceLink_g instance_link(gs_i32 index, sl_u16 name) {
+    if (!pairTable || index < 0 || index >= pairTable->count)
+        return (InstanceLink_g){0};
+    const RawRow *r = &pairTable->rows[index];
+    bool equal = r->name && wcslen(r->name) == (size_t)name.len &&
+                 (!name.len || !wmemcmp(r->name, (const W *)name.data, name.len));
+    return (InstanceLink_g){r->next, equal};
+}
 static RawRow *rawFind(const RawTable *table, const W *name) {
-    int n = table->bucket[uid(name, 0) >> 56];
-    for (int left = table->count; n > 0 && n <= table->count && left > 0; left--) {
-        RawRow *row = &table->rows[n - 1];
-        if (!wcscmp(row->name, name))
-            return row;
-        n = row->next;
-    }
-    return NULL;
+    if (!name || !table->rows || table->count <= 0 || table->count > table->capacity)
+        return NULL;
+    pairTable = table;
+    int i = paired_instance(table->bucket[uid(name, 0) >> 56], table->count, wideSpan(name));
+    pairTable = NULL;
+    return i >= 0 && i < table->count ? &table->rows[i] : NULL;
 }
 static bool rawResetRows(RawTable *table, int n) {
     if (n > table->capacity) {
@@ -365,6 +344,8 @@ static void rawPublish(const RawFrame *a, const RawFrame *b, bool thermal) {
     _Static_assert(R_GPU == 0 && R_VRAM == 1 && R_CPU == 2 && R_DISK == 3 && R_TEMP == 4, "counter family IDs");
     each (k, R_TEMP + thermal) {
         const RawTable *table = &b->table[k];
+        if (!table->rows || table->count > table->capacity)
+            continue;
         each (i, table->count) {
             const RawRow *r = &table->rows[i];
             CounterPlan_g plan = counter_plan(k, wideSpan(r->name), ALL_DISKS);

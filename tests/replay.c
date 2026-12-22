@@ -107,10 +107,10 @@ static void sensors(void) {
                      {prev[4].name, {310}}};
     each (i, R_SETS) {
         first.table[i].rows = prev + i;
-        first.table[i].count = 1;
+        first.table[i].count = first.table[i].capacity = 1;
         first.table[i].bucket[uid(prev[i].name, 0) >> 56] = 1;
         second.table[i].rows = next + i;
-        second.table[i].count = 1;
+        second.table[i].count = second.table[i].capacity = 1;
     }
     beginThermalSample();
     rawPublish(&first, &second, true);

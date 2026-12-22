@@ -16,6 +16,12 @@ typedef struct {
     int index;
 } Link;
 static Link threadMap[32768], pidMap[16384];
+// Worker-only counters and UI-only published rates have disjoint lifetimes.
+// Only swap generations while holding ioLock. The UI never writes results
+// back to a generation that can already be receiving new events.
+typedef struct { U key, birth, net, io; } EventCount;
+static EventCount pendingIO[MAXR];
+static int pendingCount;
 static Rates rates[MAXR];
 static U lastIO;
 static void rememberId(Link *arr, int n, DWORD id, int index) {
@@ -59,11 +65,11 @@ static void WINAPI accountEvent(EVENT_RECORD *e) {
         return;
     AcquireSRWLockExclusive(&ioLock);
     int j = disk ? lookupId(threadMap, N(threadMap), id) : lookupId(pidMap, N(pidMap), id);
-    if (j >= 0) {
+    if (j >= 0 && j < pendingCount) {
         if (disk)
-            rates[j].io += bytes;
+            pendingIO[j].io += bytes;
         else
-            rates[j].net += bytes;
+            pendingIO[j].net += bytes;
     }
     ReleaseSRWLockExclusive(&ioLock);
 }
@@ -86,7 +92,26 @@ static void stopIO(void) {
         CloseHandle(readerThread);
         readerThread = NULL;
     }
+    pendingCount = 0;
     lastIO = 0;
+}
+// The old PID map is still authoritative while gathering this snapshot.
+// A process may have moved to another slot since the previous refresh.
+static void detachTraffic(const Process *samples, int length, Rates *snapshot) {
+    each (i, length) {
+        int old = lookupId(pidMap, N(pidMap), samples[i].pid);
+        snapshot[i] = (Rates){0};
+        if (old >= 0 && old < pendingCount && pendingIO[old].birth == samples[i].start) {
+            EventCount e = pendingIO[old];
+            snapshot[i] = (Rates){.key = e.key, .net = e.net, .io = e.io};
+        }
+    }
+    memset(pidMap, 0, sizeof(pidMap));
+    pendingCount = length;
+    each (i, length) {
+        pendingIO[i] = (EventCount){.key = samples[i].key, .birth = samples[i].start};
+        rememberId(pidMap, N(pidMap), samples[i].pid, i);
+    }
 }
 static void updateIO(void) {
     if (!ownedSession)
@@ -94,12 +119,9 @@ static void updateIO(void) {
     HANDLE threads = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     THREADENTRY32 t = {sizeof(t)};
     AcquireSRWLockExclusive(&ioLock);
-    roll_traffic(SAMPLES, SLICE(Traffic, rates, count), now, lastIO);
-    memset(pidMap, 0, sizeof(pidMap));
+    U previous = lastIO;
+    detachTraffic(pr, count, rates);
     memset(threadMap, 0, sizeof(threadMap));
-    each (i, count) {
-        rememberId(pidMap, N(pidMap), pr[i].pid, i);
-    }
     if (threads != INVALID_HANDLE_VALUE) {
         if (Thread32First(threads, &t)) {
             do {
@@ -112,6 +134,7 @@ static void updateIO(void) {
     }
     lastIO = now;
     ReleaseSRWLockExclusive(&ioLock);
+    roll_traffic(SAMPLES, SLICE(Traffic, rates, count), now, previous);
 }
 static ULONG startIO(void) {
     if (ownedSession)

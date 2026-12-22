@@ -2,6 +2,39 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        RawIds ids[15] = {0};
+        sl_CounterIds_g keys = SLICE(CounterIds, ids, N(ids));
+        const W dict[] = L"7\0GPU Engine\0" L"7\0gpu engine\0" L"12\0% Idle Time\0";
+        CHECK(counter_dictionary((sl_u16){(gs_u16 *)dict, N(dict)}, keys) &&
+              ids[0].count == 1 && ids[R_QUIET].id[0] == 12 && ids[R_BASE].id[0] == 12);
+        CHECK(!counter_dictionary((sl_u16){(gs_u16 *)dict, 9}, keys));
+        CHECK(!counter_dictionary(wideSpan(L"4294967295"), keys));
+        W queryBuf[32];
+        each (i, N(ids)) ids[i] = (RawIds){{i + 1}, 1};
+        CHECK(counter_query(keys, true, (sl_u16){(gs_u16 *)queryBuf, N(queryBuf)}) && !wcscmp(queryBuf, L"1 2 3 4 5"));
+        CHECK(!counter_query(keys, false, (sl_u16){(gs_u16 *)queryBuf, 7}));
+    }
+    if (!ownedSession) {
+        Process order[2] = {{.pid = 400, .start = 7, .key = 41}, {.pid = 401, .start = 9, .key = 42}};
+        Rates sample[2];
+        detachTraffic(order, 2, sample);
+        pendingIO[1].io = 200;
+        pendingIO[1].net = 90;
+        order[0] = order[1];
+        detachTraffic(order, 1, sample);
+        pendingIO[0].io += 25;
+        CHECK(sample[0].net == 90 && sample[0].io + pendingIO[0].io == 225);
+        roll_traffic(SLICE(Sample, order, 1), SLICE(Traffic, sample, 1), 2000, 1000);
+        CHECK(sample[0].diskRate == 200 && pendingIO[0].io == 25);
+        detachTraffic(order, 1, sample);
+        CHECK(sample[0].io == 25 && !pendingIO[0].io);
+        pendingIO[0].io = 900;
+        order[0].start++;
+        detachTraffic(order, 1, sample);
+        CHECK(!sample[0].io && !sample[0].key);
+        detachTraffic(order, 0, sample);
+    }
+    {
         CHECK(theme_color(wideSpan(L"fFa101"), 0) == RGB(255, 161, 1));
         CHECK(theme_color(wideSpan(L"fffff!"), 0x123456) == RGB(18, 52, 86));
         CHECK(theme_color(wideSpan(L"fffff"), 0xffffffff) == CLR_INVALID);
