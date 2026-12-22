@@ -298,6 +298,13 @@ static void coreChecks(void) {
         gs_u16 search[] = {'x', 0};
         TabLocal_g local = clear_tab((sl_u16){search, 2});
         CHECK(!search[0] && !local.marked_g && !local.event_offset_g && !local.notice_until_g);
+        CHECK(startup_state(2) == 1 && startup_state(3) == -1 && !startup_state(42));
+        CHECK(!working_set(-1, 0) && !priority_class(INT_MAX) && !same_image(-1, 0));
+        Record_g filter = {.pid_g = 12345};
+        filter_rows(SLICE(Record, &filter, 1), 0, wideSpan(L"234"));
+        CHECK(filter.show_g);
+        filter_rows(SLICE(Record, &filter, 1), 0, wideSpan(L"23456"));
+        CHECK(!filter.show_g);
         Screen_g moving = {.page_g = 0, .cursor_g = 9};
         gs_i32 indexes[] = {-1, 0};
         Record_g selectedRow = {.key_g = 123};

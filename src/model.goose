@@ -182,24 +182,37 @@ fn pid_bucket(pid: u32, n: i64) -> i64 {
 }
 extern fn same_image(left: i32, right: i32) -> bool;
 extern fn contains_text(offset: i32) -> bool;
-extern fn contains_pid(pid: u32) -> bool;
+fn matches_pid(pid: u32, query: const u16[:]) -> bool {
+    if pid == 0 || query.len == 0 || query.len > 10 { return false; }
+    let digits = str(pid);
+    if query.len > digits.len { return false; }
+    for start in digits.len - query.len + 1 {
+        var same = true;
+        for ch, i in query {
+            if digits[start + i] != ch { same = false; break; }
+        }
+        if same { return true; }
+    }
+    false
+}
 
-fn matches_query(rows: const Record[:], i: i64, cols: i64) -> bool {
-    if rows[i].pid != 0 && contains_pid(rows[i].pid) { return true; }
+fn matches_query(rows: const Record[:], i: i64, cols: i64, query: const u16[:]) -> bool {
+    if matches_pid(rows[i].pid, query) { return true; }
     for c in cols {
         if contains_text(rows[i].text[c]) { return true; }
     }
     false
 }
-export fn filter_rows(rows: Record[:], cols: i64) {
-    for i in rows.len { rows[i].show = matches_query(rows, i, cols); }
+export fn filter_rows(rows: Record[:], cols: i64, query: const u16[:]) {
+    for i in rows.len { rows[i].show = matches_query(rows, i, cols, query); }
 }
 // One scratch record per process. Each record doubles as a bucket head,
 // with collision chains linked by index. No second growable array is needed.
 struct Family { root: i32, size: i32, header: i32, head: i32, next: i32, opened: bool }
 export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:],
                    expanded: const u64[:], groups: i32[:], tick: u64, highlight: bool,
-                   grouped: bool, searching: bool, cols: i64) -> i32 {
+                   grouped: bool, query: const u16[:], cols: i64) -> i32 {
+    let searching = query.len != 0;
     let n = samples.len;
     let na = if grouped { store_utf8("N/A") } else { 0 };
     var links: Family[>..] = [];
@@ -209,7 +222,7 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
     for i in n {
         rows[i].flash = pulse(highlight, tick, samples[i].arrivedUntil, samples[i].burstUntil);
         rows[i].pin = find_key(pins, samples[i].key) >= 0;
-        rows[i].show = !searching || matches_query(rows, i, cols);
+        rows[i].show = !searching || matches_query(rows, i, cols, query);
         if grouped {
             rows[i].group = if samples[i].window != 0 { 0 } else { samples[i].group };
             let bucket = pid_bucket(samples[i].pid, n);

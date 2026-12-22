@@ -17,18 +17,16 @@ static void reveal(void) {
     position_screen(&desk, RECORDS, INTS(views, nv), Ht, true);
 }
 uint8_t same_image(gs_i32 a, gs_i32 b) {
+    if ((unsigned)a >= (unsigned)count || (unsigned)b >= (unsigned)count)
+        return false;
     return !_wcsicmp(processName(pr + a), processName(pr + b));
 }
 gs_i32 compare_text(gs_i32 a, gs_i32 b) {
-    return _wcsicmp(arena + a, arena + b);
+    return _wcsicmp(arena + ((unsigned)a < (unsigned)used ? a : 0),
+                    arena + ((unsigned)b < (unsigned)used ? b : 0));
 }
 uint8_t contains_text(gs_i32 offset) {
-    return FindStringOrdinal(FIND_FROMSTART, arena + offset, -1, query, -1, TRUE) >= 0;
-}
-uint8_t contains_pid(gs_u32 id) {
-    W pid[30];
-    fmt(pid, L"%u", id);
-    return wcsstr(pid, query) != NULL;
+    return (unsigned)offset < (unsigned)used && FindStringOrdinal(FIND_FROMSTART, arena + offset, -1, query, -1, TRUE) >= 0;
 }
 #ifdef QA
 static int pulseOf(Process *p) {
@@ -48,11 +46,15 @@ gs_i32 read_image(gs_i32 index, sl_u16 out) {
     return (int)wcslen((W *)out.data);
 }
 gs_f64 working_set(gs_i32 index, gs_f64 fallback) {
+    if ((unsigned)index >= (unsigned)count)
+        return fallback;
     HANDLE h = pr[index].handle;
     PROCESS_MEMORY_COUNTERS stats = {sizeof(stats)};
     return h && GetProcessMemoryInfo(h, &stats, sizeof(stats)) ? stats.WorkingSetSize : fallback;
 }
 gs_u32 priority_class(gs_i32 index) {
+    if ((unsigned)index >= (unsigned)count)
+        return 0;
     HANDLE h = pr[index].handle;
     return h ? GetPriorityClass(h) : 0;
 }
@@ -72,7 +74,7 @@ static void processData(PagePlan_g plan) {
     process_rows(SAMPLES, SLICE(Record, rows, count), SLICE(Traffic, rates, ownedSession ? count : 0),
                  plan.details_g, wallClock);
     nrows = assemble(SAMPLES, SLICE(Record, rows, bound), KEYS(pins, np), KEYS(collapsed, ncollapsed),
-                     INTS(ngroup, N(ngroup)), now, highlights, plan.grouped_g, *query != 0, ncol);
+                     INTS(ngroup, N(ngroup)), now, highlights, plan.grouped_g, wideSpan(query), ncol);
 }
 // Read only known Win10 startup status records. Do not create/replace Run
 // commands. An unknown format is delegated to the Windows Settings UI.
@@ -90,9 +92,7 @@ static int readStatus(int type, const W *name) {
     DWORD record[3], size = sizeof(record);
     LONG res =
         RegGetValueW(startupHive(type), approvalKey(type), name, RRF_RT_REG_BINARY, NULL, record, &size);
-    if (res || size != 12 || (record[0] != 2 && record[0] != 3))
-        return 0;
-    return record[0] == 2 ? 1 : -1;
+    return !res && size == sizeof(record) ? startup_state(record[0]) : 0;
 }
 static void startupData(void) {
     const W *path = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -109,7 +109,7 @@ static void startupData(void) {
             if (res != ERROR_SUCCESS || !x || (ty != REG_SZ && ty != REG_EXPAND_SZ))
                 continue;
             cmd[b / 2] = 0;
-            startup_entry(k, readStatus(k, name), wideSpan(name), wideSpan(cmd));
+            addRow(startup_entry(k, readStatus(k, name), wideSpan(name), wideSpan(cmd)));
         }
         RegCloseKey(h);
     }
@@ -130,7 +130,7 @@ static void startupData(void) {
                     continue;
                 W command[MAX_PATH * 2 + 2];
                 fmt(command, L"%ls\\%ls", path2, data.cFileName);
-                startup_entry(3 + k, readStatus(3 + k, data.cFileName), wideSpan(data.cFileName), wideSpan(command));
+                addRow(startup_entry(3 + k, readStatus(3 + k, data.cFileName), wideSpan(data.cFileName), wideSpan(command)));
             } while (FindNextFileW(h, &data));
             FindClose(h);
         }
@@ -192,8 +192,8 @@ static void connections(void) {
             InetNtopW(af, l, local, N(local));
             if (r)
                 InetNtopW(af, r, remote, N(remote));
-            network_entry(SAMPLES, pid, t, state, nativeText(local), nativeText(remote),
-                          ntohs((USHORT)lp), ntohs((USHORT)rp));
+            addRow(network_entry(SAMPLES, pid, t, state, nativeText(local), nativeText(remote),
+                          ntohs((USHORT)lp), ntohs((USHORT)rp)));
         }
         free(buf);
     }
@@ -214,8 +214,8 @@ static void services(void) {
                 break;
             each (i, n) {
                 ENUM_SERVICE_STATUS_PROCESSW *z = data + i;
-                service_entry(wideSpan(z->lpServiceName), wideSpan(z->lpDisplayName),
-                              z->ServiceStatusProcess.dwCurrentState, z->ServiceStatusProcess.dwProcessId);
+                addRow(service_entry(wideSpan(z->lpServiceName), wideSpan(z->lpDisplayName),
+                              z->ServiceStatusProcess.dwCurrentState, z->ServiceStatusProcess.dwProcessId));
             }
             if (ok || !n)
                 break;
@@ -236,8 +236,8 @@ static void users(void) {
         W *name = NULL;
         DWORD b = 0, s = sessions[i].SessionId;
         api_WTSQuerySessionInformationW(NULL, s, WTSUserName, &name, &b);
-        session_entry(wideSpan(name), wideSpan(sessions[i].pWinStationName), s,
-                      sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected);
+        addRow(session_entry(wideSpan(name), wideSpan(sessions[i].pWinStationName), s,
+                      sessions[i].State == WTSActive, sessions[i].State == WTSDisconnected));
         if (name)
             api_WTSFreeMemory(name);
     }
@@ -270,9 +270,9 @@ static void events(void) {
                 W date[48];
                 fmt(date, L"%04d-%02d-%02d  %02d:%02d:%02d", ts.wYear, ts.wMonth, ts.wDay, ts.wHour,
                     ts.wMinute, ts.wSecond);
-                log_entry(data[EvtSystemEventRecordId].UInt64Val, wideSpan(date), data[EvtSystemLevel].ByteVal,
+                addRow(log_entry(data[EvtSystemEventRecordId].UInt64Val, wideSpan(date), data[EvtSystemLevel].ByteVal,
                           data[EvtSystemEventID].UInt16Val, wideSpan(data[EvtSystemProviderName].StringVal),
-                          wideSpan(logNames[eventKind]));
+                          wideSpan(logNames[eventKind])));
             }
             api_EvtClose(ev[i]);
         }
@@ -287,15 +287,6 @@ gs_i32 system_name_units(gs_i32 index, sl_u16 out) {
     if (n > 0)
         memcpy(out.data, name, n * sizeof(W));
     return n;
-}
-void table_column(gs_i32 i, sl_u8 title, gs_i32 size) {
-    static W labels[MAX_FIELDS][48];
-    if ((unsigned)i >= MAX_FIELDS)
-        return;
-    decodeText(labels[i], N(labels[i]), title);
-    cols[i] = labels[i];
-    widths[i] = size;
-    ncol = i + 1;
 }
 
 static Preferences_g currentPreferences(void) {
@@ -328,7 +319,16 @@ static void tabdata(void) {
     nrows = 0;
     used = 1;
     copy(emptymessage, L"No matches");
-    table_layout(desk.page_g);
+    table_layout(desk.page_g, &layout);
+    ncol = layout.count_g;
+    each (i, ncol) {
+        cols[i] = (W *)layout.names_g.e[i].name_g.e;
+        widths[i] = layout.widths_g.e[i];
+    }
+    if (!rowsHigh) {
+        growTable(rows, 0, sizeof(*rows));
+        rowsHigh = 128;
+    }
     PagePlan_g plan = table_plan(desk.page_g, desk.column_g, count, MAXR, *query != 0);
     switch (plan.source_g.tag) {
     case Source_g_Processes_g_k:
@@ -337,7 +337,7 @@ static void tabdata(void) {
         break;
     case Source_g_History_g_k:
         each (i, nu)
-            history_entry(i, wideSpan(historyName(usage + i)));
+            addRow(history_entry(i, wideSpan(historyName(usage + i))));
         history_rows(RECORDS, SLICE(Totals, usage, nu));
         break;
     case Source_g_Startup_g_k: startupData(); break;
@@ -346,15 +346,15 @@ static void tabdata(void) {
     case Source_g_Network_g_k: connections(); break;
     case Source_g_System_g_k:
         gpuTemperature();
-        system_rows(sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
+        nrows = system_rows(SLICE(Record, rows, rowsHigh), sys.dwNumberOfProcessors, ramTotal, nb, cpuZone >= 0,
                     cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
         break;
     case Source_g_Events_g_k: events(); break;
-    case Source_g_Settings_g_k: settings_rows(currentPreferences(), faceIndex == 0, ownedSession); break;
+    case Source_g_Settings_g_k: nrows = settings_rows(SLICE(Record, rows, rowsHigh), currentPreferences(), faceIndex == 0, ownedSession); break;
     default: break;
     }
     if (plan.filter_g)
-        filter_rows(RECORDS, ncol);
+        filter_rows(RECORDS, ncol, wideSpan(query));
 }
 
 // Negative IDs -1..-3 describe headers, -100 is a frozen placeholder,
@@ -377,14 +377,8 @@ static void retireOldRows(void) {
         desk.reorder_g = changed = true;
 }
 static void rebuildView(void) {
-    TableState_g state = {desk.selected_g, now, desk.page_g, desk.column_g, *query ? 0 : folds, desk.cursor_g, desk.top_g,
-                          view_height(Ht), desk.descending_g != 0, order_locked(desk), highlights};
-    TableView_g result = make_view(RECORDS, INTS(views, N(views)), DEPARTED,
-                                   KEYS(frozenKeys, frozenN), SAMPLES, state);
-    nv = result.count_g;
-    desk.cursor_g = result.cursor_g;
-    desk.top_g = result.top_g;
-    desk.reorder_g = false;
+    nv = refresh_table(&desk, RECORDS, INTS(views, N(views)), DEPARTED, KEYS(frozenKeys, frozenN),
+                       SAMPLES, now, Ht, folds, *query != 0, highlights);
     changed = true;
 }
 static void buildRows(void) {

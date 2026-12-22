@@ -9,41 +9,47 @@ import inventory;
 
 // All page layouts are defined here, including pages backed by Windows
 // providers. The host copies the schema once, before collecting any rows.
-extern fn table_column(i: i32, label: const u8[:], width: i32);
-fn table_schema(labels: const u8[:], widths: const i32[:]) {
+struct ColumnTitle { name: u16[48] }
+struct Columns { names: ColumnTitle[12], widths: i32[12], count: i32 }
+fn table_schema(out: Columns&, labels: const u8[:], widths: const i32[:]) {
     var start = 0;
     var col: i32 = 0;
     for end in labels.len + 1 {
         if end == labels.len || labels[end] == '|' {
-            table_column(col, labels[start..end], widths[col]);
+            assert(col < widths.len && col < out.names.len);
+            let name = labels[start..end];
+            assert(name.len < out.names[col].name.len);
+            for byte, i in name { out.names[col].name[i] = byte; }
+            out.names[col].name[name.len] = 0;
+            out.widths[col] = widths[col];
             start = end + 1;
             col++;
         }
     }
     assert(col == widths.len);
+    out.count = col;
 }
-export fn table_layout(page: i32) {
+export fn table_layout(page: i32, out: Columns&) {
     match page_at(page) {
-        Processes => table_schema("Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend",
+        Processes => table_schema(out, "Name|Status|CPU|Memory|Disk|Network|GPU|GPU engine|Power usage|Power usage trend",
                           [31, 16, 9, 13, 12, 12, 9, 20, 16, 22]),
-        Performance => table_schema("Hardware", [30]),
-        History => table_schema("App (since launch)|Running|CPU time|Peak RAM*|I/O read|I/O write",
+        Performance => table_schema(out, "Hardware", [30]),
+        History => table_schema(out, "App (since launch)|Running|CPU time|Peak RAM*|I/O read|I/O write",
                           [32, 11, 14, 14, 15, 15]),
-        Startup => table_schema("Startup item|Status|Scope|Command", [32, 14, 20, 110]),
-        Users => table_schema("User|Session|State|Processes|CPU|Memory|Station", [32, 11, 16, 13, 10, 16, 24]),
-        Details => table_schema("Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
+        Startup => table_schema(out, "Startup item|Status|Scope|Command", [32, 14, 20, 110]),
+        Users => table_schema(out, "User|Session|State|Processes|CPU|Memory|Station", [32, 11, 16, 13, 10, 16, 24]),
+        Details => table_schema(out, "Name|PID|CPU|Working set|Uptime|Threads|Priority|I/O read|I/O write|Parent PID|GPU|Path",
                           [32, 10, 9, 15, 17, 11, 15, 15, 15, 14, 10, 85]),
-        Services => table_schema("Service|Status|PID|Display name", [32, 14, 10, 80]),
-        Network => table_schema("Process|PID|Protocol|Local endpoint|Remote endpoint|State", [32, 9, 11, 29, 30, 16]),
-        SystemInfo => table_schema("System|Value", [32, 84]),
-        Events => table_schema("Time (local)|Level|Event ID|Source|Log", [30, 14, 12, 50, 22]),
-        Settings => table_schema("Setting|Value|Action or shortcut", [26, 22, 36]),
-        Statistics, About, Unknown => table_schema("Taskmgr++", [30])
+        Services => table_schema(out, "Service|Status|PID|Display name", [32, 14, 10, 80]),
+        Network => table_schema(out, "Process|PID|Protocol|Local endpoint|Remote endpoint|State", [32, 9, 11, 29, 30, 16]),
+        SystemInfo => table_schema(out, "System|Value", [32, 84]),
+        Events => table_schema(out, "Time (local)|Level|Event ID|Source|Log", [30, 14, 12, 50, 22]),
+        Settings => table_schema(out, "Setting|Value|Action or shortcut", [26, 22, 36]),
+        Statistics, About, Unknown => table_schema(out, "Taskmgr++", [30])
     }
 }
 
-extern fn publish_row(row: const Record&);
-fn information(label: const u8[:], value: i32, tone: i32, option: i32, hint: i32) {
+fn information(out: Record[:], written: i32&, label: const u8[:], value: i32, tone: i32, option: i32, hint: i32) {
     let name = literal_text(label);
     var row = default<Record>();
     row.key = hash_label(name.units[..entry_end(name.units)], 0);
@@ -53,29 +59,34 @@ fn information(label: const u8[:], value: i32, tone: i32, option: i32, hint: i32
     row.text[0] = store_words(name);
     row.text[1] = value;
     row.text[2] = hint;
-    publish_row(row);
+    if written < out.len {
+        out[written] = row;
+        written++;
+    }
 }
-fn setting_row(option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]) {
+fn setting_row(out: Record[:], written: i32&, option: i32, label: const u8[:], value: const u8[:], hint: const u8[:]) {
     let text = if option == 0 { system_value(-4) } else if option == 9 { system_value(-3) }
                else { literal_text(value) };
-    information(label, store_words(text), 0, option, store_utf8(hint));
+    information(out, written, label, store_words(text), 0, option, store_utf8(hint));
 }
 fn toggle_text(value: bool) -> u8[:] { if value { "On" } else { "Off" } }
-export fn settings_rows(p: Preferences, automatic: bool, tracing: bool) {
-    setting_row(0, "Theme", "", "Ctrl+T  Next theme");
-    setting_row(9, "Typeface", "", if automatic { "Auto    /    Next font" } else { "Next font" });
-    setting_row(3, "Font size", str(p.font, " px"), "Ctrl +/-  Zoom    Ctrl+0  Reset");
-    setting_row(1, "Graph style", match p.style { 0 => "Block", 1 => "Braille", _ => "ASCII" }, "Next style");
-    setting_row(2, "History window", str(p.seconds, " seconds"), "Next time range");
-    setting_row(4, "Resource heatmap", toggle_text(p.heat), "Toggle cell colors");
-    setting_row(10, "Auto freeze", toggle_text(p.freeze), "Hold row order during input");
-    setting_row(11, "Process highlights", toggle_text(p.highlights), "+ New    - Exited    ! Spike");
-    setting_row(12, "Adaptive refresh", toggle_text(p.adaptive), "250 ms / 1 s / 2 s / 5 s");
-    setting_row(8, "Process disk / net", if tracing { "ETW active" } else { "Off" },
+export fn settings_rows(out: Record[:], p: Preferences, automatic: bool, tracing: bool) -> i32 {
+    var written: i32 = 0;
+    setting_row(out, written, 0, "Theme", "", "Ctrl+T  Next theme");
+    setting_row(out, written, 9, "Typeface", "", if automatic { "Auto    /    Next font" } else { "Next font" });
+    setting_row(out, written, 3, "Font size", str(p.font, " px"), "Ctrl +/-  Zoom    Ctrl+0  Reset");
+    setting_row(out, written, 1, "Graph style", match p.style { 0 => "Block", 1 => "Braille", _ => "ASCII" }, "Next style");
+    setting_row(out, written, 2, "History window", str(p.seconds, " seconds"), "Next time range");
+    setting_row(out, written, 4, "Resource heatmap", toggle_text(p.heat), "Toggle cell colors");
+    setting_row(out, written, 10, "Auto freeze", toggle_text(p.freeze), "Hold row order during input");
+    setting_row(out, written, 11, "Process highlights", toggle_text(p.highlights), "+ New    - Exited    ! Spike");
+    setting_row(out, written, 12, "Adaptive refresh", toggle_text(p.adaptive), "250 ms / 1 s / 2 s / 5 s");
+    setting_row(out, written, 8, "Process disk / net", if tracing { "ETW active" } else { "Off" },
                 "Session only    /    May need admin");
-    setting_row(7, "Open portable folder", "Explorer", "Show files");
-    setting_row(6, "Restore defaults", "Carbon", "Preview defaults");
-    setting_row(5, "Save settings", "config.ini", "Next to Taskmgr++.exe");
+    setting_row(out, written, 7, "Open portable folder", "Explorer", "Show files");
+    setting_row(out, written, 6, "Restore defaults", "Carbon", "Preview defaults");
+    setting_row(out, written, 5, "Save settings", "config.ini", "Next to Taskmgr++.exe");
+    written
 }
 
 fn number_cell(row: Record&, column: i32, number: u32) {
@@ -176,29 +187,30 @@ export fn session_totals(rows: Record[:], samples: const Sample[:]) {
 }
 
 extern fn system_value(index: i32) -> Words;
-fn system_line(name: const u8[:], data: Words, tone: i32) {
-    information(name, store_words(data), tone, -1, 0);
+fn system_line(out: Record[:], written: i32&, name: const u8[:], data: Words, tone: i32) {
+    information(out, written, name, store_words(data), tone, -1, 0);
 }
 extern fn system_name_units(index: i32, out: u16[:]) -> i32;
-fn system_name(index: i32, label: const u8[:]) {
+fn system_name(out: Record[:], written: i32&, index: i32, label: const u8[:]) {
     var text: u16[200] = [0; 200];
     let n = system_name_units(index, text);
-    information(label, store_units(text[..n]), 0, -1, 0);
+    information(out, written, label, store_units(text[..n]), 0, -1, 0);
 }
 struct DiskSpace { total: u64, available: u64, present: bool }
 extern fn system_space(letter: i32) -> DiskSpace;
-export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degrees: f64) {
-    system_line("Operating system", join_text(literal_text("Windows x64   /   Build "), system_value(0)), 0);
-    system_name(-2, "CPU");
-    system_line("Logical processors", digits(logical), 0);
-    system_line("Usable physical memory", human_size(total, false), 0);
-    system_name(-1, "Graphics adapter");
-    system_line("Uptime", system_value(3), 0);
+export fn system_rows(out: Record[:], logical: u32, total: f64, packs: i32, estimate: bool, degrees: f64) -> i32 {
+    var written: i32 = 0;
+    system_line(out, written, "Operating system", join_text(literal_text("Windows x64   /   Build "), system_value(0)), 0);
+    system_name(out, written, -2, "CPU");
+    system_line(out, written, "Logical processors", digits(logical), 0);
+    system_line(out, written, "Usable physical memory", human_size(total, false), 0);
+    system_name(out, written, -1, "Graphics adapter");
+    system_line(out, written, "Uptime", system_value(3), 0);
     if estimate {
         let temp = join_text(suffix(system_value(4), "    /    ACPI "), system_value(5));
-        system_line("CPU temp (estimate)", temp, thermal_tone(degrees));
-    } else { system_line("ACPI thermal zone", system_value(6), 0); }
-    system_line("GPU temperature", system_value(7), 0);
+        system_line(out, written, "CPU temp (estimate)", temp, thermal_tone(degrees));
+    } else { system_line(out, written, "ACPI thermal zone", system_value(6), 0); }
+    system_line(out, written, "GPU temperature", system_value(7), 0);
     for i in packs {
         let b = battery_data(i);
         let state = if b.charging { "Charging" } else if b.discharging { "Discharging" } else { "Idle" };
@@ -206,7 +218,7 @@ export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degr
         let title = join_text(suffix(indexed("Battery ", i + 1), "    "), charge);
         let quantity = join_text(suffix(digits(b.remaining), " / "), capacity_text(b.full, b.relative));
         let label = join_text(suffix(title, "    "), quantity);
-        system_line(str("Battery pack ", i + 1), suffix(suffix(label, "    "), state), 0);
+        system_line(out, written, str("Battery pack ", i + 1), suffix(suffix(label, "    "), state), 0);
     }
     for i in 26 {
         let letter = 'A' + i as i32;
@@ -214,8 +226,9 @@ export fn system_rows(logical: u32, total: f64, packs: i32, estimate: bool, degr
         if !disk.present { continue; }
         let free = suffix(human_size(disk.available, false), " available of ");
         let name: u8[3] = [letter as u8, 58, 92];
-        system_line(name, join_text(free, human_size(disk.total, false)), 0);
+        system_line(out, written, name, join_text(free, human_size(disk.total, false)), 0);
     }
+    written
 }
 
 // The native enumerators lend the original strings for one call. Convert
@@ -228,37 +241,37 @@ fn named_record(key: u64, name: const u16[:]) -> Record {
     r.text[0] = store_units(name);
     r
 }
-export fn history_entry(index: i32, name: const u16[:]) {
+export fn history_entry(index: i32, name: const u16[:]) -> Record {
     let row = named_record((index as u64) + 1, name);
-    publish_row(row);
+    row
 }
-export fn startup_entry(scope: i32, state: i32, name: const u16[:], command: const u16[:]) {
+export fn startup_entry(scope: i32, state: i32, name: const u16[:], command: const u16[:]) -> Record {
     let seed = if scope < 3 { 3 + scope } else { 17 + scope };
     var row = named_record(hash_label(name, seed as u64), name);
     startup_fields(row, scope, state);
     row.text[3] = store_units(command);
-    publish_row(row);
+    row
 }
-export fn service_entry(name: const u16[:], label: const u16[:], state: i32, pid: u32) {
+export fn service_entry(name: const u16[:], label: const u16[:], state: i32, pid: u32) -> Record {
     var row = named_record(hash_label(name, 9), name);
     service_fields(row, state, pid);
     row.text[3] = store_units(label);
-    publish_row(row);
+    row
 }
 export fn session_entry(name: const u16[:], station: const u16[:], session: u32,
-                        active: bool, disconnected: bool) {
+                        active: bool, disconnected: bool) -> Record {
     var row = named_record((session as u64) + 1, name);
     if name.len == 0 { row.text[0] = store_utf8("System"); }
     session_fields(row, session, active, disconnected);
     row.text[6] = store_units(station);
-    publish_row(row);
+    row
 }
 fn endpoint(addr: Words, port: u16, v6: bool) -> Words {
     let host = if v6 { suffix(join_text(literal_text("["), addr), "]:") } else { suffix(addr, ":") };
     join_text(host, digits(port))
 }
 export fn network_entry(samples: const Sample[:], pid: u32, protocol: i32, state: u32,
-                        local: Words, remote: Words, local_port: u16, remote_port: u16) {
+                        local: Words, remote: Words, local_port: u16, remote_port: u16) -> Record {
     let v6 = protocol % 2 != 0;
     let a = endpoint(local, local_port, v6);
     let b = if protocol < 2 && state != 2 { endpoint(remote, remote_port, v6) } else { default<Words>() };
@@ -272,7 +285,7 @@ export fn network_entry(samples: const Sample[:], pid: u32, protocol: i32, state
     network_fields(row, pid, protocol, state);
     row.text[3] = store_words(a);
     row.text[4] = store_words(b);
-    publish_row(row);
+    row
 }
 export fn log_query(level: i32, hours: i32) -> Words {
     let condition = match level { 1 => "Level<=2", 2 => "Level=3", _ => "Level>=0" };
@@ -282,12 +295,12 @@ export fn log_query(level: i32, hours: i32) -> Words {
     };
     literal_text(str("*[System[", condition, time, "]]"))
 }
-export fn log_entry(key: u64, date: const u16[:], level: i32, id: u32, source: const u16[:], log: const u16[:]) {
+export fn log_entry(key: u64, date: const u16[:], level: i32, id: u32, source: const u16[:], log: const u16[:]) -> Record {
     var row = named_record(key, date);
     event_fields(row, level, id);
     row.text[3] = store_units(source);
     row.text[4] = store_units(log);
-    publish_row(row);
+    row
 }
 enum Source { None, Processes, History, Startup, Sessions, Services, Network, System, Events, Settings }
 struct PagePlan { source: Source, filter: bool, grouped: bool, details: bool, capacity: i32 }

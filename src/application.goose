@@ -2,6 +2,7 @@
 import pages;
 import monitor;
 import view;
+import session;
 import navigation;
 import model;
 import commands;
@@ -29,7 +30,7 @@ struct TableState {
     cursor: i32, top: i32, height: i32, descending: bool, locked: bool, highlights: bool
 }
 struct TableView { count: i32, cursor: i32, top: i32 }
-export fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:], frozen: const u64[:],
+fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:], frozen: const u64[:],
                     samples: const Sample[:], state: TableState) -> TableView {
     var count: i32 = 0;
     if state.locked {
@@ -43,6 +44,21 @@ export fn make_view(rows: const Record[:], out: i32[:], dead: const Departed[:],
     let cursor = if state.key != 0 { selected_index(rows, out[..count], state.key) } else { state.cursor };
     let pos = viewport(cursor, state.top, count, state.height, false);
     TableView { count, if state.key != 0 && cursor < 0 { -1 } else { pos.cursor }, pos.top }
+}
+
+export fn refresh_table(s: Screen&, rows: const Record[:], out: i32[:], dead: const Departed[:],
+                        frozen: const u64[:], samples: const Sample[:], tick: u64, height: i32,
+                        folds: i32, searching: bool, highlights: bool) -> i32 {
+    let state = TableState { s.selected, tick, s.page, s.column, if searching { 0 } else { folds },
+                             s.cursor, s.top, view_height(height), s.descending, order_locked(s), highlights };
+    let next = make_view(rows, out, dead, frozen, samples, state);
+    s.cursor = next.cursor;
+    s.top = next.top;
+    s.reorder = false;
+    next.count
+}
+export fn startup_state(code: u32) -> i32 {
+    match code { 2 => 1, 3 => -1, _ => 0 }
 }
 
 enum OpenRow { None, End, Panel, Header, Expand, Properties, Setting, Startup, Menu, Details }

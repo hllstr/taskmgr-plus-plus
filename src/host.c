@@ -72,6 +72,7 @@ static bool autoFreeze = true, highlights = true, adaptive = true, background = 
 static int refreshMs = 250;
 static int counters[8];
 static W metricval[8][80], summary[8][144], statline[400], emptymessage[320];
+static Columns_g layout;
 static W *cols[MAXCOL];
 static int widths[MAXCOL], ncol;
 static U marks[MAXR], pins[MAXR], collapsed[MAXR];
@@ -139,6 +140,7 @@ static bool initText(void) {
     if (!arena || !VirtualAlloc(arena, 4096 * sizeof(W), MEM_COMMIT, PAGE_READWRITE))
         return false;
     capacity = 4096;
+    bind_arena(TEXT_UNITS);
     return true;
 }
 static void trimText(void) {
@@ -146,9 +148,6 @@ static void trimText(void) {
     if (keep > 0 && keep < capacity &&
         VirtualFree(arena + keep, (capacity - keep) * sizeof(W), MEM_DECOMMIT))
         capacity = keep;
-}
-gs_i32 text_limit(void) {
-    return TEXT_UNITS;
 }
 gs_i32 append_units(sl_u16 source, gs_i32 grow) {
     if (!arena || used < 1 || used > capacity || source.len < 0 || source.len >= TEXT_UNITS - used)
@@ -177,10 +176,13 @@ static Row *allocateRow(void) {
     Row *r = nrows < MAXR ? &rows[nrows++] : &discard;
     return r;
 }
-void publish_row(Record_g *row) {
-    memcpy(allocateRow(), row, sizeof(Row));
+static void addRow(Record_g row) {
+    if (nrows < MAXR)
+        memcpy(allocateRow(), &row, sizeof(Row));
 }
 static W *value(Row *r, int col) {
+    if (!r || (unsigned)col >= MAX_FIELDS || (unsigned)r->text[col] >= (unsigned)used)
+        return arena;
     return arena + r->text[col];
 }
 static void tabdata(void);

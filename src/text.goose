@@ -68,12 +68,13 @@ export fn paste_entry(input: u16[:], source: const u16[:]) {
 // A negative cursor requests growth. No pointer to the native reservation
 // escapes a call and no uncommitted page is ever lent as a Goose slice.
 extern fn append_units(source: const u16[:], grow: i32) -> i32;
-extern fn text_limit() -> i32;
+var arena_limit: i32 = 0;
+export fn bind_arena(limit: i32) { arena_limit = limit; }
 fn store_units(source: const u16[:]) -> i32 {
     if source.len == 0 { return 0; }
     let cursor = append_units(source, 0);
     if cursor >= 0 { return cursor; }
-    let cap = text_capacity(-cursor, source.len + 1, text_limit());
+    let cap = text_capacity(-cursor, source.len + 1, arena_limit);
     if cap == 0 { return 0; }
     let pos = append_units(source, cap);
     if pos > 0 { pos } else { 0 }
