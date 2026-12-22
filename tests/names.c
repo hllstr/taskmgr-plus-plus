@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
         growTable(pr, i, sizeof(*pr));
         growTable(usage, i, sizeof(*usage));
         pr[i] = (Process){.pid = i + 1, .history = i};
+        bindings[i].window = (HWND)(uintptr_t)pr[i].pid;
         pr[i].longSlot = storeName(pr[i].name, processNames, i, name);
         usage[i].longSlot = storeName(usage[i].name, historyNames, i, name);
         count++;
@@ -52,6 +53,8 @@ int main(int argc, char **argv) {
         if (!validName(i))
             return 5;
         removeProcess(i);
+        if (bindings[count].window || (i < count && (uintptr_t)bindings[i].window != pr[i].pid))
+            return 8;
         makeName(name, MAXR + 3);
         pr[count].longSlot = storeName(pr[count].name, processNames, count, name);
         if (i < count && !validName(i))

@@ -127,7 +127,7 @@ static void reviewReduction(int cmd, Process *one) {
         if (!reduction_target(cmd, (Sample_g *)p, p == one, KEYS(marks, nm), GetCurrentProcessId()))
             continue;
         U working;
-        if (!canReduce(p, p->handle) || !workingBytes(p->handle, &working))
+        if (!canReduce(p, bindingFor(p)->handle) || !workingBytes(bindingFor(p)->handle, &working))
             continue;
         reduction.list[reduction.count++] = (ReduceTarget){p->pid, p->start, working, true};
     }
@@ -196,7 +196,7 @@ static void finishReduction(bool stop) {
             continue;
         int j = findProc(t->pid);
         U after;
-        if (j >= 0 && pr[j].start == t->start && live(&pr[j]) && workingBytes(pr[j].handle, &after)) {
+        if (j >= 0 && pr[j].start == t->start && live(&pr[j]) && workingBytes(bindings[j].handle, &after)) {
             measure_trim((TrimResult_g *)&r, t->working, after);
         }
     }

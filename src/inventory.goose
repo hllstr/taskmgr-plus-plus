@@ -71,7 +71,7 @@ export fn observe_process(p: Sample&, s: Observation, tick: u64, generation: i32
     p.ppid = s.parent;
     p.threads = s.threads;
     p.active = generation;
-    p.window = 0;
+    p.visible = false;
     p.hung = false;
     if s.physical >= 0 {
         if highlight && p.priv && load_jump(p.mem, s.physical, 67108864.0) != 0 {
@@ -85,7 +85,7 @@ export fn observe_process(p: Sample&, s: Observation, tick: u64, generation: i32
 // Fallback is an explicit request to read the process handle.
 enum SampleSource { Skip, Query, Captured { ticks: u64, read: u64, write: u64 } }
 export fn sample_source(p: const Sample&, native: bool, tick: u64) -> SampleSource {
-    if p.handle == 0 { return SampleSource.Skip; }
+    if !p.accessible { return SampleSource.Skip; }
     if native && tick != 0 && p.capturedAt == tick && p.start != 0 {
         return SampleSource.Captured { p.capturedTime, p.capturedRead, p.capturedWrite };
     }
@@ -163,4 +163,25 @@ export fn adapter_inventory(active: u64[:], count: i32, found: const u64[:]) -> 
         active[i] = id;
     }
     same
+}
+
+// Only the UI thread consumes completed window observations. The native
+// window corresponding to the first accepted PID stays on the host side.
+export fn attach_window(samples: Sample[:], pid: u32, hung: bool) -> i32 {
+    let i = lookup_pid(samples, pid);
+    if i < 0 || samples[i].visible { return -1; }
+    samples[i].visible = true;
+    samples[i].hung = hung;
+    i
+}
+// Walk backwards so a slot moved from the end has already been checked.
+// Missing rows in a truncated Toolhelp snapshot are not evidence of exit.
+export fn stale_sample(samples: const Sample[:], before: i32, generation: i32, complete: bool) -> i32 {
+    if !complete || before > samples.len { return -1; }
+    var i = before;
+    while i > 0 {
+        i--;
+        if samples[i].active != generation { return i; }
+    }
+    -1
 }

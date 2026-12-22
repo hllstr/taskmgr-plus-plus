@@ -175,16 +175,16 @@ static void adminOffer(void) {
                   L"action is replayed.");
 }
 static bool pathOf(Process *p, W *buf, DWORD len) {
-    return p && p->handle && QueryFullProcessImageNameW(p->handle, 0, buf, &len);
+    return p && bindingFor(p)->handle && QueryFullProcessImageNameW(bindingFor(p)->handle, 0, buf, &len);
 }
 static bool live(Process *p) {
-    return p && p->handle && p->start && created(p->handle) == p->start &&
-           WaitForSingleObject(p->handle, 0) == WAIT_TIMEOUT;
+    return p && bindingFor(p)->handle && p->start && created(bindingFor(p)->handle) == p->start &&
+           WaitForSingleObject(bindingFor(p)->handle, 0) == WAIT_TIMEOUT;
 }
 static bool allowed(Process *p) {
     BOOL critical = TRUE;
     return live(p) && p->pid > 4 && p->pid != GetCurrentProcessId() &&
-           IsProcessCritical(p->handle, &critical) && !critical;
+           IsProcessCritical(bindingFor(p)->handle, &critical) && !critical;
 }
 static HANDLE checked(Process *p, DWORD rights) {
     if (!allowed(p)) {
@@ -211,11 +211,11 @@ static void getCommand(Process *p) {
     ULONG bytes = 0;
     if (!f)
         return;
-    f(p->handle, 60, NULL, 0, &bytes);
+    f(bindingFor(p)->handle, 60, NULL, 0, &bytes);
     if (bytes < sizeof(UNICODE_STRING) || bytes > 131072)
         return;
     UNICODE_STRING *s = malloc(bytes);
-    if (s && f(p->handle, 60, s, bytes, &bytes) >= 0 && (BYTE *)s->Buffer >= (BYTE *)s &&
+    if (s && f(bindingFor(p)->handle, 60, s, bytes, &bytes) >= 0 && (BYTE *)s->Buffer >= (BYTE *)s &&
         (BYTE *)s->Buffer + s->Length <= (BYTE *)s + bytes) {
         int l = min(N(cmdline) - 1, s->Length / 2);
         memcpy(cmdline, s->Buffer, l * 2);
@@ -229,11 +229,11 @@ static bool endWindow(Process *p) {
         toast(L"Protected or unavailable process.");
         return false;
     }
-    if (!p->window || !GetWindowThreadProcessId(p->window, &pid) || pid != p->pid) {
+    if (!bindingFor(p)->window || !GetWindowThreadProcessId(bindingFor(p)->window, &pid) || pid != p->pid) {
         toast(L"No window to close. Force kill is available separately.");
         return false;
     }
-    if (!PostMessageW(p->window, WM_CLOSE, 0, 0)) {
+    if (!PostMessageW(bindingFor(p)->window, WM_CLOSE, 0, 0)) {
         if (GetLastError() == ERROR_ACCESS_DENIED)
             adminOffer();
         else
@@ -658,10 +658,10 @@ static void executeAction(int cmd, int approval) {
         return;
     case Operation_g_Switch_g_k: {
         DWORD owner = 0;
-        if (p->window && GetWindowThreadProcessId(p->window, &owner) && owner == p->pid) {
-            if (IsIconic(p->window))
-                ShowWindowAsync(p->window, SW_RESTORE);
-            SetForegroundWindow(p->window);
+        if (bindingFor(p)->window && GetWindowThreadProcessId(bindingFor(p)->window, &owner) && owner == p->pid) {
+            if (IsIconic(bindingFor(p)->window))
+                ShowWindowAsync(bindingFor(p)->window, SW_RESTORE);
+            SetForegroundWindow(bindingFor(p)->window);
         } else
             toast(L"No visible window.");
         return;
@@ -683,7 +683,7 @@ static void executeAction(int cmd, int approval) {
         return;
     case Operation_g_Affinity_g_k: {
         DWORD_PTR mask, all;
-        if (!GetProcessAffinityMask(p->handle, &mask, &all)) {
+        if (!GetProcessAffinityMask(bindingFor(p)->handle, &mask, &all)) {
             adminOffer();
             return;
         }

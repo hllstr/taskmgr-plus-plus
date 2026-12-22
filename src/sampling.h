@@ -3,8 +3,6 @@
 typedef struct {
     DWORD pid, ppid, threads;
     U key, start, time, arrivedUntil, burstUntil;
-    HANDLE handle;
-    HWND window;
     int group, active, history;
     W name[32];
     uint32_t longSlot;
@@ -12,7 +10,7 @@ typedef struct {
     U rb, wb, ioAt;
     U capturedAt, capturedTime, capturedRead, capturedWrite;
     W engine[24];
-    bool hung, fresh, priv;
+    bool hung, fresh, priv, accessible, visible;
 } Process;
 typedef struct {
     W name[32];
@@ -46,6 +44,15 @@ static const W *historyName(const Usage *u) {
 }
 static Process *pr;
 static int count, gen;
+typedef struct { HANDLE handle; HWND window; } ProcessBinding;
+static ProcessBinding bindings[MAXR];
+static const ProcessBinding *bindingFor(const Process *p) {
+    static const ProcessBinding absent = {0};
+    uintptr_t offset = (uintptr_t)p - (uintptr_t)pr;
+    if (!p || offset % sizeof(*pr) || offset / sizeof(*pr) >= (size_t)count || offset / sizeof(*pr) >= MAXR)
+        return &absent;
+    return bindings + offset / sizeof(*pr);
+}
 static U wallClock;
 typedef struct {
     U key, until;
@@ -63,12 +70,15 @@ static int exitCursor;
 static void retire(Process *p) {
     exitCursor = record_departure(DEPARTED, exitCursor, RECORDS, INTS(views, nv), p->key, p->pid,
                                   wideSpan(processName(p)), now, desk.page_g, prefs.highlights_g, ready && !hidden && !mini);
-    if (p->handle)
-        CloseHandle(p->handle);
+    if (bindingFor(p)->handle)
+        CloseHandle(bindingFor(p)->handle);
 }
 static void removeProcess(int index) {
     retire(pr + index);
-    if (index == --count)
+    --count;
+    bindings[index] = bindings[count];
+    bindings[count] = (ProcessBinding){0};
+    if (index == count)
         return;
     pr[index] = pr[count];
     if (pr[index].longSlot)
@@ -134,19 +144,43 @@ static U created(HANDLE h) {
 static bool begins(const W *s, const W *q) {
     return !_wcsnicmp(s, q, wcslen(q));
 }
+typedef struct { HWND hwnd; DWORD pid; } WindowObservation;
+typedef struct { WindowObservation *items; size_t used, capacity; } WindowList;
 static BOOL CALLBACK seeWindow(HWND h, LPARAM ctx) {
-    (void)ctx;
+    WindowList *list = (WindowList *)ctx;
     if (!IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
         !GetWindowTextLengthW(h))
         return TRUE;
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
-    int j = findProc(pid);
-    if (j < 0 || pr[j].window)
+    if (!GetWindowThreadProcessId(h, &pid) || !pid)
         return TRUE;
-    pr[j].window = h;
-    pr[j].hung = IsHungAppWindow(h) != 0;
+    if (list->used == list->capacity) {
+        if (list->capacity > SIZE_MAX / sizeof(*list->items) / 2)
+            return FALSE;
+        size_t cap = list->capacity ? list->capacity * 2 : 64;
+        WindowObservation *items = realloc(list->items, cap * sizeof(*items));
+        if (!items)
+            return FALSE;
+        list->items = items;
+        list->capacity = cap;
+    }
+    list->items[list->used++] = (WindowObservation){h, pid};
     return TRUE;
+}
+static void collectWindows(void) {
+    WindowList list = {0};
+    EnumWindows(seeWindow, (LPARAM)&list);
+    for (size_t n = 0; n < list.used; n++) {
+        WindowObservation w = list.items[n];
+        DWORD pid = 0;
+        if (!GetWindowThreadProcessId(w.hwnd, &pid) || pid != w.pid)
+            continue;
+        int j = attach_window(SAMPLES, pid, IsHungAppWindow(w.hwnd) != 0);
+        if (j >= 0 && j < count)
+            bindings[j].window = w.hwnd;
+    }
+    free(list.items);
 }
 static int usageOf(const W *s) {
     each (i, nu)
@@ -172,7 +206,7 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
     Process *old = j >= 0 ? &pr[j] : NULL;
     Merge_g merge = inventory_merge(old != NULL, count >= MAXR, old ? old->start : 0, birth,
                                     old && !wcscmp(processName(old), e.szExeFile),
-                                    old && !birth && old->handle && WaitForSingleObject(old->handle, 0) == WAIT_OBJECT_0);
+                                    old && !birth && bindingFor(old)->handle && WaitForSingleObject(bindingFor(old)->handle, 0) == WAIT_OBJECT_0);
     if (merge.tag == Merge_g_Full_g_k)
         return;
     if (merge.tag == Merge_g_Replace_g_k)
@@ -184,18 +218,21 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         *p = (Process){.pid = e.th32ProcessID};
         p->longSlot = storeName(p->name, processNames, j, e.szExeFile);
         p->history = usageOf(e.szExeFile);
-        p->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p->pid);
-        BirthCheck_g birthCheck = verify_birth(birth, created(p->handle));
+        bindings[j] = (ProcessBinding){0};
+        bindings[j].handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p->pid);
+        p->accessible = bindings[j].handle != NULL;
+        BirthCheck_g birthCheck = verify_birth(birth, created(bindingFor(p)->handle));
         if (birthCheck.tag != BirthCheck_g_Accept_g_k) {
-            if (p->handle)
-                CloseHandle(p->handle);
+            if (bindingFor(p)->handle)
+                CloseHandle(bindingFor(p)->handle);
+            bindings[j] = (ProcessBinding){0};
             count--;
             return;
         }
         p->start = birthCheck.u.v_Accept_g.start_g;
         W path[768];
         DWORD cap = N(path);
-        bool systemImage = p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &cap) &&
+        bool systemImage = bindingFor(p)->handle && QueryFullProcessImageNameW(bindingFor(p)->handle, 0, path, &cap) &&
                            begins(path, systemDir);
         first_sample((Sample_g *)p, procId(p->pid, p->start), now, gen, prefs.highlights_g, systemImage);
     }
@@ -206,6 +243,7 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         observation.read_g = stats->IoCounters.ReadTransferCount;
         observation.write_g = stats->IoCounters.WriteTransferCount;
     }
+    bindings[j].window = NULL;
     observe_process((Sample_g *)(pr + j), observation, now, gen, prefs.highlights_g);
 }
 static bool walkNative(void) {
@@ -293,6 +331,7 @@ done:
 static void discover(void) {
     nativeInventory = walkNative();
     MEMSTEP("discover / walkNative");
+    bool complete = true;
     if (!nativeInventory) {
         HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snap == INVALID_HANDLE_VALUE)
@@ -308,14 +347,14 @@ static void discover(void) {
         do {
             ingest(&e, 0, -1, NULL);
         } while (Process32NextW(snap, &e));
+        complete = GetLastError() == ERROR_NO_MORE_FILES;
         CloseHandle(snap);
     }
     finish_inventory(SAMPLES, nativeInventory);
-    for (int i = count - 1; i >= 0; i--)
-        if (pr[i].active != gen) {
-            removeProcess(i);
-        }
-    EnumWindows(seeWindow, 0);
+    int before = count;
+    while ((before = stale_sample(SAMPLES, before, gen, complete)) >= 0)
+        removeProcess(before);
+    collectWindows();
     MEMSTEP("discover / EnumWindows");
     count_running(SAMPLES, SLICE(Totals, usage, nu));
     nm = prune_keys(KEYS(marks, nm), SAMPLES);
@@ -357,19 +396,19 @@ static void measure(void) {
             break;
         case SampleSource_g_Query_g_k: {
             FILETIME c, e, k, u;
-            if (!GetProcessTimes(p->handle, &c, &e, &k, &u)) {
+            if (!GetProcessTimes(bindingFor(p)->handle, &c, &e, &k, &u)) {
                 missed_sample((Sample_g *)p);
                 continue;
             }
             tick = t64(k) + t64(u);
-            valid = GetProcessIoCounters(p->handle, &io) != 0;
+            valid = GetProcessIoCounters(bindingFor(p)->handle, &io) != 0;
             break;
         }
         default: continue;
         }
         if (!p->priv) {
             PROCESS_MEMORY_COUNTERS m = {sizeof(m)};
-            if (GetProcessMemoryInfo(p->handle, &m, sizeof(m)))
+            if (GetProcessMemoryInfo(bindingFor(p)->handle, &m, sizeof(m)))
                 p->mem = m.WorkingSetSize;
         }
         account((Sample_g *)p, SLICE(Totals, usage, nu), tick, total, now,

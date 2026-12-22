@@ -75,13 +75,13 @@ static void reviewChecks(Process *p) {
     CHECK(overlay == TASK_REVIEW && task.force && choice == 0 && live(p));
     inputKey(VK_ESCAPE);
     CHECK(!task.items && live(p));
-    HWND original = p->window;
-    p->window = NULL;
+    HWND original = bindingFor(p)->window;
+    bindings[p - pr].window = NULL;
     beginTask(A_CLOSE, p);
     CHECK(overlay == TASK_REVIEW && task.retry && task.watching && !task.force && choice == 0);
     CHECK(task.items && task.items[0].state == T_WINDOWLESS);
     inputKey(VK_ESCAPE);
-    p->window = original;
+    bindings[p - pr].window = original;
     CHECK(!overlay && live(p));
 }
 typedef struct {
@@ -124,7 +124,7 @@ static bool childEnabled(HWND window, bool enabled) {
     return IsWindow(window) && !!IsWindowEnabled(window) == enabled;
 }
 static void promptChecks(Process *p, HANDLE process) {
-    HWND h = p->window;
+    HWND h = bindingFor(p)->window;
     beginTask(A_CLOSE, p);
     CHECK(childEnabled(h, false));
     pollTask(task.next);
@@ -193,7 +193,8 @@ static void groupChecks(bool forceBatch) {
         }
         // The test windows stay hidden. Model a family of two and an
         // independent same-name process in the QA inventory only.
-        p->window = child.hwnd;
+        bindings[p - pr].window = child.hwnd;
+        p->visible = true;
         p->ppid = i == 1 ? pi[0].dwProcessId : GetCurrentProcessId();
     }
     Process *root = children[0], *leaf = children[1], *other = children[2];
@@ -222,17 +223,17 @@ static void groupChecks(bool forceBatch) {
               live(other));
         clearPopup();
         // Window goes away, parent and a windowless helper stay alive.
-        HWND leafWindow = leaf->window;
-        leaf->window = NULL;
+        HWND leafWindow = bindingFor(leaf)->window;
+        bindings[leaf - pr].window = NULL;
         inputKey(VK_F9);
         CHECK(!overlay && task.watching && task.count == 2);
-        CHECK(signalChild(root, root->window, WM_APP + 3));
+        CHECK(signalChild(root, bindingFor(root)->window, WM_APP + 3));
         U until = GetTickCount64() + 2000;
-        while (IsWindow(root->window) && GetTickCount64() < until)
+        while (IsWindow(bindingFor(root)->window) && GetTickCount64() < until)
             Sleep(20);
         pollTask(task.next);
         CHECK(!overlay && !task.items && live(root) && live(leaf) && wcsstr(notice, L"2 still running"));
-        leaf->window = leafWindow;
+        bindings[leaf - pr].window = leafWindow;
         menuOpen(MENU, -1, -1);
         CHECK(pickTaskOption(A_GROUP_FORCE));
         CHECK(overlay == TASK_REVIEW && task.count == 2 && choice == 0);
@@ -242,8 +243,8 @@ static void groupChecks(bool forceBatch) {
         pollTask(GetTickCount64() + 5000);
         CHECK(!overlay && !task.items && wcsstr(notice, L"2 of 2 exited") && live(other));
         // The process can also exit while the no-window choice is open.
-        HWND h = other->window;
-        other->window = NULL;
+        HWND h = bindingFor(other)->window;
+        bindings[other - pr].window = NULL;
         beginTask(A_CLOSE, other);
         CHECK(overlay == TASK_REVIEW && task.retry && task.watching && choice == 0);
         CHECK(signalChild(other, h, WM_CLOSE));

@@ -399,10 +399,15 @@ static void coreChecks(void) {
     CHECK(p->ppid_g == 11 && p->threads_g == 4 && p->active_g == 4 && p->priv_g);
     CHECK(p->mem_g == 400 && p->capturedAt_g == 40 && p->capturedTime_g == 20);
     CHECK(sample_source(p, true, 40).tag == SampleSource_g_Skip_g_k);
-    p->handle_g = 1;
+    Sample_g windows[2] = {{.pid_g = 31, .active_g = 5}, {.pid_g = 32, .active_g = 4}};
+    sl_Sample_g snapRows = {windows, 2};
+    CHECK(attach_window(snapRows, 32, true) == 1 && windows[1].hung_g && windows[1].visible_g);
+    CHECK(attach_window(snapRows, 32, false) == -1 && attach_window(snapRows, 0, true) == -1);
+    CHECK(stale_sample(snapRows, 2, 5, true) == 1 && stale_sample(snapRows, 2, 5, false) == -1);
+    p->accessible_g = 1;
     CHECK(sample_source(p, true, 40).tag == SampleSource_g_Captured_g_k);
     CHECK(sample_source(p, false, 40).tag == SampleSource_g_Query_g_k);
-    p->handle_g = 0;
+    p->accessible_g = 0;
     sample.birth_g++;
     sample.physical_g += 67108864;
     observe_process(p, sample, 50, 5, true);

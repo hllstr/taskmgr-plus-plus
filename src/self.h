@@ -114,11 +114,12 @@ static void reportScroll(int delta) {
     reportOffset = report_offset(reportRows(), Ht, reportOffset, delta);
     changed = true;
 }
-enum { SPAN_LIMIT = 8 + N(rawFrame) * (1 + R_SETS) };
+enum { SPAN_LIMIT = 9 + N(rawFrame) * (1 + R_SETS) };
 static int bufferSpans(BufferSpan_g *out) {
     size_t bytes = (size_t)Wd * Ht * sizeof(Glyph);
     int n = 0;
 #define SPAN(ptr, len, owner) out[n++] = (BufferSpan_g){(uintptr_t)(ptr), (len), (owner)}
+    SPAN(bindings, sizeof(bindings), MEM_PROCESSES);
     SPAN(pr, MAXR * sizeof(*pr), MEM_PROCESSES);
     SPAN(processNames, MAXR * sizeof(LongName), MEM_PROCESSES);
     SPAN(rows, MAXR * sizeof(*rows), MEM_ROWS);

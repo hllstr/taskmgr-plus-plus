@@ -8,11 +8,11 @@ import text;
 struct Sample {
     pid: u32, ppid: u32, threads: u32, align_key: u32,
     key: u64, start: u64, time: u64, arrivedUntil: u64, burstUntil: u64,
-    handle: u64, window: u64, group: i32, active: i32, history: i32,
+    group: i32, active: i32, history: i32,
     name: u16[32], longSlot: u32,
     cpu: f64, mem: f64, gpu: f64, priorGpu: f64, read: f64, write: f64, rb: u64, wb: u64, ioAt: u64,
     capturedAt: u64, capturedTime: u64, capturedRead: u64, capturedWrite: u64,
-    engine: u16[24], hung: bool, fresh: bool, priv: bool, tail: u8[5]
+    engine: u16[24], hung: bool, fresh: bool, priv: bool, accessible: bool, visible: bool, tail: u8[3]
 }
 struct Totals {
     name: u16[32], longSlot: u32, gap: u32, ticks: u64, rd: f64, wr: f64, peak: f64, running: i32, tail: u32
@@ -224,7 +224,7 @@ export fn assemble(samples: const Sample[:], rows: Record[:], pins: const u64[:]
         rows[i].pin = find_key(pins, samples[i].key) >= 0;
         rows[i].show = !searching || matches_query(rows, i, cols, query);
         if grouped {
-            rows[i].group = if samples[i].window != 0 { 0 } else { samples[i].group };
+            rows[i].group = if samples[i].visible { 0 } else { samples[i].group };
             let bucket = pid_bucket(samples[i].pid, n);
             links[i].next = links[bucket].head;
             links[bucket].head = i as i32;
@@ -415,7 +415,7 @@ export fn process_rows(samples: const Sample[:], rows: Record[:], traffic: const
             rows[i].text[col_path] = process_path(index, na);
         } else {
             rows[i].text[col_status] = if samples[i].hung { unresponsive }
-                              else if samples[i].handle == 0 || samples[i].start == 0 { restricted }
+                              else if !samples[i].accessible || samples[i].start == 0 { restricted }
                               else { 0 };
             put_bytes(rows[i], col_memory, samples[i].mem, false);
             if i < traffic.len && traffic[i].key == samples[i].key {

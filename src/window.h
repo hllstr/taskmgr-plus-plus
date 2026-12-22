@@ -701,8 +701,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     if (q)
         api_PdhCloseQuery(q);
     each (i, count)
-        if (pr[i].handle)
-            CloseHandle(pr[i].handle);
+        if (bindings[i].handle)
+            CloseHandle(bindings[i].handle);
     if (serviceJob.handle)
         CloseServiceHandle(serviceJob.handle);
     if (waitRestart)

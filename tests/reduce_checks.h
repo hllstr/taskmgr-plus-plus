@@ -50,11 +50,11 @@ static void reductionChecks(Process *p, HANDLE child) {
         goto done;
     // A reused PID, a different session, and Windows processes are rejected.
     reduction.owner.session++;
-    CHECK(!canReduce(p, p->handle));
+    CHECK(!canReduce(p, bindingFor(p)->handle));
     reduction.owner.session--;
     int g = p->group;
     p->group = 2;
-    CHECK(!canReduce(p, p->handle));
+    CHECK(!canReduce(p, bindingFor(p)->handle));
     p->group = g;
     reduction.list[0].start++;
     choice = 1;

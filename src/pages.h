@@ -48,20 +48,20 @@ gs_i32 read_image(gs_i32 index, sl_u16 out) {
 gs_f64 working_set(gs_i32 index, gs_f64 fallback) {
     if ((unsigned)index >= (unsigned)count)
         return fallback;
-    HANDLE h = pr[index].handle;
+    HANDLE h = bindings[index].handle;
     PROCESS_MEMORY_COUNTERS stats = {sizeof(stats)};
     return h && GetProcessMemoryInfo(h, &stats, sizeof(stats)) ? stats.WorkingSetSize : fallback;
 }
 gs_u32 priority_class(gs_i32 index) {
     if ((unsigned)index >= (unsigned)count)
         return 0;
-    HANDLE h = pr[index].handle;
+    HANDLE h = bindings[index].handle;
     return h ? GetPriorityClass(h) : 0;
 }
 gs_i32 read_path(gs_i32 index, sl_u16 out) {
     if ((unsigned)index >= (unsigned)count || out.len <= 0)
         return 0;
-    HANDLE h = pr[index].handle;
+    HANDLE h = bindings[index].handle;
     DWORD size = (DWORD)out.len;
     return h && QueryFullProcessImageNameW(h, 0, (W *)out.data, &size) ? (int)size : 0;
 }

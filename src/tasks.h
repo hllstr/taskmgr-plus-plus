@@ -292,7 +292,7 @@ static void applyTask(void) {
                 t->state = T_MISSING;
                 continue;
             }
-            HWND window = p->window;
+            HWND window = bindingFor(p)->window;
             if (!ownsWindow(t, window)) {
                 t->state = T_WINDOWLESS;
                 continue;
