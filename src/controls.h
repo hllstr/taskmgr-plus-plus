@@ -56,7 +56,7 @@ static void clearPopup(void) {
     case DialogExit_g_Dismiss_g_k: break;
     }
     releaseTask();
-    releaseGroup();
+    release_group();
     dismissPanel();
 }
 static void startPopup(int m, const W *title, int x, int y) {
@@ -522,7 +522,7 @@ static void changeStartup(void) {
 static void menuOpen(int kind, int x, int y) {
     Row *r = selected();
     targetKey = r ? r->key : 0;
-    releaseGroup();
+    release_group();
     startPopup(kind, kind == PALETTE ? L"Commands" : L"Actions", x, y);
     bool header = r && process_table(desk.page_g) && r->child < 0;
     if (r && process_table(desk.page_g) && kind != PALETTE)

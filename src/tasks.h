@@ -19,13 +19,19 @@ enum {
 };
 typedef struct {
     TaskIdentity id;
+    int state;
+    W name[64];
+    DWORD reserved;
+} TaskItem;
+// Native slots are stable until the review is destroyed. These objects are
+// kept outside the shared Target layout and never enter Goose.
+typedef struct {
     HANDLE handle;
     HWND window;
     bool wasVisible;
-    int state;
-    W name[64];
-} TaskItem;
+} TaskBinding;
 ABI_SIZE(TaskItem, Target);
+ABI_FIELD(TaskItem, Target, name);
 ABI_FIELD(TaskItem, Target, state);
 _Static_assert(T_READY == 0 && T_CLOSING == 1 && T_PROMPT == 2 && T_HUNG == 3 &&
                T_WINDOWLESS == 4 && T_CLOSED == 5 && T_OPEN == 6 && T_STOPPING == 7 &&
@@ -33,7 +39,8 @@ _Static_assert(T_READY == 0 && T_CLOSING == 1 && T_PROMPT == 2 && T_HUNG == 3 &&
                T_FAILED == 12 && T_STATES == 13, "actions.goose states");
 static struct {
     TaskItem *items;
-    int count, kind;
+    TaskBinding *bindings;
+    int count, capacity, kind;
     bool force, retry, adminReview, watching, waitQuietly, hadWindow;
     U next, revision;
     W progress[140];
@@ -41,8 +48,9 @@ static struct {
 
 static void releaseTask(void) {
     each (i, task.count)
-        if (task.items[i].handle)
-            CloseHandle(task.items[i].handle);
+        if (task.bindings[i].handle)
+            CloseHandle(task.bindings[i].handle);
+    free(task.bindings);
     free(task.items);
     memset(&task, 0, sizeof(task));
 }
@@ -78,15 +86,21 @@ static bool allocateTask(int kind, int size) {
         return false;
     }
     task.items = calloc(size, sizeof(TaskItem));
-    if (!task.items) {
+    task.bindings = calloc(size, sizeof(TaskBinding));
+    if (!task.items || !task.bindings) {
+        releaseTask();
         toast(L"Not enough memory to review these processes.");
         return false;
     }
+    task.capacity = size;
     task.kind = kind;
     task.force = force_command(kind);
     return true;
 }
 static void addTask(TaskIdentity id) {
+    if (task.count >= task.capacity)
+        return;
+    TaskBinding *binding = &task.bindings[task.count];
     TaskItem *t = &task.items[task.count++];
     t->id = id;
     Process *p = resolveIdentity(id);
@@ -101,11 +115,8 @@ static void addTask(TaskIdentity id) {
         t->state = !id.start ? T_DENIED : T_MISSING;
         return;
     }
-    t->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id.pid);
-    t->state = t->handle ? verifyTaskHandle(id, t->handle) : taskError(GetLastError());
-}
-static bool actionable(int state) {
-    return may_act(state);
+    binding->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id.pid);
+    t->state = binding->handle ? verifyTaskHandle(id, binding->handle) : taskError(GetLastError());
 }
 static TaskCounts_g taskCounts(void) {
     return task_counts(SLICE(Target, task.items, task.count));
@@ -123,12 +134,11 @@ static bool showTaskRows(void) {
         opts = large;
         optionCapacity = n;
     }
-    each (i, task.count) {
-        TaskItem *t = task.items + i;
-        Words_g line = task_line((Target_g *)t);
-        option(A_DISMISS, (const W *)line.units_g.e);
-    }
-    return true;
+    if (task_rows(DIALOG_OUTPUT, SLICE(Target, task.items, task.count)))
+        return true;
+    clearPopup();
+    toast(L"Cannot show the full process list. No further action taken.");
+    return false;
 }
 static void taskResult(void) {
     TaskCounts_g c = taskCounts();
@@ -158,8 +168,8 @@ static void reviewTask(void) {
     review_dialog(DIALOG_OUTPUT, task.kind, task.retry, task.force, task.adminReview, c.hung_g != 0, ready, task.count);
     showTaskRows();
 }
-static bool watchingItem(const TaskItem *t) {
-    return t->handle && is_pending(t->state);
+static bool watchingItem(int i) {
+    return task.bindings[i].handle && is_pending(task.items[i].state);
 }
 static bool ownsWindow(const TaskItem *t, HWND window) {
     DWORD pid = 0;
@@ -168,21 +178,21 @@ static bool ownsWindow(const TaskItem *t, HWND window) {
 #ifdef QA
 static DWORD testHungPid;
 #endif
-static int observeTask(TaskItem *t) {
-    DWORD wait = WaitForSingleObject(t->handle, 0);
+static int observeTask(TaskItem *t, const TaskBinding *binding) {
+    DWORD wait = WaitForSingleObject(binding->handle, 0);
     if (wait == WAIT_OBJECT_0)
         return T_EXITED;
     if (wait != WAIT_TIMEOUT)
         return T_FAILED;
-    if (!t->window || !follow_window(t->state))
+    if (!binding->window || !follow_window(t->state))
         return t->state;
 
     // Follow the original window, even when enumeration now finds the save
     // prompt first. Do not use the dialog title or assume a particular app.
-    bool valid = ownsWindow(t, t->window) && (!t->wasVisible || IsWindowVisible(t->window));
-    bool alive = valid || WaitForSingleObject(t->handle, 0) != WAIT_OBJECT_0;
-    bool enabled = valid && IsWindowEnabled(t->window);
-    bool stalled = enabled && IsHungAppWindow(t->window);
+    bool valid = ownsWindow(t, binding->window) && (!binding->wasVisible || IsWindowVisible(binding->window));
+    bool alive = valid || WaitForSingleObject(binding->handle, 0) != WAIT_OBJECT_0;
+    bool enabled = valid && IsWindowEnabled(binding->window);
+    bool stalled = enabled && IsHungAppWindow(binding->window);
 #ifdef QA
     stalled |= testHungPid == t->id.pid;
 #endif
@@ -194,9 +204,9 @@ static void pollTask(U tick) {
     bool update = false;
     each (i, task.count) {
         TaskItem *t = task.items + i;
-        if (!watchingItem(t))
+        if (!watchingItem(i))
             continue;
-        int state = observeTask(t);
+        int state = observeTask(t, &task.bindings[i]);
         if (state != t->state) {
             t->state = state;
             task.revision++;
@@ -226,8 +236,8 @@ static void waitForInputOrExit(DWORD delay) {
     DWORD n = 0;
     if (task.watching) {
         for (int i = 0; i < task.count && n < N(handles); i++)
-            if (watchingItem(task.items + i))
-                handles[n++] = task.items[i].handle;
+            if (watchingItem(i))
+                handles[n++] = task.bindings[i].handle;
     }
     DWORD event =
         MsgWaitForMultipleObjectsEx(n, n ? handles : NULL, delay, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -255,13 +265,14 @@ static void applyTask(void) {
         nm = 0;
     each (i, task.count) {
         TaskItem *t = task.items + i;
-        if (!actionable(t->state))
+        TaskBinding *binding = &task.bindings[i];
+        if (!may_act(t->state))
             continue;
-        if (WaitForSingleObject(t->handle, 0) == WAIT_OBJECT_0) {
+        if (WaitForSingleObject(binding->handle, 0) == WAIT_OBJECT_0) {
             t->state = T_EXITED;
             continue;
         }
-        t->state = verifyTaskHandle(t->id, t->handle);
+        t->state = verifyTaskHandle(t->id, binding->handle);
         if (t->state != T_READY)
             continue;
         if (task.force) {
@@ -291,8 +302,8 @@ static void applyTask(void) {
             HWND root = GetAncestor(window, GA_ROOTOWNER);
             if (root != window && ownsWindow(t, root) && !IsWindowEnabled(root))
                 window = root;
-            t->window = window;
-            t->wasVisible = IsWindowVisible(window) != FALSE;
+            binding->window = window;
+            binding->wasVisible = IsWindowVisible(window) != FALSE;
             if (!IsWindowEnabled(window))
                 t->state = T_PROMPT;
             else
@@ -309,13 +320,13 @@ static void beginTask(int kind, Process *one) {
         toast(L"Process no longer available.");
         return;
     }
-    int slots = target_capacity(source, count, nm, groupSelection.count);
+    int slots = target_capacity(source, count, nm, group_count());
     if (!allocateTask(kind, slots))
         return;
     int root = one ? (int)(one - pr) : -1;
     sl_Target_g targets = SLICE(Target, task.items, slots);
     int total = prepare_targets(source, SAMPLES, KEYS(marks, nm),
-                                SLICE(Identity, groupSelection.members, groupSelection.count), root, targets);
+                                root, targets);
     each (i, total)
         addTask(task.items[i].id);
     if (source.tag == TargetSet_g_Tree_g_k && task.count == 1 && task.items[0].state == T_READY) {
@@ -331,31 +342,28 @@ static void beginTask(int kind, Process *one) {
     else
         applyTask();
 }
-static bool groupCommand(int cmd) {
-    return cmd >= A_GROUP_END && cmd <= A_GROUP_MARK;
-}
 static void actOnGroup(int cmd) {
-    if (!groupSelection.members || groupSelection.header != targetKey) {
-        toast(L"Group changed. Select it again.");
+    GroupAction_g action = group_action(targetKey, cmd);
+    switch (action.tag) {
+    case GroupAction_g_Stale_g_k: toast(L"Group changed. Select it again."); return;
+    case GroupAction_g_Reduce_g_k: reviewReduction(cmd, NULL); return;
+    case GroupAction_g_Mark_g_k: markGroup(); return;
+    case GroupAction_g_Tree_g_k: {
+        Identity_g root = action.u.v_Tree_g.root_g;
+        beginTask(A_TREE, resolveIdentity((TaskIdentity){root.pid_g, root.birth_g}));
         return;
     }
-    if (cmd == A_GROUP_REDUCE)
-        reviewReduction(cmd, NULL);
-    else if (cmd == A_GROUP_MARK)
-        markGroup();
-    else if (cmd == A_GROUP_TREE)
-        beginTask(A_TREE, resolveIdentity(groupSelection.root));
-    else
-        beginTask(cmd, NULL);
+    case GroupAction_g_Task_g_k: beginTask(action.u.v_Task_g.command_g, NULL); return;
+    }
 }
 static void endSelection(bool force) {
     Row *r = selected();
     int cmd = end_command(r != NULL, r && r->child < 0, nm != 0, force);
-    if (r && groupCommand(cmd)) {
+    if (r && (cmd == A_GROUP_END || cmd == A_GROUP_FORCE)) {
         targetKey = r->key;
         captureGroup(r);
         actOnGroup(cmd);
-        releaseGroup();
+        release_group();
     } else if (cmd == A_BULK || cmd == A_MARKED_END)
         beginTask(cmd, NULL);
     else if (r && cmd) {

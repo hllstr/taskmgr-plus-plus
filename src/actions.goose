@@ -3,12 +3,13 @@ import std;
 import model;
 import inventory;
 import commands;
+import pages;
 
 // The host maps Windows observations to these states, then checks identity
 // again immediately before every native action. No time limit implies consent.
 struct Target {
-    pid: u32, spare: u32, birth: u64, handle: u64, window: u64,
-    visible: bool, gap: u8[3], state: i32, name: u16[64]
+    pid: u32, spare: u32, birth: u64,
+    state: i32, name: u16[64], reserved: u32
 }
 // The Win32 adapter carries stable integer codes. Decode once before
 // applying lifecycle rules. An unknown native value never grants access.
@@ -150,7 +151,8 @@ export fn requires_review(kind: i32, force: bool) -> bool { force || kind == A_M
 
 struct Identity { pid: u32, spare: u32, birth: u64 }
 struct Marked { count: i32, matched: i32, skipped: i32 }
-export fn mark_members(samples: const Sample[:], members: const Identity[:], keys: u64[:], count: i32) -> Marked {
+export fn mark_members(samples: const Sample[:], members: const Identity[:], keys: u64[:], count: i32) -> Marked { return do_mark_members(samples, members, keys, count); }
+fn do_mark_members(samples: const Sample[:], members: const Identity[:], keys: u64[:], count: i32) -> Marked {
     var n = count;
     var matched: i32 = 0;
     for id in members {
@@ -172,7 +174,8 @@ export fn locate_process(rows: const Record[:], order: const i32[:], pid: u32) -
     }
     -1
 }
-export fn group_size(rows: const Record[:], header: i32) -> i32 {
+export fn group_size(rows: const Record[:], header: i32) -> i32 { count_members(rows, header) }
+fn count_members(rows: const Record[:], header: i32) -> i32 {
     var count: i32 = 0;
     for i in rows.len {
         if rows[i].child > 0 && rows[i].family == header { count++; }
@@ -182,6 +185,8 @@ export fn group_size(rows: const Record[:], header: i32) -> i32 {
 // A group action is all-or-nothing at capture time. Do not substitute a new
 // instance that happens to have the same PID as a previously displayed child.
 export fn capture_members(samples: const Sample[:], rows: const Record[:], header: i32,
+                          out: Identity[:]) -> bool { return do_capture_members(samples, rows, header, out); }
+fn do_capture_members(samples: const Sample[:], rows: const Record[:], header: i32,
                           out: Identity[:]) -> bool {
     var n = 0;
     for i in rows.len {
@@ -317,7 +322,8 @@ export fn target_capacity(source: TargetSet, samples: i32, marks: i32, members: 
 fn set_identity(t: Target&, id: Identity) { t.pid = id.pid; t.birth = id.birth; }
 fn snapshot_id(p: const Sample&) -> Identity { Identity { p.pid, 0, p.start } }
 export fn prepare_targets(source: TargetSet, samples: const Sample[:], marks: const u64[:],
-                          group: const Identity[:], single: i32, out: Target[:]) -> i32 {
+                          single: i32, out: Target[:]) -> i32 {
+    let group = captured[..];
     if out.len == 0 { return 0; }
     var count: i32 = 0;
     match source {
@@ -359,6 +365,8 @@ export fn expand_targets(samples: const Sample[:], root: i32, out: Target[:]) ->
     count
 }
 export fn trim_scope(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:],
+                     group: const Identity[:]) -> bool { return do_trim_scope(cmd, sample, single, marks, group); }
+fn do_trim_scope(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:],
                      group: const Identity[:]) -> bool {
     match cmd {
         A_GROUP_REDUCE => includes_identity(group, sample.pid, sample.start),
@@ -367,4 +375,56 @@ export fn trim_scope(cmd: i32, sample: const Sample&, single: bool, marks: const
         A_REDUCE => true,
         _ => false
     }
+}
+
+// The dialog keeps identities, never process handles. This list survives
+// refresh and is dropped on dismissal or after a single group operation.
+var captured: Identity[>..] = [];
+var group_key: u64 = 0;
+var group_root: Identity = default<Identity>();
+fn forget_group() {
+    captured.clear();
+    group_key = 0;
+    group_root = default<Identity>();
+}
+export fn release_group() { forget_group(); }
+export fn group_count() -> i32 { captured.len as i32 }
+export fn group_has(pid: u32, birth: u64) -> bool { includes_identity(captured[..], pid, birth) }
+export fn resolve_identity(samples: const Sample[:], pid: u32, birth: u64) -> i32 {
+    let i = lookup_pid(samples, pid);
+    if i < 0 || birth == 0 || samples[i].start != birth { return -1; }
+    i
+}
+export fn capture_group(page: i32, samples: const Sample[:], rows: const Record[:], header: i32) -> bool {
+    forget_group();
+    if page_at(page) != Page.Processes || header < 0 || header >= rows.len || rows[header].child >= 0 { return false; }
+    let key = rows[header].key;
+    let i = lookup_pid(samples, rows[header].pid);
+    if i < 0 || (key ^ 0x8000000000000000) != samples[i].key { return false; }
+    let n = count_members(rows, header);
+    if n <= 0 || n > samples.len { return false; }
+    for j in n { captured.push(default<Identity>()); }
+    if !do_capture_members(samples, rows, header, captured[..]) {
+        forget_group();
+        return false;
+    }
+    group_key = key;
+    group_root = snapshot_id(samples[i]);
+    true
+}
+enum GroupAction { Stale, Mark, Reduce, Tree { root: Identity }, Task { command: i32 } }
+export fn group_action(key: u64, cmd: i32) -> GroupAction {
+    if captured.len == 0 || key != group_key { return GroupAction.Stale; }
+    match cmd {
+        A_GROUP_MARK => GroupAction.Mark, A_GROUP_REDUCE => GroupAction.Reduce,
+        A_GROUP_TREE => GroupAction.Tree { group_root },
+        A_GROUP_END, A_GROUP_FORCE => GroupAction.Task { cmd },
+        _ => GroupAction.Stale
+    }
+}
+export fn mark_group(samples: const Sample[:], keys: u64[:], count: i32) -> Marked {
+    do_mark_members(samples, captured[..], keys, count)
+}
+export fn reduction_target(cmd: i32, sample: const Sample&, single: bool, marks: const u64[:]) -> bool {
+    do_trim_scope(cmd, sample, single, marks, captured[..])
 }

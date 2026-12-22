@@ -119,13 +119,11 @@ static void choose(void) {
     case PopupChoice_g_Reduction_g_k: pickReduction(pick.u.v_Reduction_g.index_g); return;
     case PopupChoice_g_Task_g_k: chooseTask(pick.u.v_Task_g.id_g); return;
     case PopupChoice_g_Group_g_k: {
-        // Transfer the menu snapshot for this one command only.
-        GroupSelection saved = groupSelection;
-        groupSelection = (GroupSelection){0};
-        clearPopup();
-        groupSelection = saved;
+        // Keep the Goose-owned identities through this one operation.
+        releaseTask();
+        dismissPanel();
         actOnGroup(pick.u.v_Group_g.id_g);
-        releaseGroup();
+        release_group();
         return;
     }
     case PopupChoice_g_Confirmed_g_k:
@@ -692,7 +690,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     }
 #endif
     releaseReduction();
-    releaseGroup();
+    release_group();
     releaseTask();
     releaseOptions();
     stopIO();

@@ -204,7 +204,7 @@ static void groupChecks(bool forceBatch) {
     if (forceBatch) {
         menuOpen(MENU, -1, -1);
         CHECK(pickTaskOption(12));
-        CHECK(overlay == PALETTE && groupSelection.count == 2);
+        CHECK(overlay == PALETTE && group_count() == 2);
         CHECK(pickTaskOption(A_GROUP_REDUCE));
         CHECK(overlay == REDUCE_REVIEW && reduction.count == 2);
         if (overlay != REDUCE_REVIEW || reduction.count != 2)
@@ -254,10 +254,10 @@ static void groupChecks(bool forceBatch) {
     }
     menuOpen(MENU, -1, -1);
     taskSnapshot("task-menu.bmp");
-    CHECK(groupSelection.count == 2 && groupIncludes(root) && groupIncludes(leaf) && !groupIncludes(other));
+    CHECK(group_count() == 2 && groupIncludes(root) && groupIncludes(leaf) && !groupIncludes(other));
     CHECK(pickTaskOption(A_GROUP_MARK));
     CHECK(nm == 2 && has(marks, nm, root->key) >= 0 && has(marks, nm, leaf->key) >= 0);
-    CHECK(!groupSelection.members && has(marks, nm, other->key) < 0);
+    CHECK(!group_count() && has(marks, nm, other->key) < 0);
     menuOpen(MENU, -1, -1);
     CHECK(pickTaskOption(A_GROUP_MARK) && nm == 2);
     beginTask(A_MARKED_END, NULL);
@@ -271,7 +271,7 @@ static void groupChecks(bool forceBatch) {
     each (j, reduction.count)
         CHECK(reduction.list[j].pid != other->pid);
     inputKey(VK_ESCAPE);
-    CHECK(!reduction.list && !groupSelection.members);
+    CHECK(!reduction.list && !group_count());
     menuOpen(MENU, -1, -1);
     // The third process joins after the menu opens. Only the original
     // pair may enter review even after the model has been rebuilt.
@@ -300,7 +300,7 @@ static void groupChecks(bool forceBatch) {
         goto cleanup;
     }
     menuOpen(MENU, -1, -1);
-    CHECK(groupSelection.count == 2 && !groupIncludes(other));
+    CHECK(group_count() == 2 && !groupIncludes(other));
     CHECK(pickTaskOption(A_GROUP_TREE));
     CHECK(task.kind == A_TREE && task.count == 3 && task.force && choice == 0);
     inputKey(VK_ESCAPE);

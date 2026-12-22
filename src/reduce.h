@@ -133,8 +133,7 @@ static void reviewReduction(int cmd, Process *one) {
     }
     each (i, count) {
         Process *p = pr + i;
-        if (!trim_scope(cmd, (Sample_g *)p, p == one, KEYS(marks, nm),
-                        SLICE(Identity, groupSelection.members, groupSelection.count)))
+        if (!reduction_target(cmd, (Sample_g *)p, p == one, KEYS(marks, nm)))
             continue;
         U working;
         if (!canReduce(p, p->handle) || !workingBytes(p->handle, &working))

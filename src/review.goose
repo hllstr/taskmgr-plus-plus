@@ -118,7 +118,7 @@ fn fixed_label(text: const u16[:], width: i32) -> Words {
     }
     result
 }
-export fn task_line(item: const Target&) -> Words {
+fn task_line(item: const Target&) -> Words {
     let name = suffix(fixed_label(item.name, 30), "  PID ");
     let pid = fixed_label(digits(item.pid).units, 8);
     join_text(suffix(join_text(name, pid), "  "), task_state_name(item.state))
@@ -185,4 +185,18 @@ export fn trim_result(book: DialogBook&, options: MenuItem[:], r: const TrimResu
     help_line(book, "Available RAM reflects all system activity.");
     help_line(book, "Apps may reload memory as needed.");
     menu(book, options, A_DISMISS, "Done              Enter / Esc");
+}
+
+// Never present a partial list for confirmation.
+export fn task_rows(book: DialogBook&, options: MenuItem[:], targets: const Target[:]) -> bool {
+    if book.count < 0 || book.count > options.len || targets.len > options.len - book.count { return false; }
+    for i in targets.len {
+        let line = task_line(targets[i]);
+        let j = book.count;
+        options[j].id = A_DISMISS;
+        options[j].muted = false;
+        write_label(options[j].text, line.units);
+        book.count++;
+    }
+    true
 }
