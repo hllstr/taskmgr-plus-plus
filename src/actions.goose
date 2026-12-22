@@ -10,54 +10,97 @@ struct Target {
     pid: u32, spare: u32, birth: u64, handle: u64, window: u64,
     visible: bool, gap: u8[3], state: i32, name: u16[64]
 }
-let ready_state: i32 = 0;
-let closing: i32 = 1;
-let prompt: i32 = 2;
-let hung: i32 = 3;
-let windowless: i32 = 4;
-let closed: i32 = 5;
-let reopened: i32 = 6;
-let stopping: i32 = 7;
-let exited: i32 = 8;
-let denied: i32 = 9;
-let protected_state: i32 = 10;
-let missing: i32 = 11;
-let failed: i32 = 12;
-
-export fn may_act(state: i32) -> bool {
-    state == ready_state || state == hung || state == windowless
+// The Win32 adapter carries stable integer codes. Decode once before
+// applying lifecycle rules. An unknown native value never grants access.
+enum TaskState {
+    Ready, Closing, Prompt, Hung, Windowless, Closed, Reopened, Stopping,
+    Exited, Denied, Protected, Missing, Failed
 }
-export fn is_pending(state: i32) -> bool { state >= closing && state <= stopping }
-export fn task_counts(items: const Target[:], counts: i32[:]) -> i32 {
-    for i in counts.len { counts[i] = 0; }
-    for i in items.len { counts[items[i].state]++; }
-    counts[ready_state] + counts[windowless] + counts[hung]
+fn task_state(id: i32) -> TaskState {
+    match id {
+        0 => TaskState.Ready, 1 => TaskState.Closing, 2 => TaskState.Prompt, 3 => TaskState.Hung,
+        4 => TaskState.Windowless, 5 => TaskState.Closed, 6 => TaskState.Reopened, 7 => TaskState.Stopping,
+        8 => TaskState.Exited, 9 => TaskState.Denied, 10 => TaskState.Protected,
+        11 => TaskState.Missing, _ => TaskState.Failed
+    }
+}
+fn state_id(state: TaskState) -> i32 {
+    match state {
+        Ready => 0, Closing => 1, Prompt => 2, Hung => 3, Windowless => 4, Closed => 5,
+        Reopened => 6, Stopping => 7, Exited => 8, Denied => 9, Protected => 10, Missing => 11, Failed => 12
+    }
+}
+export fn may_act(state: i32) -> bool {
+    match task_state(state) { Ready, Hung, Windowless => true, _ => false }
+}
+export fn is_pending(state: i32) -> bool {
+    match task_state(state) {
+        Closing, Prompt, Hung, Windowless, Closed, Reopened, Stopping => true,
+        Ready, Exited, Denied, Protected, Missing, Failed => false
+    }
+}
+struct TaskCounts {
+    ready: i32, closing: i32, prompt: i32, hung: i32, windowless: i32,
+    closed: i32, reopened: i32, stopping: i32, exited: i32, denied: i32,
+    protected_count: i32, missing: i32, failed: i32
+}
+export fn task_counts(items: const Target[:]) -> TaskCounts {
+    var counts = default<TaskCounts>();
+    for i in items.len {
+        match task_state(items[i].state) {
+            Ready => { counts.ready++; },
+            Closing => { counts.closing++; },
+            Prompt => { counts.prompt++; },
+            Hung => { counts.hung++; },
+            Windowless => { counts.windowless++; },
+            Closed => { counts.closed++; },
+            Reopened => { counts.reopened++; },
+            Stopping => { counts.stopping++; },
+            Exited => { counts.exited++; },
+            Denied => { counts.denied++; },
+            Protected => { counts.protected_count++; },
+            Missing => { counts.missing++; },
+            Failed => { counts.failed++; },
+        }
+    }
+    counts
+}
+export fn reviewable(c: TaskCounts) -> i32 { c.ready + c.windowless + c.hung }
+fn after_window(prev: TaskState, alive: bool, valid: bool, enabled: bool, stalled: bool) -> TaskState {
+    if !alive { return TaskState.Exited; }
+    match prev {
+        Stopping, Closed, Reopened, Exited, Denied, Protected, Missing, Failed => prev,
+        Ready, Closing, Prompt, Hung, Windowless => {
+            if !valid { return TaskState.Closed; }
+            if !enabled { return TaskState.Prompt; }
+            if prev == TaskState.Prompt { return TaskState.Reopened; }
+            if stalled { TaskState.Hung } else { TaskState.Closing }
+        }
+    }
 }
 export fn window_state(previous: i32, alive: bool, valid: bool, enabled: bool, stalled: bool) -> i32 {
-    if !alive { return exited; }
-    if previous == stopping || previous == closed || previous == reopened { return previous; }
-    if !valid { return closed; }
-    if !enabled { return prompt; }
-    if previous == prompt { return reopened; }
-    if stalled { hung } else { closing }
+    state_id(after_window(task_state(previous), alive, valid, enabled, stalled))
+}
+export fn follow_window(id: i32) -> bool {
+    match task_state(id) { Closing, Prompt, Hung, Windowless => true, _ => false }
 }
 enum Progress { Done, OfferReview, UserPrompt, AwaitExit, Quiet, Closing }
 enum Outcome { Summary, WindowClosed, AllExited }
 
-export fn task_progress(c: const i32[:], had_window: bool, quiet: bool) -> Progress {
-    let no_window = c[windowless] != 0 && !had_window;
-    let trouble = c[hung] != 0 || no_window;
-    if c[prompt] != 0 { return Progress.UserPrompt; }
-    if !quiet && c[closing] == 0 && trouble { return Progress.OfferReview; }
-    if c[stopping] != 0 { return Progress.AwaitExit; }
+export fn task_progress(c: TaskCounts, had_window: bool, quiet: bool) -> Progress {
+    let no_window = c.windowless != 0 && !had_window;
+    let trouble = c.hung != 0 || no_window;
+    if c.prompt != 0 { return Progress.UserPrompt; }
+    if !quiet && c.closing == 0 && trouble { return Progress.OfferReview; }
+    if c.stopping != 0 { return Progress.AwaitExit; }
     if trouble { return Progress.Quiet; }
-    if c[closing] != 0 { Progress.Closing } else { Progress.Done }
+    if c.closing != 0 { Progress.Closing } else { Progress.Done }
 }
-export fn task_result(c: const i32[:], count: i32, force: bool) -> Outcome {
-    let remaining = c[closed] != 0 || c[reopened] != 0 || c[windowless] != 0;
-    if !force && remaining && c[denied] == 0 && c[failed] == 0 &&
-       c[protected_state] == 0 && c[missing] == 0 { return Outcome.WindowClosed; }
-    if count > 0 && c[exited] == count { Outcome.AllExited } else { Outcome.Summary }
+export fn task_result(c: TaskCounts, count: i32, force: bool) -> Outcome {
+    let remaining = c.closed != 0 || c.reopened != 0 || c.windowless != 0;
+    if !force && remaining && c.denied == 0 && c.failed == 0 &&
+       c.protected_count == 0 && c.missing == 0 { return Outcome.WindowClosed; }
+    if count > 0 && c.exited == count { Outcome.AllExited } else { Outcome.Summary }
 }
 
 // A child cannot predate its parent. The bound also stops corrupt cycles.
@@ -216,7 +259,7 @@ export fn result_actions(items: const Target[:], offer: bool, refused: bool) {
     else if refused { help_line("Windows denied access. No further action taken."); }
     if refused {
         for i in items.len {
-            if items[i].state == denied && items[i].birth == 0 {
+            if task_state(items[i].state) == TaskState.Denied && items[i].birth == 0 {
                 help_line("Unknown creation time. Select unverified processes manually.");
                 break;
             }
@@ -247,15 +290,19 @@ export fn trim_dialog(cmd: i32) {
     menu(A_REDUCE_APPLY, "");
     menu(A_REDUCE_TOGGLE, "");
 }
-struct TrimStep { index: i32, cursor: i32 }
+enum TrimStep { Apply { index: i32, next: i32 }, Pause, Complete }
 export fn trim_step(items: const Trim[:], cursor: i32, attempted: i32, elapsed: u64) -> TrimStep {
-    if cursor < 0 || cursor >= items.len || attempted >= 3 || (attempted > 0 && elapsed >= 8) {
-        return TrimStep { -1, cursor };
-    }
+    if cursor < 0 || cursor >= items.len { return TrimStep.Complete; }
+    if attempted >= 3 || (attempted > 0 && elapsed >= 8) { return TrimStep.Pause; }
     for i in cursor..items.len {
-        if items[i].selected { return TrimStep { i as i32, (i + 1) as i32 }; }
+        if items[i].selected { return TrimStep.Apply { i as i32, (i + 1) as i32 }; }
     }
-    TrimStep { -1, items.len as i32 }
+    TrimStep.Complete
+}
+enum TrimPhase { Wait, Work, Finish }
+export fn trim_phase(active: bool, tick: u64, next: u64, cursor: i32, count: i32) -> TrimPhase {
+    if !active || tick < next { return TrimPhase.Wait; }
+    if cursor < 0 || cursor >= count { TrimPhase.Finish } else { TrimPhase.Work }
 }
 struct TrimWait { next: u64, redraw: u64, update: bool }
 export fn trim_wait(done: bool, tick: u64, finished: u64, redraw: u64) -> TrimWait {
@@ -302,7 +349,7 @@ export fn prepare_targets(source: TargetSet, samples: const Sample[:], marks: co
 }
 export fn expand_targets(samples: const Sample[:], root: i32, out: Target[:]) -> i32 {
     if root < 0 || root >= samples.len || out.len < samples.len { return 0; }
-    if out[0].state != ready_state || out[0].birth == 0 || out[0].birth != samples[root].start ||
+    if task_state(out[0].state) != TaskState.Ready || out[0].birth == 0 || out[0].birth != samples[root].start ||
        out[0].pid != samples[root].pid { return 0; }
     var count: i32 = 1;
     for i in samples.len {

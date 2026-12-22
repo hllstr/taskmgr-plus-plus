@@ -46,7 +46,7 @@ export fn review_args(kind: i32, items: const Target[:], dst: u16[:]) -> bool {
     let close = kind == A_CLOSE || kind == A_GROUP_END || kind == A_MARKED_END;
     var text: u8[>..] = [];
     for item in items {
-        if item.state != denied || item.birth == 0 { continue; }
+        if task_state(item.state) != TaskState.Denied || item.birth == 0 { continue; }
         if text.len == 0 { format(text, if close { "--review-close" } else { "--review-force" }); }
         format(text, " ", item.pid, ":", item.birth);
         if text.len >= dst.len { return false; }
@@ -61,7 +61,7 @@ export fn same_review(retry: bool, reviewing: bool, old: u64, current: u64) -> b
 
 enum WatchEffect { Finish, Review, Stay, Show, Dismiss }
 struct Watch { effect: WatchEffect, next: u64, text: Words }
-export fn watch_transition(counts: const i32[:], had_window: bool, quiet: bool, review: bool,
+export fn watch_transition(counts: TaskCounts, had_window: bool, quiet: bool, review: bool,
                            changed: bool, tick: u64, name: Words) -> Watch {
     let phase = task_progress(counts, had_window, quiet);
     if phase == Progress.Done { return Watch { WatchEffect.Finish, 0, literal_text("") }; }
@@ -79,34 +79,34 @@ export fn watch_transition(counts: const i32[:], had_window: bool, quiet: bool, 
     Watch { if review { WatchEffect.Dismiss } else { WatchEffect.Show }, next, text }
 }
 struct TaskMessage { summary: bool, toast: Words }
-export fn task_message(c: const i32[:], count: i32, force: bool) -> TaskMessage {
+export fn task_message(c: TaskCounts, count: i32, force: bool) -> TaskMessage {
     let result = task_result(c, count, force);
     if result == Outcome.WindowClosed {
         if count > 1 {
-            return TaskMessage { false, literal_text(str("End task    /    ", c[exited], " exited    ",
-                                                       count - c[exited], " still running")) };
+            return TaskMessage { false, literal_text(str("End task    /    ", c.exited, " exited    ",
+                                                       count - c.exited, " still running")) };
         }
-        return TaskMessage { false, literal_text(if c[closed] != 0 { "End task    /    Window closed" } else { "" }) };
+        return TaskMessage { false, literal_text(if c.closed != 0 { "End task    /    Window closed" } else { "" }) };
     }
     if result == Outcome.AllExited {
         let label = if force { "Force kill" } else { "End task" };
-        return TaskMessage { false, literal_text(str(label, "    /    ", c[exited], " of ", count, " exited")) };
+        return TaskMessage { false, literal_text(str(label, "    /    ", c.exited, " of ", count, " exited")) };
     }
     TaskMessage { true, literal_text("") }
 }
-export fn result_summary(c: const i32[:], force: bool) {
+export fn result_summary(c: TaskCounts, force: bool) {
     dialog_title(if force { "Force kill    /    Result" } else { "End task    /    Result" });
-    help_line(str("Exited ", c[exited], "    Protected ", c[protected_state], "    Denied ", c[denied], "    Failed ", c[failed]));
-    if c[missing] != 0 || c[stopping] != 0 {
-        help_line(str("Unavailable ", c[missing], "    Pending ", c[stopping]));
+    help_line(str("Exited ", c.exited, "    Protected ", c.protected_count, "    Denied ", c.denied, "    Failed ", c.failed));
+    if c.missing != 0 || c.stopping != 0 {
+        help_line(str("Unavailable ", c.missing, "    Pending ", c.stopping));
     }
 }
 fn task_state_name(state: i32) -> Words {
-    literal_text(match state {
-        ready_state => "Ready", closing => "Closing", prompt => "Needs input", hung => "Not responding",
-        windowless => "No window", closed => "Window closed", reopened => "Window still open",
-        stopping => "Pending", exited => "Exited", denied => "Access denied",
-        protected_state => "Protected", missing => "Unavailable", _ => "Failed"
+    literal_text(match task_state(state) {
+        Ready => "Ready", Closing => "Closing", Prompt => "Needs input", Hung => "Not responding",
+        Windowless => "No window", Closed => "Window closed", Reopened => "Window still open",
+        Stopping => "Pending", Exited => "Exited", Denied => "Access denied",
+        Protected => "Protected", Missing => "Unavailable", Failed => "Failed"
     })
 }
 fn fixed_label(text: const u16[:], width: i32) -> Words {

@@ -378,11 +378,15 @@ static void coreChecks(void) {
     CHECK(window_state(T_PROMPT, true, true, true, false) == T_OPEN);
     CHECK(window_state(T_HUNG, true, true, false, true) == T_PROMPT);
     CHECK(window_state(T_HUNG, false, false, false, true) == T_EXITED);
-    int pending[T_STATES] = {[T_WINDOWLESS] = 1};
-    CHECK(task_progress(INTS(pending, T_STATES), true, false).tag == Progress_g_Done_g_k);
-    CHECK(task_progress(INTS(pending, T_STATES), false, false).tag == Progress_g_OfferReview_g_k);
-    pending[T_PROMPT] = 1;
-    CHECK(task_progress(INTS(pending, T_STATES), false, false).tag == Progress_g_UserPrompt_g_k);
+    Target_g invalidState = {.state_g = INT_MAX};
+    TaskCounts_g bad = task_counts(SLICE(Target, &invalidState, 1));
+    CHECK(bad.failed_g == 1 && !reviewable(bad) && !is_pending(INT_MAX) && !may_act(-1));
+    CHECK(!follow_window(T_OPEN) && follow_window(T_PROMPT) && is_pending(T_STOPPING));
+    TaskCounts_g pending = {.windowless_g = 1};
+    CHECK(task_progress(pending, true, false).tag == Progress_g_Done_g_k);
+    CHECK(task_progress(pending, false, false).tag == Progress_g_OfferReview_g_k);
+    pending.prompt_g = 1;
+    CHECK(task_progress(pending, false, false).tag == Progress_g_UserPrompt_g_k);
     CHECK(next_wakeup(40, 300, true, 42, true, 50, 49, false) == 2);
     CHECK(next_wakeup(40, 300, false, 0, false, 0, 39, true) == 300);
     Scroll_g up = scroll_plan(1, 9, 10, 2);
@@ -401,8 +405,13 @@ static void coreChecks(void) {
     CHECK(trim_choice(1, 4, 1).tag == TrimChoice_g_Start_g_k);
     Trim_g trim[4] = {{0}, {.selected_g = true}, {0}, {.selected_g = true}};
     sl_Trim_g list = {trim, N(trim)};
-    CHECK(trim_step(list, 0, 0, 0).index_g == 1 && trim_step(list, 2, 1, 7).index_g == 3);
-    CHECK(trim_step(list, 2, 1, 8).index_g == -1 && trim_step(list, 2, 3, 1).cursor_g == 2);
+    TrimStep_g firstStep = trim_step(list, 0, 0, 0), lastStep = trim_step(list, 2, 1, 7);
+    CHECK(firstStep.tag == TrimStep_g_Apply_g_k && firstStep.u.v_Apply_g.index_g == 1);
+    CHECK(lastStep.tag == TrimStep_g_Apply_g_k && lastStep.u.v_Apply_g.index_g == 3);
+    CHECK(trim_step(list, 2, 1, 8).tag == TrimStep_g_Pause_g_k && trim_step(list, 2, 3, 1).tag == TrimStep_g_Pause_g_k);
+    CHECK(trim_step(list, -1, 0, 0).tag == TrimStep_g_Complete_g_k);
+    CHECK(trim_phase(false, 10, 0, 0, 1).tag == TrimPhase_g_Wait_g_k);
+    CHECK(trim_phase(true, 10, 10, 1, 1).tag == TrimPhase_g_Finish_g_k);
     CHECK(trim_wait(true, 100, 104, 999).next_g == 604 && !trim_wait(false, 100, 104, 999).update_g);
 
     ResidentBytes_g residentTest = {0};

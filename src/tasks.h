@@ -107,8 +107,8 @@ static void addTask(TaskIdentity id) {
 static bool actionable(int state) {
     return may_act(state);
 }
-static int taskCounts(int counts[T_STATES]) {
-    return task_counts(SLICE(Target, task.items, task.count), INTS(counts, T_STATES));
+static TaskCounts_g taskCounts(void) {
+    return task_counts(SLICE(Target, task.items, task.count));
 }
 static bool showTaskRows(void) {
     int n = no + task.count;
@@ -131,11 +131,10 @@ static bool showTaskRows(void) {
     return true;
 }
 static void taskResult(void) {
-    int c[T_STATES];
-    taskCounts(c);
+    TaskCounts_g c = taskCounts();
     refresh = changed = true;
     task.watching = task.retry = false;
-    TaskMessage_g result = task_message(INTS(c, T_STATES), task.count, task.force);
+    TaskMessage_g result = task_message(c, task.count, task.force);
     if (!result.summary_g) {
         if (result.toast_g.units_g.e[0])
             toast(L"%ls", (W *)result.toast_g.units_g.e);
@@ -143,20 +142,20 @@ static void taskResult(void) {
         return;
     }
     startPopup(TASK_RESULT, L"", -1, -1);
-    result_summary(INTS(c, T_STATES), task.force);
-    bool offer = c[T_DENIED] && !isAdministrator() && !task.adminReview;
-    result_actions(SLICE(Target, task.items, task.count), offer, c[T_DENIED] != 0);
+    result_summary(c, task.force);
+    bool offer = c.denied_g && !isAdministrator() && !task.adminReview;
+    result_actions(SLICE(Target, task.items, task.count), offer, c.denied_g != 0);
     showTaskRows();
 }
 static void reviewTask(void) {
-    int c[T_STATES];
-    int ready = taskCounts(c);
+    TaskCounts_g c = taskCounts();
+    int ready = reviewable(c);
     if (!ready) {
         taskResult();
         return;
     }
     startPopup(TASK_REVIEW, L"", -1, -1);
-    review_dialog(task.kind, task.retry, task.force, task.adminReview, c[T_HUNG] != 0, ready, task.count);
+    review_dialog(task.kind, task.retry, task.force, task.adminReview, c.hung_g != 0, ready, task.count);
     showTaskRows();
 }
 static bool watchingItem(const TaskItem *t) {
@@ -175,7 +174,7 @@ static int observeTask(TaskItem *t) {
         return T_EXITED;
     if (wait != WAIT_TIMEOUT)
         return T_FAILED;
-    if (t->state == T_STOPPING || !t->window || t->state == T_CLOSED || t->state == T_OPEN)
+    if (!t->window || !follow_window(t->state))
         return t->state;
 
     // Follow the original window, even when enumeration now finds the save
@@ -183,7 +182,7 @@ static int observeTask(TaskItem *t) {
     bool valid = ownsWindow(t, t->window) && (!t->wasVisible || IsWindowVisible(t->window));
     bool alive = valid || WaitForSingleObject(t->handle, 0) != WAIT_OBJECT_0;
     bool enabled = valid && IsWindowEnabled(t->window);
-    bool stalled = enabled && t->state != T_PROMPT && IsHungAppWindow(t->window);
+    bool stalled = enabled && IsHungAppWindow(t->window);
 #ifdef QA
     stalled |= testHungPid == t->id.pid;
 #endif
@@ -204,9 +203,8 @@ static void pollTask(U tick) {
             update = true;
         }
     }
-    int c[T_STATES];
-    taskCounts(c);
-    Watch_g plan = watch_transition(INTS(c, T_STATES), task.hadWindow, task.waitQuietly, task.retry,
+    TaskCounts_g c = taskCounts();
+    Watch_g plan = watch_transition(c, task.hadWindow, task.waitQuietly, task.retry,
                                     update, tick, nativeText(task.count ? task.items[0].name : NULL));
     task.next = plan.next_g;
     switch (plan.effect_g.tag) {

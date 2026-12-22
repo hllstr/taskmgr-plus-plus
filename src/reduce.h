@@ -234,19 +234,22 @@ static void pickReduction(int index) {
 }
 // Keep normal sampling, painting and cancellation alive between small batches.
 static void advanceReduction(void) {
-    if (overlay != REDUCE_RUNNING || now < reduction.next)
-        return;
-    ReduceResult *r = &reduction.result;
-    if (reduction.cursor == reduction.count) {
-        finishReduction(false);
-        return;
+    TrimPhase_g phase = trim_phase(overlay == REDUCE_RUNNING, now, reduction.next,
+                                   reduction.cursor, reduction.count);
+    switch (phase.tag) {
+    case TrimPhase_g_Wait_g_k: return;
+    case TrimPhase_g_Finish_g_k: finishReduction(false); return;
+    case TrimPhase_g_Work_g_k: break;
     }
+    ReduceResult *r = &reduction.result;
     for (int batch = 0;; batch++) {
         TrimStep_g step = trim_step(TRIM_ITEMS, reduction.cursor, batch, GetTickCount64() - now);
-        reduction.cursor = step.cursor_g;
-        if (step.index_g < 0)
+        if (step.tag == TrimStep_g_Complete_g_k)
+            reduction.cursor = reduction.count;
+        if (step.tag != TrimStep_g_Apply_g_k)
             break;
-        reduceOne(&reduction.list[step.index_g]);
+        reduction.cursor = step.u.v_Apply_g.next_g;
+        reduceOne(&reduction.list[step.u.v_Apply_g.index_g]);
     }
     bool done = reduction.cursor == reduction.count;
     TrimWait_g wait = trim_wait(done, now, GetTickCount64(), reduction.redraw);

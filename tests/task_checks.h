@@ -319,9 +319,8 @@ static void groupChecks(bool forceBatch) {
     CHECK(WaitForSingleObject(pi[1].hProcess, 2500) == WAIT_OBJECT_0);
     waitForInputOrExit(0);
     pollTask(GetTickCount64() + 60000);
-    int c[T_STATES];
-    taskCounts(c);
-    CHECK(!overlay && task.watching && !task.retry && c[T_CLOSING] == 1 && c[T_EXITED] == 1);
+    TaskCounts_g c = taskCounts();
+    CHECK(!overlay && task.watching && !task.retry && c.closing_g == 1 && c.exited_g == 1);
     CHECK(live(root) && !live(leaf) && live(other));
     // Report a hung window deterministically without freezing a real application.
     testHungPid = root->pid;
