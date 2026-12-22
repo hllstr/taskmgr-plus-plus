@@ -125,14 +125,6 @@ fn drive_slot(s: const u16[:], aggregate: i32) -> i32 {
     let n = counter_index(s, 0, true);
     if n >= 0 && n < aggregate { n as i32 } else { -1 }
 }
-fn disk_reading(disks: Drive[:], i: i32, name: const u16[:], kind: i32, value: f64) {
-    if i < 0 || i >= disks.len { return; }
-    copy_label(disks[i].name[..], name);
-    if kind == 7 { disks[i].active = bounded_percent(100.0 - value); }
-    if kind == 8 { disks[i].read = value; }
-    if kind == 9 { disks[i].write = value; }
-}
-
 struct EngineName { units: u16[28] }
 export fn gpu_reading(samples: Sample[:], loads: f64[:], names: EngineName[:],
                       previous: f64, s: const u16[:], value: f64) -> f64 {
@@ -204,28 +196,120 @@ export fn sensor_interval(first: u64, last: u64, a: u64, b: u64, hz: u64, prior:
     let seconds = if hz != 0 && prior == hz && b > a { (b - a) as f64 / hz } else { 0.0 };
     Interval { dt, seconds }
 }
-struct SensorSums { gpu: f64, shared: f64, dedicated: f64, disk: f64, read: f64, write: f64, zone: f64 }
+// A gauge needs one reading. A rate requires the same named instance
+// in both frames. Native code performs exact UTF-16 lookup in the table.
+enum CounterSource { Engine, Memory, Core, Frequency, PhysicalDisk { index: i32 }, Thermal, Unknown }
+struct CounterPlan { source: CounterSource, pair: bool }
+export fn counter_plan(family: i32, id: const u16[:], aggregate: i32) -> CounterPlan {
+    let source: CounterSource = match family {
+        0 => CounterSource.Engine,
+        1 => CounterSource.Memory,
+        2 => if label_matches(id, "_total") { CounterSource.Frequency } else { CounterSource.Core },
+        3 => CounterSource.PhysicalDisk { drive_slot(id, aggregate) },
+        4 => CounterSource.Thermal,
+        _ => CounterSource.Unknown
+    };
+    let pair = match source {
+        Engine, Core, PhysicalDisk => true,
+        Memory, Frequency, Thermal, Unknown => false
+    };
+    CounterPlan { source, pair }
+}
+enum Gap { NoBaseline, Clock, Reset, Invalid }
+enum Reading {
+    Missing { reason: Gap }, Engine { load: f64 }, Memory { shared: f64, dedicated: f64 },
+    Shared { bytes: f64 }, Dedicated { bytes: f64 }, Core { busy: f64 }, Frequency { mhz: f64 },
+    Disk { idle: f64, read: f64, write: f64 }, Idle { percent: f64 }, Read { rate: f64 },
+    Write { rate: f64 }, Temperature { celsius: f64 }
+}
+fn thermal_reading(kelvin: f64) -> Reading {
+    if kelvin > 180.0 && kelvin < 500.0 { return Reading.Temperature { kelvin - 273.15 }; }
+    Reading.Missing { Gap.Invalid }
+}
+// PDH provides already formatted percentages and bytes per second.
+export fn formatted_reading(field: i32, value: f64) -> Reading {
+    match field {
+        2 => Reading.Engine { value }, 3 => Reading.Shared { value },
+        4 => Reading.Dedicated { value }, 5 => Reading.Core { value },
+        6 => Reading.Frequency { value }, 7 => Reading.Idle { value },
+        8 => Reading.Read { value }, 9 => Reading.Write { value },
+        10 => thermal_reading(value), _ => Reading.Missing { Gap.Invalid }
+    }
+}
+export fn raw_reading(source: CounterSource, a: const u64[:], b: const u64[:], time: Interval) -> Reading {
+    if b.len < 4 { return Reading.Missing { Gap.Invalid }; }
+    match source {
+        Unknown => Reading.Missing { Gap.Invalid },
+        Thermal => thermal_reading(b[0]),
+        Memory => Reading.Memory { b[0], b[1] },
+        Frequency => Reading.Frequency { b[1] },
+        Core, Engine => {
+            if a.len == 0 { return Reading.Missing { Gap.NoBaseline }; }
+            if time.elapsed <= 0.0 { return Reading.Missing { Gap.Clock }; }
+            if b[0] < a[0] { return Reading.Missing { Gap.Reset }; }
+            let percent = 100.0 * (b[0] - a[0]) / time.elapsed;
+            if source == CounterSource.Core { return Reading.Core { 100.0 - percent }; }
+            Reading.Engine { percent }
+        },
+        PhysicalDisk => {
+            if a.len < 4 { return Reading.Missing { Gap.NoBaseline }; }
+            if time.seconds <= 0.0 { return Reading.Missing { Gap.Clock }; }
+            if b[1] <= a[1] || b[0] < a[0] || b[2] < a[2] || b[3] < a[3] {
+                return Reading.Missing { Gap.Reset };
+            }
+            Reading.Disk { 100.0 * (b[0] - a[0]) / (b[1] - a[1]),
+                           (b[2] - a[2]) / time.seconds, (b[3] - a[3]) / time.seconds }
+        }
+    }
+}
+struct SensorSums {
+    gpu: f64, shared: f64, dedicated: f64, disk: f64, read: f64, write: f64,
+    frequency: f64, zone: f64, has_zone: bool
+}
 fn accumulate_counter(prev: f64, v: f64) -> f64 {
     if prev < 0.0 { v } else { prev + v }
 }
+fn publish_disk(disks: Drive[:], name: const u16[:], sample: Reading, totals: SensorSums&) {
+    if disks.len == 0 { return; }
+    let aggregate = (disks.len - 1) as i32;
+    let i = drive_slot(name, aggregate);
+    if i < 0 || i >= disks.len { return; }
+    copy_label(disks[i].name[..], name);
+    match sample {
+        Disk d => {
+            disks[i].active = bounded_percent(100.0 - d.idle);
+            disks[i].read = d.read;
+            disks[i].write = d.write;
+        },
+        Idle v => { disks[i].active = bounded_percent(100.0 - v.percent); },
+        Read v => { disks[i].read = v.rate; },
+        Write v => { disks[i].write = v.rate; },
+        _ => { return; }
+    }
+    if i == aggregate {
+        totals.disk = disks[i].active;
+        totals.read = disks[i].read;
+        totals.write = disks[i].write;
+    }
+}
 export fn sensor_input(samples: Sample[:], loads: f64[:], names: EngineName[:], cores: f64[:],
-                       disks: Drive[:], current: SensorSums, kind: i32, id: const u16[:], value: f64) -> SensorSums {
+                       disks: Drive[:], current: SensorSums, id: const u16[:], sample: Reading) -> SensorSums {
     var result = current;
-    result.zone = -1000.0;
-    if kind == 2 { result.gpu = update_engine(samples, loads, names, current.gpu, id, value); }
-    else if kind == 3 { result.shared = accumulate_counter(current.shared, value); }
-    else if kind == 4 { result.dedicated = accumulate_counter(current.dedicated, value); }
-    else if kind == 5 { update_core(cores, id, value); }
-    else if kind >= 7 && kind <= 9 && disks.len != 0 {
-        let total = (disks.len - 1) as i32;
-        let i = drive_slot(id, total);
-        disk_reading(disks, i, id, kind, value);
-        if i == total {
-            result.disk = disks[i].active;
-            result.read = disks[i].read;
-            result.write = disks[i].write;
-        }
-    } else if kind == 10 && value > 180.0 && value < 500.0 { result.zone = value - 273.15; }
+    result.has_zone = false;
+    match sample {
+        Missing => {},
+        Engine v => { result.gpu = update_engine(samples, loads, names, current.gpu, id, v.load); },
+        Memory v => {
+            result.shared = accumulate_counter(current.shared, v.shared);
+            result.dedicated = accumulate_counter(current.dedicated, v.dedicated);
+        },
+        Shared v => { result.shared = accumulate_counter(current.shared, v.bytes); },
+        Dedicated v => { result.dedicated = accumulate_counter(current.dedicated, v.bytes); },
+        Core v => { update_core(cores, id, v.busy); },
+        Frequency v => { result.frequency = v.mhz; },
+        Disk, Idle, Read, Write => { publish_disk(disks, id, sample, result); },
+        Temperature v => { result.zone = v.celsius; result.has_zone = true; }
+    }
     result
 }
 struct DevicePlan { due: bool, mask: u32, next: u64 }

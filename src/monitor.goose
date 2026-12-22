@@ -143,24 +143,6 @@ export fn disk_rates(out: Drive&, a: const DiskSample&, b: const DiskSample&,
     if (both & 8) != 0 && b.reads >= a.reads { out.iopsR = (b.reads - a.reads) / seconds; }
     if (both & 16) != 0 && b.writes >= a.writes { out.iopsW = (b.writes - a.writes) / seconds; }
 }
-struct RatesResult { valid: bool, primary: f64, read: f64, write: f64 }
-export fn counter_rates(a: const u64[:], b: const u64[:], disk: bool, cpu: bool,
-                        dt: f64, seconds: f64) -> RatesResult {
-    var result = RatesResult { false, -1.0, -1.0, -1.0 };
-    if b[0] < a[0] { return result; }
-    if disk {
-        if b[1] <= a[1] || b[2] < a[2] || b[3] < a[3] || seconds <= 0.0 { return result; }
-        result.primary = 100.0 * (b[0] - a[0]) / (b[1] - a[1]);
-        result.read = (b[2] - a[2]) / seconds;
-        result.write = (b[3] - a[3]) / seconds;
-    } else {
-        if dt <= 0.0 { return result; }
-        let pct = 100.0 * (b[0] - a[0]) / dt;
-        result.primary = if cpu { 100.0 - pct } else { pct };
-    }
-    result.valid = true;
-    result
-}
 struct Bandwidth { rx: f64, tx: f64, peak: f64 }
 export fn bandwidth(active: bool, tick: u64, last: u64, rx: u64, tx: u64,
                     prior_rx: u64, prior_tx: u64, peak: f64) -> Bandwidth {

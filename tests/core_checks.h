@@ -51,6 +51,28 @@ static void coreChecks(void) {
         CHECK(sensor_interval(100, 20, 3, 4, 0, 0).seconds_g == 0);
         CHECK(sensor_interval(100, 150, 3, 4, 10, 50).seconds_g == 0);
         CHECK(sensor_interval(100, 150, 3, 8, 10, 10).seconds_g == 0.5);
+    }
+    {
+        CounterPlan_g cpuPlan = counter_plan(R_CPU, wideSpan(L"0,1"), ALL_DISKS);
+        CounterPlan_g mhzPlan = counter_plan(R_CPU, wideSpan(L"_Total"), ALL_DISKS);
+        CHECK(cpuPlan.pair_g && cpuPlan.source_g.tag == CounterSource_g_Core_g_k);
+        CHECK(!mhzPlan.pair_g && mhzPlan.source_g.tag == CounterSource_g_Frequency_g_k);
+        gs_u64 a[] = {50, 2, 30, 50}, b[] = {60, 2400, 40, 80};
+        Interval_g period = {100, 2};
+        Reading_g raw = raw_reading(cpuPlan.source_g, (sl_u64){0}, KEYS(b, 4), period);
+        CHECK(raw.tag == Reading_g_Missing_g_k && raw.u.v_Missing_g.reason_g.tag == Gap_g_NoBaseline_g_k);
+        raw = raw_reading(mhzPlan.source_g, (sl_u64){0}, KEYS(b, 4), period);
+        CHECK(raw.tag == Reading_g_Frequency_g_k && raw.u.v_Frequency_g.mhz_g == 2400);
+        raw = raw_reading(cpuPlan.source_g, KEYS(a, 4), KEYS(b, 4), period);
+        CHECK(raw.tag == Reading_g_Core_g_k && raw.u.v_Core_g.busy_g == 90);
+        raw = raw_reading(cpuPlan.source_g, KEYS(b, 4), KEYS(a, 4), period);
+        CHECK(raw.tag == Reading_g_Missing_g_k && raw.u.v_Missing_g.reason_g.tag == Gap_g_Reset_g_k);
+        CHECK(raw_reading(cpuPlan.source_g, KEYS(a, 4), KEYS(b, 1), period).tag == Reading_g_Missing_g_k);
+        CHECK(formatted_reading(10, 0).tag == Reading_g_Missing_g_k);
+        CHECK(formatted_reading(10, 320).tag == Reading_g_Temperature_g_k);
+        CHECK(formatted_reading(42, 1).tag == Reading_g_Missing_g_k);
+    }
+    {
         BufferSpan_g spans[] = {{4097, 8191, MEM_ROWS}, {0, 4096, MEM_CELLS}};
         PageOwner_g slots[5] = {{0}, {0}, {0}, {MEM_OTHER, true}, {0}};
         U addresses[5] = {4096, 8192, 16384, 8192, UINT64_MAX};

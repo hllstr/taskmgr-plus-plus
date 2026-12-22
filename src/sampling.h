@@ -474,21 +474,26 @@ static PDH_FMT_COUNTERVALUE_ITEM_W *allValues(int i, DWORD *size) {
     }
     return items;
 }
-static void sensorValue(int k, const W *s, double v) {
-    if (!s || !isfinite(v))
+static void publishReading(const W *s, Reading_g sample) {
+    if (!s || sample.tag == Reading_g_Missing_g_k)
         return;
     _Static_assert(sizeof(engineName[0]) == sizeof(EngineName_g), "GPU engine label");
-    SensorSums_g state = {sysGpu, shared, dedicated, diskPct, drate, dwrite};
+    SensorSums_g state = {sysGpu, shared, dedicated, diskPct, drate, dwrite, frequency};
     state = sensor_input(SAMPLES, (sl_f64){engineLoad, N(engineLoad)}, SLICE(EngineName, engineName, N(engineName)),
-                         (sl_f64){cores, N(cores)}, SLICE(Drive, drives, N(drives)), state, k, wideSpan(s), v);
+                         (sl_f64){cores, N(cores)}, SLICE(Drive, drives, N(drives)), state, wideSpan(s), sample);
     sysGpu = state.gpu_g;
     shared = state.shared_g;
     dedicated = state.dedicated_g;
     diskPct = state.disk_g;
     drate = state.read_g;
     dwrite = state.write_g;
-    if (state.zone_g > -1000)
+    frequency = state.frequency_g;
+    if (state.has_zone_g)
         observeZone(s, state.zone_g);
+}
+static void sensorValue(int k, const W *s, double v) {
+    if (s && isfinite(v))
+        publishReading(s, formatted_reading(k, v));
 }
 #include "raw.h"
 static void initCounters(void) {
@@ -552,7 +557,7 @@ static void slowCounters(void) {
                 PDH_FMT_COUNTERVALUE v;
                 if (pd[k] && !api_PdhGetFormattedCounterValue(pd[k], PDH_FMT_DOUBLE, NULL, &v) &&
                     v.CStatus <= 1)
-                    frequency = v.doubleValue;
+                    sensorValue(k, L"_Total", v.doubleValue);
                 continue;
             }
             PDH_FMT_COUNTERVALUE_ITEM_W *a = allValues(k, &n);

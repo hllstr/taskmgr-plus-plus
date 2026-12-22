@@ -144,7 +144,7 @@ static bool rawDictionary(const W *text, DWORD bytes) {
 
 static RawRow *rawFind(const RawTable *table, const W *name) {
     int n = table->bucket[uid(name, 0) >> 56];
-    while (n) {
+    for (int left = table->count; n > 0 && n <= table->count && left > 0; left--) {
         RawRow *row = &table->rows[n - 1];
         if (!wcscmp(row->name, name))
             return row;
@@ -362,41 +362,20 @@ static bool rawInit(void) {
 // reordered them. A new instance needs a baseline before its first rate.
 static void rawPublish(const RawFrame *a, const RawFrame *b, bool thermal) {
     Interval_g interval = sensor_interval(a->stamp, b->stamp, a->ticks, b->ticks, b->hz, a->hz);
-    double dt = interval.elapsed_g, seconds = interval.seconds_g;
+    _Static_assert(R_GPU == 0 && R_VRAM == 1 && R_CPU == 2 && R_DISK == 3 && R_TEMP == 4, "counter family IDs");
     each (k, R_TEMP + thermal) {
         const RawTable *table = &b->table[k];
         each (i, table->count) {
             const RawRow *r = &table->rows[i];
-            const W *name = r->name;
-            const U *v = r->value;
-            if (k == R_TEMP) {
-                sensorValue(10, name, v[0]);
-                continue;
+            CounterPlan_g plan = counter_plan(k, wideSpan(r->name), ALL_DISKS);
+            const RawRow *prev = plan.pair_g ? rawFind(&a->table[k], r->name) : NULL;
+            if (plan.source_g.tag == CounterSource_g_PhysicalDisk_g_k) {
+                int no = plan.source_g.u.v_PhysicalDisk_g.index_g;
+                if (no >= 0 && no < N(b->disk))
+                    diskCounters(no, &a->disk[no], &b->disk[no], b->hz, interval.seconds_g, prev != NULL);
             }
-            if (k == R_VRAM) {
-                sensorValue(3, name, v[0]);
-                sensorValue(4, name, v[1]);
-                continue;
-            }
-            if (k == R_CPU && !_wcsicmp(name, L"_Total"))
-                frequency = v[1];
-            const RawRow *prev = rawFind(&a->table[k], name);
-            if (k == R_DISK) {
-                int no = diskIndex(name);
-                if (no >= 0)
-                    diskCounters(no, &a->disk[no], &b->disk[no], b->hz, seconds, prev != NULL);
-            }
-            if (!prev)
-                continue;
-            RatesResult_g result = counter_rates(KEYS(prev->value, 4), KEYS(v, 4),
-                                                 k == R_DISK, k == R_CPU, dt, seconds);
-            if (!result.valid_g)
-                continue;
-            sensorValue(k == R_DISK ? 7 : k == R_CPU ? 5 : 2, name, result.primary_g);
-            if (k == R_DISK) {
-                sensorValue(8, name, result.read_g);
-                sensorValue(9, name, result.write_g);
-            }
+            sl_u64 before = prev ? KEYS(prev->value, N(prev->value)) : (sl_u64){0};
+            publishReading(r->name, raw_reading(plan.source_g, before, KEYS(r->value, N(r->value)), interval));
         }
     }
 }
