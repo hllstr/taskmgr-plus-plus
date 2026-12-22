@@ -9,7 +9,7 @@ typedef struct {
     W name[32];
     uint32_t longSlot;
     double cpu, mem, gpu, priorGpu, read, write;
-    U rb, wb;
+    U rb, wb, ioAt;
     U capturedAt, capturedTime, capturedRead, capturedWrite;
     W engine[24];
     bool hung, fresh, priv;
@@ -173,14 +173,15 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
     pids++;
     threadcount += e.cntThreads;
     int j = findProc(e.th32ProcessID);
-    if (j >= 0 && replaced(pr[j].start, birth, !wcscmp(processName(pr + j), e.szExeFile),
-                            !birth && pr[j].handle && WaitForSingleObject(pr[j].handle, 0) == WAIT_OBJECT_0)) {
+    Process *old = j >= 0 ? &pr[j] : NULL;
+    Merge_g merge = inventory_merge(old != NULL, count >= MAXR, old ? old->start : 0, birth,
+                                    old && !wcscmp(processName(old), e.szExeFile),
+                                    old && !birth && old->handle && WaitForSingleObject(old->handle, 0) == WAIT_OBJECT_0);
+    if (merge.tag == Merge_g_Full_g_k)
+        return;
+    if (merge.tag == Merge_g_Replace_g_k)
         removeProcess(j);
-        j = -1;
-    }
-    if (j < 0) {
-        if (count >= MAXR)
-            return;
+    if (merge.tag != Merge_g_Keep_g_k) {
         growTable(pr, count, sizeof(*pr));
         j = count++;
         Process *p = &pr[j];
@@ -188,14 +189,14 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         p->longSlot = storeName(p->name, processNames, j, e.szExeFile);
         p->history = usageOf(e.szExeFile);
         p->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p->pid);
-        p->start = created(p->handle);
-        if (birth && p->start && p->start != birth) {
-            CloseHandle(p->handle);
+        BirthCheck_g birthCheck = verify_birth(birth, created(p->handle));
+        if (birthCheck.tag != BirthCheck_g_Accept_g_k) {
+            if (p->handle)
+                CloseHandle(p->handle);
             count--;
             return;
         }
-        if (!p->start)
-            p->start = birth;
+        p->start = birthCheck.u.v_Accept_g.start_g;
         W path[768];
         DWORD cap = N(path);
         bool systemImage = p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &cap) &&
@@ -312,9 +313,8 @@ static void discover(void) {
             ingest(&e, 0, -1, NULL);
         } while (Process32NextW(snap, &e));
         CloseHandle(snap);
-        each (i, count)
-            pr[i].priv = false;
     }
+    finish_inventory(SAMPLES, nativeInventory);
     for (int i = count - 1; i >= 0; i--)
         if (pr[i].active != gen) {
             removeProcess(i);
@@ -348,25 +348,35 @@ static void measure(void) {
         havePerformance = GetPerformanceInfo(&perfinfo, sizeof(perfinfo)) != 0;
     each (i, count) {
         Process *p = &pr[i];
-        if (!p->handle)
-            continue;
-        FILETIME c, e, k, u;
-        bool cached = p->capturedAt == now && nativeInventory;
-        if (!cached && !GetProcessTimes(p->handle, &c, &e, &k, &u))
-            continue;
-        U tick = cached ? p->capturedTime : t64(k) + t64(u);
+        SampleSource_g source = sample_source((Sample_g *)p, nativeInventory, now);
+        U tick;
+        IO_COUNTERS io = {0};
+        bool valid;
+        switch (source.tag) {
+        case SampleSource_g_Captured_g_k:
+            tick = source.u.v_Captured_g.ticks_g;
+            io.ReadTransferCount = source.u.v_Captured_g.read_g;
+            io.WriteTransferCount = source.u.v_Captured_g.write_g;
+            valid = true;
+            break;
+        case SampleSource_g_Query_g_k: {
+            FILETIME c, e, k, u;
+            if (!GetProcessTimes(p->handle, &c, &e, &k, &u)) {
+                missed_sample((Sample_g *)p);
+                continue;
+            }
+            tick = t64(k) + t64(u);
+            valid = GetProcessIoCounters(p->handle, &io) != 0;
+            break;
+        }
+        default: continue;
+        }
         if (!p->priv) {
             PROCESS_MEMORY_COUNTERS m = {sizeof(m)};
             if (GetProcessMemoryInfo(p->handle, &m, sizeof(m)))
                 p->mem = m.WorkingSetSize;
         }
-        IO_COUNTERS io = {0};
-        if (cached) {
-            io.ReadTransferCount = p->capturedRead;
-            io.WriteTransferCount = p->capturedWrite;
-        }
-        bool valid = cached || GetProcessIoCounters(p->handle, &io);
-        account((Sample_g *)p, SLICE(Totals, usage, nu), tick, total, now, lastMeasure,
+        account((Sample_g *)p, SLICE(Totals, usage, nu), tick, total, now,
                 highlights, valid, io.ReadTransferCount, io.WriteTransferCount);
     }
     lastMeasure = now;

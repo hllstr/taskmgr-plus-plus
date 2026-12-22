@@ -27,6 +27,19 @@ export fn by_key(samples: const Sample[:], key: u64) -> i32 {
 export fn process_key(pid: u32, start: u64) -> u64 {
     (start ^ ((pid as u64) * 0x9e3779b97f4a7c15)) | 1
 }
+// Native code resolves names and probes handles. Only this decision may
+// transfer an existing history slot to a new observation of the same PID.
+enum Merge { Add, Replace, Keep, Full }
+export fn inventory_merge(present: bool, full: bool, old: u64, birth: u64,
+                          same_name: bool, signaled: bool) -> Merge {
+    if !present { return if full { Merge.Full } else { Merge.Add }; }
+    if replaced(old, birth, same_name, signaled) { Merge.Replace } else { Merge.Keep }
+}
+enum BirthCheck { Conflict, Accept { start: u64 } }
+export fn verify_birth(snapshot: u64, opened: u64) -> BirthCheck {
+    if snapshot != 0 && opened != 0 && snapshot != opened { return BirthCheck.Conflict; }
+    BirthCheck.Accept { if opened != 0 { opened } else { snapshot } }
+}
 export fn replaced(old: u64, birth: u64, same_name: bool, signaled: bool) -> bool {
     !same_name || (birth != 0 && old != 0 && birth != old) || (birth == 0 && signaled)
 }
@@ -34,6 +47,7 @@ export fn first_sample(p: Sample&, key: u64, tick: u64, generation: i32,
                        highlight: bool, system_image: bool) {
     p.key = key;
     p.fresh = true;
+    p.ioAt = 0;
     p.cpu = -1.0;
     p.gpu = -1.0;
     p.mem = -1.0;
@@ -47,6 +61,7 @@ struct Observation {
     ticks: u64, read: u64, write: u64, captured: bool
 }
 export fn observe_process(p: Sample&, s: Observation, tick: u64, generation: i32, highlight: bool) {
+    p.capturedAt = 0;
     if s.captured && p.start == s.birth && s.birth != 0 {
         p.capturedAt = tick;
         p.capturedTime = s.ticks;
@@ -64,6 +79,23 @@ export fn observe_process(p: Sample&, s: Observation, tick: u64, generation: i32
         }
         p.priv = true;
         p.mem = s.physical;
+    }
+}
+// Snapshot counters are tied to a single inventory pass and identity.
+// Fallback is an explicit request to read the process handle.
+enum SampleSource { Skip, Query, Captured { ticks: u64, read: u64, write: u64 } }
+export fn sample_source(p: const Sample&, native: bool, tick: u64) -> SampleSource {
+    if p.handle == 0 { return SampleSource.Skip; }
+    if native && tick != 0 && p.capturedAt == tick && p.start != 0 {
+        return SampleSource.Captured { p.capturedTime, p.capturedRead, p.capturedWrite };
+    }
+    SampleSource.Query
+}
+export fn finish_inventory(samples: Sample[:], native: bool) {
+    if native { return; }
+    for i in samples.len {
+        samples[i].priv = false;
+        samples[i].capturedAt = 0;
     }
 }
 export fn clear_pulses(samples: Sample[:]) {
@@ -93,7 +125,7 @@ export fn expire_rows(dead: Departed[:], tick: u64) -> bool {
 export fn record_departure(dead: Departed[:], next: i32, rows: const Record[:], view: const i32[:],
                            key: u64, pid: u32, name: const u16[:], tick: u64, page: i32,
                            enabled: bool, visible: bool) -> i32 {
-    if !enabled || !visible || (!process_table(page)) || next < 0 || next >= dead.len { return next; }
+    if !enabled || !visible || !process_table(page) || next < 0 || next >= dead.len { return next; }
     let slot = retired_slot(rows, view, key);
     if slot < 0 { return next; }
     let n = if name.len < 96 { name.len } else { 95 };

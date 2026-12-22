@@ -36,6 +36,7 @@ ABI_FIELD(Process, Sample, read);
 ABI_FIELD(Process, Sample, write);
 ABI_FIELD(Process, Sample, rb);
 ABI_FIELD(Process, Sample, wb);
+ABI_FIELD(Process, Sample, ioAt);
 ABI_FIELD(Process, Sample, capturedAt);
 ABI_FIELD(Process, Sample, capturedTime);
 ABI_FIELD(Process, Sample, capturedRead);

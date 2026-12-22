@@ -10,7 +10,7 @@ struct Sample {
     key: u64, start: u64, time: u64, arrivedUntil: u64, burstUntil: u64,
     handle: u64, window: u64, group: i32, active: i32, history: i32,
     name: u16[32], longSlot: u32,
-    cpu: f64, mem: f64, gpu: f64, priorGpu: f64, read: f64, write: f64, rb: u64, wb: u64,
+    cpu: f64, mem: f64, gpu: f64, priorGpu: f64, read: f64, write: f64, rb: u64, wb: u64, ioAt: u64,
     capturedAt: u64, capturedTime: u64, capturedRead: u64, capturedWrite: u64,
     engine: u16[24], hung: bool, fresh: bool, priv: bool, tail: u8[5]
 }
@@ -72,12 +72,13 @@ export fn count_running(samples: const Sample[:], totals: Totals[:]) {
     for i in totals.len { totals[i].running = 0; }
     for i in samples.len {
         let h = samples[i].history;
-        if h >= 0 { totals[h].running++; }
+        if h >= 0 && h < totals.len { totals[h].running++; }
     }
 }
 export fn roll_traffic(samples: const Sample[:], rates: Traffic[:], tick: u64, last: u64) {
     let valid = last != 0 && tick > last;
     for i in samples.len {
+        if i >= rates.len { break; }
         let prev = rates[i];
         let key = samples[i].key;
         var next = Traffic { key, 0, 0, -1.0, -1.0 };
@@ -91,32 +92,51 @@ export fn roll_traffic(samples: const Sample[:], rates: Traffic[:], tick: u64, l
 }
 
 
-// One fresh set of native counters. An unavailable I/O sample must not advance
-// the read/write baselines. A new process has no preceding interval.
+// If one I/O query fails, the next delta spans the entire gap. Never
+// divide two samples by the shorter interval since an unrelated CPU tick.
+enum Transfers { Missing, Observed { read: u64, write: u64 } }
+fn account_transfers(p: Sample&, totals: Totals[:], tick: u64, sample: Transfers) {
+    p.read = -1.0;
+    p.write = -1.0;
+    match sample {
+        Missing => {},
+        Observed current => {
+            if p.ioAt != 0 && tick > p.ioAt {
+                p.read = rate_bytes(current.read, p.rb, tick - p.ioAt);
+                p.write = rate_bytes(current.write, p.wb, tick - p.ioAt);
+                let h = p.history;
+                if h >= 0 && h < totals.len && current.read >= p.rb && current.write >= p.wb {
+                    totals[h].rd += current.read - p.rb;
+                    totals[h].wr += current.write - p.wb;
+                }
+            }
+            p.ioAt = tick;
+            p.rb = current.read;
+            p.wb = current.write;
+        }
+    }
+}
+export fn missed_sample(p: Sample&) {
+    p.fresh = true;
+    p.cpu = -1.0;
+    p.read = -1.0;
+    p.write = -1.0;
+}
 export fn account(p: Sample&, totals: Totals[:], ticks: u64, system: u64,
-                  tick: u64, last: u64, highlight: bool, io: bool, rd: u64, wr: u64) {
+                  tick: u64, highlight: bool, io: bool, rd: u64, wr: u64) {
     let h = p.history;
+    let tracked = h >= 0 && h < totals.len;
     if !p.fresh && system != 0 && ticks >= p.time {
         let delta = ticks - p.time;
         let cpu = percent_ticks(delta, system);
         if highlight && load_jump(p.cpu, cpu, 20.0) != 0 { p.burstUntil = tick + 2000; }
         p.cpu = cpu;
-        if h >= 0 { totals[h].ticks += delta; }
+        if tracked { totals[h].ticks += delta; }
     }
     p.time = ticks;
-    if h >= 0 && p.mem > totals[h].peak { totals[h].peak = p.mem; }
-    if io {
-        if !p.fresh && tick > last {
-            p.read = rate_bytes(rd, p.rb, tick - last);
-            p.write = rate_bytes(wr, p.wb, tick - last);
-            if h >= 0 && rd >= p.rb && wr >= p.wb {
-                totals[h].rd += rd - p.rb;
-                totals[h].wr += wr - p.wb;
-            }
-        }
-        p.rb = rd;
-        p.wb = wr;
-    }
+    if tracked && p.mem > totals[h].peak { totals[h].peak = p.mem; }
+    let sample: Transfers = if io { Transfers.Observed { rd, wr } } else { Transfers.Missing };
+    account_transfers(p, totals, tick, sample);
     p.fresh = false;
 }
 
