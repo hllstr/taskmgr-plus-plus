@@ -43,22 +43,24 @@ static void config(bool write) {
     prefs = load_settings();
     colors();
 }
+static Bounds_g workBounds(RECT r) {
+    return (Bounds_g){r.left, r.top, r.right - r.left, r.bottom - r.top};
+}
 static void syncLayout(void) {
     RECT r;
     GetClientRect(win, &r);
     pxw = r.right;
     pxh = r.bottom;
-    if (ready && !mini && !hidden && !IsZoomed(win) && !IsIconic(win) && (pxw < 74 * cw || pxh < 17 * ch)) {
+    Extent_g cell = {cw, ch}, minimum = min_window(cell, false);
+    if (ready && !mini && !hidden && !IsZoomed(win) && !IsIconic(win) &&
+        (pxw < minimum.w_g || pxh < minimum.h_g)) {
         RECT r0;
         GetWindowRect(win, &r0);
         MONITORINFO info = {sizeof(info)};
         if (GetMonitorInfoW(MonitorFromWindow(win, MONITOR_DEFAULTTONEAREST), &info)) {
-            RECT work = info.rcWork;
-            int nw = min(work.right - work.left, max(74 * cw, pxw));
-            int nh = min(work.bottom - work.top, max(17 * ch, pxh));
-            if (nw > pxw || nh > pxh) {
-                SetWindowPos(win, NULL, CLAMP(r0.left, work.left, work.right - nw),
-                             CLAMP(r0.top, work.top, work.bottom - nh), nw, nh,
+            Bounds_g b = fit_window((Bounds_g){r0.left, r0.top, pxw, pxh}, workBounds(info.rcWork), cell, false);
+            if (b.w_g > pxw || b.h_g > pxh) {
+                SetWindowPos(win, NULL, b.x_g, b.y_g, b.w_g, b.h_g,
                              SWP_NOACTIVATE | SWP_NOZORDER);
                 GetClientRect(win, &r);
                 pxw = r.right;
@@ -66,7 +68,8 @@ static void syncLayout(void) {
             }
         }
     }
-    int w = CLAMP(pxw / cw, 1, 1024), h = CLAMP(pxh / ch, 1, 400);
+    Extent_g grid = grid_extent((Extent_g){pxw, pxh}, cell);
+    int w = grid.w_g, h = grid.h_g;
     if (w != Wd || h != Ht || !front) {
         free(front);
         free(back);
@@ -214,9 +217,7 @@ static void dispatchInput(Dispatch_g d, bool twice) {
         if (desk.page_g != 1)
             pageTo(1);
         hwOffset = 0;
-        desk.detail_g = d.route_g.tag == Route_g_Overview_g_k ? -1 : d.route_g.u.v_Tile_g.panel_g;
-        if (desk.detail_g >= 0)
-            desk.panel_g = desk.detail_g;
+        open_tile(&desk, d.route_g.tag == Route_g_Overview_g_k ? -1 : d.route_g.u.v_Tile_g.panel_g);
         metricsUI();
         return;
     case Route_g_Sort_g_k:
@@ -236,10 +237,8 @@ static void dispatchInput(Dispatch_g d, bool twice) {
             targetKey = r->key;
         switch (click.tag) {
         case RowClick_g_Fold_g_k:
-            changed |= release_hold(&desk);
             exitCursor = clear_departures(DEPARTED);
-            folds ^= click.u.v_Fold_g.bit_g;
-            desk.reorder_g = true;
+            folds = fold_rows(&desk, folds, click.u.v_Fold_g.bit_g);
             break;
         case RowClick_g_Command_g_k: action(click.u.v_Command_g.id_g); break;
         case RowClick_g_Extend_g_k:
@@ -332,9 +331,9 @@ static int cadence(U t) {
 #endif
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
-    DWORD delay = next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
-                              reduction.batch.next_g, desk.hold_g, pressed || overlay || dragscroll);
-    return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.timer.next_g);
+    Deadlines_g jobs = {task.next, reduction.batch.next_g, serviceJob.timer.next_g, desk.hold_g, task.watching,
+                        overlay == REDUCE_RUNNING, serviceJob.handle != NULL, pressed || overlay || dragscroll};
+    return window_delay(t, jobs);
 }
 #endif
 static void housekeeping(void) {
@@ -451,8 +450,9 @@ static LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_GETMINMAXINFO: {
         MINMAXINFO *m = (MINMAXINFO *)lp;
-        m->ptMinTrackSize.x = (mini ? 64 : 74) * cw;
-        m->ptMinTrackSize.y = (mini ? 4 : 17) * ch;
+        Extent_g minimum = min_window((Extent_g){cw, ch}, mini);
+        m->ptMinTrackSize.x = minimum.w_g;
+        m->ptMinTrackSize.y = minimum.h_g;
         return 0;
     }
     case WM_DPICHANGED: {
@@ -638,13 +638,12 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR arg, int show) {
     dpi = GetDpiForWindow(win);
     MEMSTEP("CreateWindowExW");
     setFont();
-    RECT area;
+    RECT area = {0};
     MEMSTEP("setFont");
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     MEMSTEP("SystemParametersInfoW");
-    int w = min(cw * 122, area.right - area.left - 32), h = min(30 * ch, area.bottom - area.top - 32);
-    SetWindowPos(win, NULL, (area.left + area.right - w) / 2, (area.top + area.bottom - h) / 2, w, h,
-                 SWP_NOZORDER);
+    Bounds_g b = fit_window((Bounds_g){0, 0, 980, 610}, workBounds(area), (Extent_g){cw, ch}, true);
+    SetWindowPos(win, NULL, b.x_g, b.y_g, b.w_g, b.h_g, SWP_NOZORDER);
     MEMSTEP("SetWindowPos");
     syncLayout();
     MEMSTEP("syncLayout");

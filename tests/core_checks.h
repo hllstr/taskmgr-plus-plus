@@ -483,6 +483,11 @@ static void coreChecks(void) {
     CHECK(trim_choice(1, 4, 1).tag == TrimChoice_g_Start_g_k);
     Trim_g trim[4] = {{0}, {.selected_g = true}, {0}, {.selected_g = true}};
     sl_Trim_g list = {trim, N(trim)};
+    Extent_g glyphCell = {8, 20};
+    CHECK(grid_extent((Extent_g){100000, 100000}, glyphCell).w_g == 1024);
+    CHECK(grid_extent((Extent_g){0, 0}, glyphCell).h_g == 1 && min_window(glyphCell, true).h_g == 80);
+    Bounds_g fitted = fit_window((Bounds_g){400, 400, 50, 30}, (Bounds_g){-500, 0, 500, 400}, glyphCell, false);
+    CHECK(fitted.x_g == -500 && fitted.y_g == 60 && fitted.w_g == 500 && fitted.h_g == 340);
     TrimBatch_g runTrim = {0};
     CHECK(take_trim(&runTrim, list, 0, 0) == 1 && runTrim.cursor_g == 2);
     CHECK(take_trim(&runTrim, list, 1, 8) == -1 && runTrim.cursor_g == 2);
