@@ -12,8 +12,9 @@ static int presetIndex(const W *name) {
 }
 static void nextTheme(void) {
     int index = presetIndex(iniName);
-    if (index >= 0 && index + 1 < N(presets)) {
-        copy(iniName, presets[index + 1].name);
+    int builtin = next_preset(index, N(presets));
+    if (builtin >= 0) {
+        copy(iniName, presets[builtin].name);
         return;
     }
     W mask[640], next[128] = {0};
@@ -28,9 +29,8 @@ static void nextTheme(void) {
             if (!stem)
                 continue;
             f.cFileName[stem] = 0;
-            if (presetIndex(f.cFileName) >= 0 || (index < 0 && _wcsicmp(f.cFileName, iniName) <= 0))
-                continue;
-            if (!next[0] || _wcsicmp(f.cFileName, next) < 0)
+            if (theme_candidate(index, presetIndex(f.cFileName) >= 0, _wcsicmp(f.cFileName, iniName),
+                                next[0] != 0, _wcsicmp(f.cFileName, next)))
                 copy(next, f.cFileName);
         } while (FindNextFileW(h, &f));
         FindClose(h);
@@ -69,58 +69,66 @@ static bool installedFace(int idx) {
     if (!f)
         return false;
     HDC dc = GetDC(win);
+    if (!dc) {
+        DeleteObject(f);
+        return false;
+    }
     HGDIOBJ old = SelectObject(dc, f);
     W name[LF_FACESIZE] = {0};
-    GetTextFaceW(dc, N(name), name);
-    SelectObject(dc, old);
+    if (old) {
+        GetTextFaceW(dc, N(name), name);
+        SelectObject(dc, old);
+    }
     ReleaseDC(win, dc);
     DeleteObject(f);
     return !_wcsicmp(name, faces[idx]);
 }
-static void setFont(void) {
-    if (faceIndex && !installedFace(faceIndex))
-        faceIndex = 0;
-    int idx = faceIndex;
-    if (!idx)
-        for (int i = 1; i < N(faces); i++)
-            if (installedFace(i)) {
-                idx = i;
-                break;
-            }
+static void resolveFont(bool cycle) {
+    BYTE installed[N(faces)] = {0};
+    int current = 0;
+    for (int i = 1; i < N(faces); i++) {
+        installed[i] = installedFace(i);
+        if (!_wcsicmp(faces[i], resolvedFace))
+            current = i;
+    }
+    FacePlan_g face = choose_face((sl_u8){installed, N(installed)}, faceIndex, current, cycle);
+    int idx = face.resolved_g;
     const W *name = idx ? faces[idx] : L"Consolas";
     HFONT fresh = loadFace(name, FW_NORMAL);
     if (!fresh)
         return;
+    HDC dc = GetDC(win);
+    HGDIOBJ old = dc ? SelectObject(dc, fresh) : NULL;
+    TEXTMETRICW tm = {0};
+    W actual[LF_FACESIZE] = {0};
+    bool valid = old && GetTextMetricsW(dc, &tm) && GetTextFaceW(dc, N(actual), actual);
+    if (old)
+        SelectObject(dc, old);
+    if (dc)
+        ReleaseDC(win, dc);
+    if (!valid) {
+        DeleteObject(fresh);
+        return;
+    }
     if (font)
         DeleteObject(font);
     if (strongFont)
         DeleteObject(strongFont);
     font = fresh;
     strongFont = loadFace(name, FW_BOLD);
-    HDC dc = GetDC(win);
-    HGDIOBJ old = SelectObject(dc, font);
-    TEXTMETRICW tm;
-    GetTextMetricsW(dc, &tm);
-    GetTextFaceW(dc, N(resolvedFace), resolvedFace);
-    cw = max(6, tm.tmAveCharWidth);
+    copy(resolvedFace, actual);
+    faceIndex = face.preference_g;
+    TypeMetrics_g metrics = type_metrics(tm.tmAveCharWidth, tm.tmHeight, MulDiv(2, dpi, 96),
+                                         MulDiv(prefs.font_g + 6, dpi, 96));
+    cw = metrics.width_g;
     fontHeight = tm.tmHeight;
-    ch = max(fontHeight + MulDiv(2, dpi, 96), MulDiv(prefs.font_g + 6, dpi, 96));
-    SelectObject(dc, old);
-    ReleaseDC(win, dc);
+    ch = metrics.height_g;
+}
+static void setFont(void) {
+    resolveFont(false);
 }
 static void nextFont(void) {
-    int next = faceIndex;
-    if (!next)
-        each (i, N(faces))
-            if (!_wcsicmp(faces[i], resolvedFace)) {
-                next = i;
-                break;
-            }
-    do {
-        next = (next + 1) % N(faces);
-    } while (next && !installedFace(next));
-    faceIndex = next;
-    setFont();
+    resolveFont(true);
     syncLayout();
     toast(L"Font  /  %ls   %d px", resolvedFace, prefs.font_g);
 }

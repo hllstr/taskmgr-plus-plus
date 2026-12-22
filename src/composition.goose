@@ -5,6 +5,7 @@ import paint;
 import details;
 import monitor;
 import reports;
+import dashboard;
 import statistics;
 import model;
 import view;
@@ -18,7 +19,12 @@ struct Presentation {
     query: bool, highlights: bool, heat: bool, folds: i32, reportOffset: i32, reportRows: i32,
     scale: u64, second: u64, map: bool, privateOnly: bool, other: bool
 }
+struct FrameText {
+    metrics: MetricText[8], titles: Words[12], memory: Words, estimate: Words,
+    status: u16[400], empty: u16[320]
+}
 struct Canvas {
+    labels: const FrameText&,
     surface: Surface, state: Presentation, rows: const Record[:], view: const i32[:],
     text: const u16[:], widths: const i32[:], marked: const u64[:], expanded: const u64[:],
     departed: const Departed[:], groups: const i32[:], hardware: const Details&,
@@ -55,8 +61,10 @@ fn self_metric(cv: Canvas&, key: i64) -> i64 {
     0
 }
 
-extern fn metric(k: i64) -> i64;
-extern fn caption(row: i32, col: i32, out: u16[:]) -> i32;
+fn metric(cv: Canvas&, k: i64) -> i64 {
+    if k < 0 || k >= cv.labels.metrics.len { return 0; }
+    cv.labels.metrics[k].value
+}
 fn table_field(cv: Canvas&, x: i64, y: i64, w: i64, style: i32, row: i64, col: i64) {
     if row >= cv.view.len { return; }
     let i = cv.view[row];
@@ -117,10 +125,10 @@ fn report_cell(cv: Canvas&, row: i64, col: i32) -> Words {
 fn field(cv: Canvas&, x: i64, y: i64, w: i64, style: i64, row: i64, col: i64) {
     if row >= 0 { table_field(cv, x, y, w, style as i32, row, col); return; }
     if row == -24 {
-        let size = metric_text(-24, 0);
-        let pct = metric_text(-1, 1);
+        let size = cv.labels.memory;
+        let pct = cv.labels.metrics[1].label;
         let full = nul_length(size.units) + nul_length(pct.units) + 3 < w;
-        let text = if metric(1) < 0 || equals_ascii(size.units[..nul_length(size.units)], "N/A") { unavailable() }
+        let text = if metric(cv, 1) < 0 || equals_ascii(size.units[..nul_length(size.units)], "N/A") { unavailable() }
                    else if full { suffix(join_text(suffix(size, " ("), pct), ")") }
                    else { join_text(suffix(size, " "), pct) };
         write_label(cv.surface, x, y, w, style, text.units);
@@ -130,7 +138,7 @@ fn field(cv: Canvas&, x: i64, y: i64, w: i64, style: i64, row: i64, col: i64) {
         if cv.state.hasZone {
             let cpu = if w >= 11 && cv.state.degrees >= 0.0 {
                 join_text(literal_text("ACPI ~"), decimal_text(cv.state.degrees, 0, false, "°C"))
-            } else { metric_text(-23, 0) };
+            } else { cv.labels.estimate };
             write_label(cv.surface, x, y, w, style, cpu.units);
         }
         return;
@@ -141,20 +149,24 @@ fn field(cv: Canvas&, x: i64, y: i64, w: i64, style: i64, row: i64, col: i64) {
         write_label(cv.surface, x, y, w, style, label.units);
         return;
     }
-    var buf: u16[400] = [0; 400];
-    let n = caption(row as i32, col as i32, buf);
-    write_cells(cv.surface, x, y, w, style, buf[..n]);
+    if row == -2 {
+        if col == 3 { write_label(cv.surface, x, y, w, style, cv.labels.empty); }
+        else if col == 1 { write_label(cv.surface, x, y, w, style, cv.labels.metrics[7].description.units); }
+        else { write_label(cv.surface, x, y, w, style, cv.labels.status); }
+        return;
+    }
+    if col < 0 { return; }
+    if row == -5 && col < cv.labels.titles.len {
+        write_label(cv.surface, x, y, w, style, cv.labels.titles[col].units);
+    } else if col < cv.labels.metrics.len {
+        if row == -1 { write_label(cv.surface, x, y, w, style, cv.labels.metrics[col].label.units); }
+        if row == -4 { write_label(cv.surface, x, y, w, style, cv.labels.metrics[col].description.units); }
+    }
     if row == -4 && col == 0 && cv.state.thermal != 0 && cv.state.hasZone {
         let tone = thermal_tone(cv.state.degrees);
         if tone > 0 {
-            let estimate = metric_text(-23, 0);
+            let estimate = cv.labels.estimate;
             write_label(cv.surface, x, y, w, (if style == 20 { 36 } else { 32 }) + tone, estimate.units);
         }
     }
-}
-fn metric_text(row: i32, col: i32) -> Words {
-    var data = default<Words>();
-    let n = caption(row, col, data.units);
-    if n < data.units.len { data.units[n] = 0; }
-    data
 }

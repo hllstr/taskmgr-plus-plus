@@ -27,7 +27,6 @@ import review;
 import commands;
 
 import composition;
-extern fn cpu_graph() -> i64;
 // Metric readings are shared with the history ring.
 
 // signal_percent publishes -1 or 0..100. Keep all 600 seconds losslessly.
@@ -48,14 +47,14 @@ export fn history_gap(seconds: i64) {
         if npoints < 600 { npoints++; }
     }
 }
-export fn remember() {
+export fn record_dashboard(values: const i32[:], source: i64) {
+    if values.len < 8 { return; }
     // An earlier generic zone must never appear as part of the CPU history.
-    let source = cpu_graph();
     if thermal_source != source {
         if thermal_source >= 0 { for i in 600 { history[6][i] = -1; } }
         thermal_source = source;
     }
-    for k in 8 { history[k][pos] = metric(k) as i8; }
+    for k in 8 { history[k][pos] = values[k] as i8; }
     pos = (pos + 1) % 600;
     if npoints < 600 { npoints++; }
 }
@@ -75,7 +74,7 @@ fn plot_cell(surface: Surface&, x: i64, y: i64, style: i64, code: u16) {
     if i < surface.pixels.len { surface.pixels[i] = ((style as u32) << 16) | code; }
 }
 fn reading(cv: Canvas&, k: i64, x: i64, y: i64, w: i64, focus: bool, show: bool) {
-    let state = reading_level(cv, k, metric(k));
+    let state = reading_level(cv, k, metric(cv, k));
     let color = if focus { 36 } else { 32 };
     field(cv, x, y, w, color + state, -1, k);
     if show && state != 0 && w >= 17 {
@@ -95,7 +94,7 @@ fn graph(cv: Canvas&, k: i64, x: i64, y: i64, w: i64, h: i64, focus: bool) {
         for i in w {
             let age = (w - 1 - i) * span / w;
             var v = if !same_source || age >= npoints { -1 } else { history[k][(pos + 599 - age) % 600] as i64 };
-            if i == w - 1 { v = metric(k); }
+            if i == w - 1 { v = metric(cv, k); }
             let l = level(v, h * 8) - (h - j - 1) * 8;
             let signal = if cpu_temp { temperature_level(v) } else { signal_level(k, v) };
             let next = if cpu_temp || signal >= 2 || i == w - 1 { base + signal } else { base };
@@ -131,12 +130,12 @@ fn summary(cv: Canvas&, w: i64, mini: i64) {
         if i != 0 { draw_txt(cv.surface, x, 1, 1, 19, "│"); draw_txt(cv.surface, x, 2, 1, 19, "│"); }
         draw_txt(cv.surface, x + 2, 1, size - 2, 8, mname(k));
         if k == 1 {
-            field(cv, x + 2, 2, size - 2, 32 + reading_level(cv, k, metric(k)), -24, k);
+            field(cv, x + 2, 2, size - 2, 32 + reading_level(cv, k, metric(cv, k)), -24, k);
         } else {
             reading(cv, k, x + 2, 2, size - 2, false, false);
         }
         if k == 0 && size >= 15 {
-            let tone = reading_level(cv, 6, metric(6));
+            let tone = reading_level(cv, 6, metric(cv, 6));
             field(cv, x + 7, 2, size - 8, if tone > 0 { 32 + tone } else { 9 }, -23, 0);
         }
         if size >= 17 && k != 4 { graph(cv, k, x + size - 8, 1, 7, 1, false); }
@@ -219,7 +218,7 @@ fn perf_detail(cv: Canvas&, x: i64, w: i64, h: i64, k: i64) {
     for i in 3 {
         let z = left + third * i;
         let sensor = perf_cell(cv, -1 - i, 0);
-        let tone = if sensor > 0 { sensor } else if i == 0 { signal_level(k, metric(k)) } else { 0 };
+        let tone = if sensor > 0 { sensor } else if i == 0 { signal_level(k, metric(cv, k)) } else { 0 };
         if i > 0 {
             draw_txt(cv.surface, z, yy, 1, 2, "│");
             draw_txt(cv.surface, z, yy + 1, 1, 2, "│");
@@ -531,8 +530,8 @@ export fn render_grid(w: i64, h: i64, pixels: u32[:], hits: Region[:], state: Pr
                       records: const Record[:], view: const i32[:], text: const u16[:],
                       widths: const i32[:], marked: const u64[:], expanded: const u64[:],
                       departed: const Departed[:], groups: const i32[:], hardware: const Details&,
-                      resident: const ResidentBytes&, heap: const HeapBreakdown&, modules: const ModuleBytes[:]) -> i32 {
-    var cv = Canvas { Surface { pixels, w as i32, hits, 0 }, state, records, view, text, widths, marked,
+                      resident: const ResidentBytes&, heap: const HeapBreakdown&, modules: const ModuleBytes[:], labels: const FrameText&) -> i32 {
+    var cv = Canvas { labels, Surface { pixels, w as i32, hits, 0 }, state, records, view, text, widths, marked,
                       expanded, departed, groups, hardware, resident, heap, modules };
     box(cv.surface, 0, 0, w, h, 0);
     draw_screen(cv, w, h);

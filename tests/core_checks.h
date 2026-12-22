@@ -2,6 +2,15 @@
 // No OS mutations. Use isolated records for every transition.
 static void coreChecks(void) {
     {
+        BYTE fonts[] = {0, 0, 1, 0, 1};
+        sl_u8 available = {fonts, N(fonts)};
+        FacePlan_g fontChoice = choose_face(available, 1, 0, false);
+        CHECK(fontChoice.preference_g == 0 && fontChoice.resolved_g == 2);
+        CHECK(choose_face(available, 0, 2, true).preference_g == 4);
+        CHECK(choose_face(available, 4, 4, true).preference_g == 0);
+        CHECK(choose_face((sl_u8){0}, 1, 0, false).resolved_g == 0);
+        CHECK(type_metrics(4, 16, 2, 20).height_g == 20 && type_metrics(4, 16, 2, 20).width_g == 6);
+        CHECK(!theme_candidate(-1, false, -1, false, 0) && theme_candidate(1, false, -1, true, -1));
         ResidentBytes_g totals = {.total_g = 8192, .shareable_g = 4096, .priv_g = 4096};
         CHECK(!complete_resident(&totals, 2, 4096));
         totals.bytes_g.e[0] = 4096;

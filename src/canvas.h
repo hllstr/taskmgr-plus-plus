@@ -22,19 +22,13 @@ gs_i32 utf16_into(sl_u16 out, sl_u8 source) {
         return 0;
     return MultiByteToWideChar(CP_UTF8, 0, (const char *)source.data, (int)source.len, (W *)out.data, (int)out.len);
 }
-static int copyUnits(sl_u16 dst, const W *src, size_t count) {
-    size_t n = min((size_t)dst.len, count);
-    if (n)
-        memcpy(dst.data, src, n * sizeof(W));
-    return (int)n;
-}
 #include "device_info.h"
 #include "performance.h"
-gs_i64 cpu_graph(void) {
+static int cpu_graph(void) {
     return cpuZone >= 0 && graphZone == cpuZone;
 }
-gs_i64 metric(gs_i64 k) {
-    return (U)k < N(counters) ? counters[k] : 0;
+static void remember(void) {
+    record_dashboard(INTS(counters, N(counters)), cpu_graph());
 }
 static W memoryUsed[32];
 static void metricsUI(void) {
@@ -53,18 +47,15 @@ static void metricsUI(void) {
     }
     copy(memoryUsed, (W *)size.units_g.e);
 }
-// Only state columns can carry a status. A process name is always plain text.
-gs_i32 caption(gs_i32 row, gs_i32 col, sl_u16 out) {
-    const W *s = L"";
-    switch (row) {
-    case -24: s = memoryUsed; break;
-    case -23: s = cpuEstimate(); break;
-    case -1: if ((unsigned)col < N(metricval)) s = metricval[col]; break;
-    case -2: s = col == 3 ? emptymessage : col == 1 ? summary[7] : statline; break;
-    case -4: if ((unsigned)col < N(summary)) s = summary[col]; break;
-    case -5: if ((unsigned)col < ncol) s = cols[col]; break;
-    }
-    return copyUnits(out, s, wcslen(s));
+static void frameText(FrameText_g *out) {
+    each (i, N(counters))
+        out->metrics_g.e[i] = (MetricText_g){counters[i], nativeText(metricval[i]), nativeText(summary[i])};
+    each (i, N(out->titles_g.e))
+        out->titles_g.e[i] = nativeText(i < ncol ? cols[i] : NULL);
+    out->memory_g = nativeText(memoryUsed);
+    out->estimate_g = nativeText(cpuEstimate());
+    lstrcpynW((W *)out->status_g.e, statline, N(out->status_g.e));
+    lstrcpynW((W *)out->empty_g.e, emptymessage, N(out->empty_g.e));
 }
 #ifdef QA
 static int statusLevel(int which, int col, const W *s) {
@@ -172,11 +163,13 @@ static void paintGrid(void) {
                             cpuZone >= 0 ? zonesACPI[cpuZone].current : -1, cpuZone >= 0, *query != 0,
                             prefs.highlights_g, prefs.heat_g, folds, reportState.offset_g, reportRows(), selfScale, reportState.captured_g / 1000,
                             mapVisible(), reportState.view_g.private_only_g, otherVisible()};
+    FrameText_g labels = {0};
+    frameText(&labels);
     nz = render_grid(Wd, Ht, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), state,
                      RECORDS, INTS(views, nv), (sl_u16){(gs_u16 *)arena, used}, INTS(widths, ncol),
                      KEYS(marks, nm), KEYS(collapsed, ncollapsed), DEPARTED, INTS(ngroup, N(ngroup)),
                      (Details_g *)&detailView, (ResidentBytes_g *)&resident, (HeapBreakdown_g *)&other,
-                     SLICE(ModuleBytes, memoryMap, mapCount));
+                     SLICE(ModuleBytes, memoryMap, mapCount), &labels);
     if (overlay)
         popupGrid();
     Glyph *t = front;

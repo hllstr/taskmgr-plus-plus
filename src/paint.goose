@@ -210,3 +210,34 @@ fn special_row_impl(view: i32, column: i32, page: i32, style: i32, tick: u64,
     let prefix = if folded { "› " } else { "⌄ " };
     Decorated { literal_text(str(prefix, title, " (", counts[g], ")")), style }
 }
+
+struct FacePlan { preference: i32, resolved: i32 }
+export fn choose_face(installed: const u8[:], preference: i32, current: i32, cycle: bool) -> FacePlan {
+    var selected = preference;
+    if cycle {
+        let start = if preference > 0 { preference } else { current };
+        selected = 0;
+        for i in installed.len {
+            if i > 0 && i > start && installed[i] != 0 { selected = i as i32; break; }
+        }
+    }
+    if selected > 0 && selected < installed.len && installed[selected] != 0 {
+        return FacePlan { selected, selected };
+    }
+    for i in installed.len {
+        if i > 0 && installed[i] != 0 { return FacePlan { 0, i as i32 }; }
+    }
+    FacePlan { 0, 0 }
+}
+struct TypeMetrics { width: i32, height: i32 }
+export fn type_metrics(width: i32, height: i32, padding: i32, minimum: i32) -> TypeMetrics {
+    TypeMetrics { if width < 6 { 6 } else { width },
+                  if height + padding > minimum { height + padding } else { minimum } }
+}
+export fn next_preset(current: i32, count: i32) -> i32 {
+    if current >= 0 && current < count - 1 { current + 1 } else { -1 }
+}
+// Windows supplies case-insensitive comparisons of UTF-16 file names.
+export fn theme_candidate(current: i32, builtin: bool, relative: i32, have_best: bool, best: i32) -> bool {
+    !builtin && (current >= 0 || relative > 0) && (!have_best || best < 0)
+}
