@@ -98,13 +98,13 @@ static void changeMini(void) {
 }
 static void choose(void) {
     findOptions();
-    int index = shownOpts ? mapOpts[choice] : 0;
-    int i = shownOpts ? opts[index].id : 0;
-    switch (popup_choice(overlay, shownOpts, groupCommand(i)).tag) {
+    const Option *o = visibleOption(choice);
+    PopupChoice_g pick = popup_choice(overlay, o ? mapOpts[choice] : -1, o ? o->id : 0, confirmed);
+    switch (pick.tag) {
     case PopupChoice_g_Ignore_g_k: return;
+    case PopupChoice_g_Dismiss_g_k: clearPopup(); return;
     case PopupChoice_g_Search_g_k:
-        copy(query, entry);
-        applyScreen(search_changed(screenState()));
+        applyScreen(search_changed(screenState(), (sl_u16){(gs_u16 *)query, N(query)}, wideSpan(entry)));
         clearExits();
         clearPopup();
         return;
@@ -116,19 +116,23 @@ static void choose(void) {
             shell(path, NULL);
         return;
     }
-    case PopupChoice_g_Reduction_g_k: pickReduction(index); return;
-    case PopupChoice_g_Task_g_k: chooseTask(i); return;
+    case PopupChoice_g_Reduction_g_k: pickReduction(pick.u.v_Reduction_g.index_g); return;
+    case PopupChoice_g_Task_g_k: chooseTask(pick.u.v_Task_g.id_g); return;
     case PopupChoice_g_Group_g_k: {
         // Transfer the menu snapshot for this one command only.
         GroupSelection saved = groupSelection;
         groupSelection = (GroupSelection){0};
         clearPopup();
         groupSelection = saved;
-        actOnGroup(i);
+        actOnGroup(pick.u.v_Group_g.id_g);
         releaseGroup();
         return;
     }
-    case PopupChoice_g_Command_g_k: clearPopup(); action(i); return;
+    case PopupChoice_g_Confirmed_g_k:
+        clearPopup();
+        executeAction(pick.u.v_Confirmed_g.id_g, pick.u.v_Confirmed_g.expected_g);
+        return;
+    case PopupChoice_g_Command_g_k: clearPopup(); action(pick.u.v_Command_g.id_g); return;
     }
 }
 static void help(void) {

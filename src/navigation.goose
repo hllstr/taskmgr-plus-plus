@@ -62,37 +62,45 @@ export fn sort_choice(page: i32, prev: i32, desc: bool, col: i32) -> SortChoice 
 struct Preferences {
     style: i32, seconds: i32, font: i32, heat: bool, freeze: bool, highlights: bool, adaptive: bool
 }
-fn preferences(p: Preferences, option: i32) -> Preferences {
+fn normalized(p: Preferences) -> Preferences {
     var next = p;
     next.font = within(p.font, 12, 22);
     next.style = within(p.style, 0, 2);
     next.seconds = within(p.seconds, 10, 600);
-    if option == 1 { next.style = (next.style + 1) % 3; }
-    if option == 2 {
-        next.seconds = match p.seconds { 30 => 60, 60 => 120, 120 => 300, 300 => 600, _ => 30 };
-    }
-    if option == 3 { next.font = if next.font >= 22 { 12 } else { next.font + 1 }; }
-    if option == 4 { next.heat = !p.heat; }
-    if option == 6 { return Preferences { 0, 60, 14, true, true, true, true }; }
-    if option == 10 { next.freeze = !p.freeze; }
-    if option == 11 { next.highlights = !p.highlights; }
-    if option == 12 { next.adaptive = !p.adaptive; }
     next
 }
 export fn zoom(size: i32, step: i32) -> i32 {
     if step == 0 { 14 } else { within(size + step, 12, 22) }
 }
 
-enum SettingEffect { None, Theme, Release, Pulses, Font, Resize, Save, Reset, Folder, Trace }
+enum SettingEffect {
+    None, Theme, Release, Pulses, Font, Resize, Save, Reset, Folder, StartTrace, StopTrace
+}
 struct SettingChange { state: Preferences, effect: SettingEffect }
-export fn change_setting(p: Preferences, id: i32) -> SettingChange {
+// The setting and its effect change together. The host only applies the
+// resulting preferences and executes the requested native operation.
+export fn change_setting(p: Preferences, id: i32, tracing: bool) -> SettingChange {
+    var next = normalized(p);
     let effect = match id {
-        0 => SettingEffect.Theme, 3 => SettingEffect.Resize, 5 => SettingEffect.Save,
-        6 => SettingEffect.Reset, 7 => SettingEffect.Folder, 8 => SettingEffect.Trace,
-        9 => SettingEffect.Font, 10 => SettingEffect.Release, 11 => SettingEffect.Pulses,
+        0 => SettingEffect.Theme,
+        1 => { next.style = (next.style + 1) % 3; SettingEffect.None },
+        2 => {
+            next.seconds = match p.seconds { 30 => 60, 60 => 120, 120 => 300, 300 => 600, _ => 30 };
+            SettingEffect.None
+        },
+        3 => { next.font = if next.font >= 22 { 12 } else { next.font + 1 }; SettingEffect.Resize },
+        4 => { next.heat = !p.heat; SettingEffect.None },
+        5 => SettingEffect.Save,
+        6 => { next = Preferences { 0, 60, 14, true, true, true, true }; SettingEffect.Reset },
+        7 => SettingEffect.Folder,
+        8 => if tracing { SettingEffect.StopTrace } else { SettingEffect.StartTrace },
+        9 => SettingEffect.Font,
+        10 => { next.freeze = !p.freeze; SettingEffect.Release },
+        11 => { next.highlights = !p.highlights; SettingEffect.Pulses },
+        12 => { next.adaptive = !p.adaptive; SettingEffect.None },
         _ => SettingEffect.None
     };
-    SettingChange { preferences(p, id), effect }
+    SettingChange { next, effect }
 }
 
 // Preserve the profile key names and Windows integer parsing behavior.
@@ -105,7 +113,7 @@ export fn load_settings() -> Preferences {
         profile_number("Monitoring", "AutoFreeze", 1) != 0, profile_number("Monitoring", "Highlights", 1) != 0,
         profile_number("Monitoring", "Adaptive", 1) != 0
     };
-    preferences(raw, -1)
+    normalized(raw)
 }
 fn flag_number(on: bool) -> i32 { if on { 1 } else { 0 } }
 export fn save_settings(path: const u16[:], p: Preferences) -> bool {

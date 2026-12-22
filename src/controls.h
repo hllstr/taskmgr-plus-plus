@@ -38,18 +38,18 @@ static void finishReduction(bool stop);
 static void dismissPanel(void) {
     releaseOptions();
     overlay = 0;
+    confirmed = 0;
     pressed = 0;
     changed = true;
     hot = 0;
     entry[0] = 0;
 }
 static void clearPopup(void) {
-    if (overlay == REDUCE_RUNNING) {
-        finishReduction(true);
-        return;
+    switch (dialog_exit(overlay).tag) {
+    case DialogExit_g_StopReduction_g_k: finishReduction(true); return;
+    case DialogExit_g_ReleaseReduction_g_k: releaseReduction(); break;
+    case DialogExit_g_Dismiss_g_k: break;
     }
-    if (overlay == REDUCE_REVIEW)
-        releaseReduction();
     releaseTask();
     releaseGroup();
     dismissPanel();
@@ -60,6 +60,7 @@ static void startPopup(int m, const W *title, int x, int y) {
         releaseTask();
     releaseOptions();
     overlay = m;
+    confirmed = 0;
     inspectedSince = 0;
     copy(menuTitle, title);
     no = choice = baseopt = nbod = 0;
@@ -463,7 +464,7 @@ static void applyPreferences(Preferences_g next) {
     adaptive = next.adaptive_g;
 }
 static void setOption(int id) {
-    SettingChange_g effect = change_setting(currentPreferences(), id);
+    SettingChange_g effect = change_setting(currentPreferences(), id, ownedSession);
     applyPreferences(effect.state_g);
     switch (effect.effect_g.tag) {
     case SettingEffect_g_None_g_k: break;
@@ -499,20 +500,20 @@ static void setOption(int id) {
     case SettingEffect_g_Folder_g_k:
         shell(folder, NULL);
         break;
-    case SettingEffect_g_Trace_g_k:
-        if (ownedSession) {
-            stopIO();
-            toast(L"Per-process I/O monitoring off.");
-        } else {
-            ULONG err = startIO();
-            if (err == ERROR_ACCESS_DENIED || err == ERROR_PRIVILEGE_NOT_HELD)
-                adminOffer();
-            else if (err)
-                failure(L"ETW unavailable", err);
-            else
-                toast(L"Per-process I/O on for this session.");
-        }
+    case SettingEffect_g_StopTrace_g_k:
+        stopIO();
+        toast(L"Per-process I/O monitoring off.");
         break;
+    case SettingEffect_g_StartTrace_g_k: {
+        ULONG err = startIO();
+        if (err == ERROR_ACCESS_DENIED || err == ERROR_PRIVILEGE_NOT_HELD)
+            adminOffer();
+        else if (err)
+            failure(L"ETW unavailable", err);
+        else
+            toast(L"Per-process I/O on for this session.");
+        break;
+    }
     }
     refresh = true;
     changed = true;
@@ -629,11 +630,11 @@ static void processSetting(Process *p, Request_g op) {
     toast(ok ? L"Process setting updated." : L"Cannot apply that setting.");
     refresh = true;
 }
-static void action(int cmd) {
+static void executeAction(int cmd, int approval) {
     W buf[2200];
     Row *r = selected();
     Process *p = procByKey(targetKey);
-    CommandContext_g c = {page, confirmed, r ? r->pid : 0, r && r->key == targetKey, p != NULL,
+    CommandContext_g c = {page, approval, r ? r->pid : 0, r && r->key == targetKey, p != NULL,
                           waitRestart != NULL, p ? p->pid : 0};
     Request_g op = command_request(cmd, c);
     if (op.verify_g && (!p || !live(p))) {
@@ -765,4 +766,7 @@ static void action(int cmd) {
     case Operation_g_SetClass_g_k:
     case Operation_g_SetMask_g_k: processSetting(p, op); return;
     }
+}
+static void action(int cmd) {
+    executeAction(cmd, 0);
 }

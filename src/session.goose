@@ -2,6 +2,7 @@
 import pages;
 import navigation;
 import commands;
+import text;
 import interaction;
 
 // The UI passes its current state by value. Finish the transition before
@@ -145,14 +146,47 @@ export fn hold_order(s: Screen, tick: u64, enabled: bool, hidden: bool, rows: i3
 export fn hold_expired(deadline: u64, tick: u64, busy: bool) -> bool {
     deadline != 0 && tick >= deadline && !busy
 }
-enum PopupChoice { Ignore, Search, Run, Reduction, Task, Group, Command }
-export fn popup_choice(mode: i32, options: i32, group: bool) -> PopupChoice {
-    if mode == D_SEARCH { return PopupChoice.Search; }
-    if mode == D_RUN { return PopupChoice.Run; }
-    if options == 0 { return PopupChoice.Ignore; }
-    if mode == D_REDUCE_REVIEW { return PopupChoice.Reduction; }
-    if mode == D_TASK_REVIEW || mode == D_TASK_RESULT { return PopupChoice.Task; }
-    if group { PopupChoice.Group } else { PopupChoice.Command }
+enum Dialog {
+    Closed, Menu, Palette, Search, Run, Confirm, Properties, Help,
+    TrimReview, TrimRunning, TrimResult, TaskReview, TaskResult
+}
+fn dialog_from(id: i32) -> Dialog {
+    match id {
+        D_MENU => Dialog.Menu, D_PALETTE => Dialog.Palette, D_SEARCH => Dialog.Search,
+        D_RUN => Dialog.Run, D_CONFIRM => Dialog.Confirm, D_PROPERTIES => Dialog.Properties,
+        D_HELP => Dialog.Help, D_REDUCE_REVIEW => Dialog.TrimReview,
+        D_REDUCE_RUNNING => Dialog.TrimRunning, D_REDUCE_RESULT => Dialog.TrimResult,
+        D_TASK_REVIEW => Dialog.TaskReview, D_TASK_RESULT => Dialog.TaskResult, _ => Dialog.Closed
+    }
+}
+enum DialogExit { Dismiss, StopReduction, ReleaseReduction }
+export fn dialog_exit(mode: i32) -> DialogExit {
+    match dialog_from(mode) {
+        TrimRunning => DialogExit.StopReduction, TrimReview => DialogExit.ReleaseReduction,
+        _ => DialogExit.Dismiss
+    }
+}
+enum PopupChoice {
+    Ignore, Search, Run, Dismiss, Reduction { index: i32 }, Task { id: i32 },
+    Group { id: i32 }, Command { id: i32 }, Confirmed { id: i32, expected: i32 }
+}
+export fn popup_choice(mode: i32, index: i32, cmd: i32, pending: i32) -> PopupChoice {
+    let dialog = dialog_from(mode);
+    if dialog == Dialog.Search { return PopupChoice.Search; }
+    if dialog == Dialog.Run { return PopupChoice.Run; }
+    if index < 0 { return PopupChoice.Ignore; }
+    match dialog {
+        Closed, Search, Run => PopupChoice.Ignore,
+        TrimReview => PopupChoice.Reduction { index },
+        TaskReview, TaskResult => PopupChoice.Task { cmd },
+        Confirm => if pending > 0 && cmd >= 800 && cmd - 800 == pending {
+            PopupChoice.Confirmed { cmd, pending }
+        } else { PopupChoice.Dismiss },
+        Menu, Palette, Properties, Help, TrimRunning, TrimResult => {
+            if cmd >= A_GROUP_END && cmd <= A_GROUP_MARK { return PopupChoice.Group { cmd }; }
+            if cmd >= 800 || cmd == A_DISMISS { PopupChoice.Dismiss } else { PopupChoice.Command { cmd } }
+        }
+    }
 }
 
 // Keyboard and pointer input share a single dispatch contract. Apply the
@@ -227,7 +261,13 @@ export fn route_key(screen: Screen, k: i32, ctrl: bool, shift: bool, n: Navigati
     }
     Dispatch { s, Route.Reveal }
 }
-export fn search_changed(screen: Screen) -> Screen {
+export fn search_changed(screen: Screen, query: u16[:], entry: const u16[:]) -> Screen {
+    if query.len > 0 {
+        var n = if entry.len < query.len { entry.len } else { query.len - 1 };
+        if n > 0 && high_surrogate(entry[n - 1]) { n--; }
+        query[..n].move_from(entry[..n]);
+        query[n] = 0;
+    }
     var s = screen;
     reset_view(s);
     s.refresh = true;

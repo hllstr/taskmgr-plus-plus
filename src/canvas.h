@@ -81,27 +81,39 @@ static void findOptions(void) {
     choice = CLAMP(choice, 0, max(0, shownOpts - 1));
 }
 // Borrow native strings for one frame. Goose selects the visible spans.
+static const W *noteLine(int i) {
+    return i >= 0 && i < nbod && i < N(noteText) && noteText[i] ? noteText[i] : L"";
+}
+static const Option *visibleOption(int i) {
+    if (i < 0 || i >= shownOpts || i >= N(mapOpts))
+        return NULL;
+    int index = mapOpts[i];
+    return index >= 0 && index < no && index < optionCapacity ? &opts[index] : NULL;
+}
 gs_i32 note_size(gs_i32 i) {
-    return (int)wcslen(noteText[i]);
+    return (int)wcslen(noteLine(i));
 }
 gs_u16 note_unit(gs_i32 i, gs_i32 pos) {
-    return noteText[i][pos];
+    const W *s = noteLine(i);
+    return pos >= 0 && (size_t)pos < wcslen(s) ? s[pos] : 0;
 }
 gs_i32 option_id(gs_i32 i) {
-    return opts[mapOpts[i]].id;
+    const Option *o = visibleOption(i);
+    return o ? o->id : A_DISMISS;
 }
 uint8_t option_unchecked(gs_i32 i) {
-    return i >= REDUCE_ROWS && !reduction.list[i - REDUCE_ROWS].selected;
+    return reduction.list && i >= REDUCE_ROWS && i - REDUCE_ROWS < reduction.count &&
+           !reduction.list[i - REDUCE_ROWS].selected;
 }
 gs_i32 popup_units(sl_u16 out, gs_i32 i, gs_i32 start, gs_i32 units) {
-    if (start < 0 || units < 0)
+    if (start < 0 || units < 0 || out.len <= 0)
         return 0;
-    if (units)
-        return i >= 0 && i < nbod ? copyUnits(out, noteText[i] + start, units) : 0;
-    const W *s = i == -1 ? menuTitle : i == -2 ? entry :
-                 i >= 0 && i < shownOpts ? opts[mapOpts[i]].text : L"";
+    const Option *o = units ? NULL : visibleOption(i);
+    const W *s = units ? noteLine(i) : i == -1 ? menuTitle : i == -2 ? entry : o ? o->text : L"";
     size_t n = wcslen(s);
-    return (size_t)start < n ? copyUnits(out, s + start, n - start) : 0;
+    if ((size_t)start >= n || (size_t)units > n - start)
+        return 0;
+    return copyUnits(out, s + start, units ? (size_t)units : n - start);
 }
 static void popupGrid(void) {
     findOptions();
