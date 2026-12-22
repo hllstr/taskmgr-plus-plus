@@ -139,7 +139,7 @@ static void writeStatus(void) {
     Footer_g data = {page, nv, pids, threadcount, nm, refreshMs, span, graphmode,
                      item ? (int)item->val[1] : -1, eventKind, eventLevel, eventHours, eventOffset,
                      hwOffset, hwVisible, hwCount, reportOffset, Ht, reportRows(), freeze, holdUntil != 0,
-                     detail >= 0, resident.valid && (!otherOpen || other.valid), mapOpen, otherOpen,
+                     detail >= 0, resident.valid && (!otherVisible() || other.valid), mapVisible(), otherVisible(),
                      reportMax() > 0};
     Words_g line = status_text(data, nativeText(metricval[7]));
     copy(statline, (W *)line.units_g.e);
@@ -201,7 +201,7 @@ static void paintGrid(void) {
                             hwCount, hwPlot, hwVisible, cpu_graph(), thermalColors, plan.button_g, now,
                             cpuZone >= 0 ? zonesACPI[cpuZone].current : -1, cpuZone >= 0, *query != 0,
                             highlights, heat, folds, reportOffset, reportRows(), selfScale, sampleTime / 1000,
-                            mapOpen, mapPrivate, otherOpen};
+                            mapVisible(), inspection.private_only_g, otherVisible()};
     nz = render_grid(Wd, Ht, (sl_u32){(gs_u32 *)back, Wd * Ht}, SLICE(Region, zones, N(zones)), state,
                      RECORDS, INTS(views, nv), (sl_u16){(gs_u16 *)arena, used}, INTS(widths, ncol),
                      KEYS(marks, nm), KEYS(collapsed, ncollapsed), DEPARTED, INTS(ngroup, N(ngroup)),

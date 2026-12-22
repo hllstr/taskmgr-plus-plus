@@ -313,8 +313,17 @@ static void coreChecks(void) {
         CHECK(!filtered.selected_g && filtered.refresh_g && shortQuery[0] == 'a' && !shortQuery[1]);
         CHECK(popup_choice(REDUCE_REVIEW, -1, 0, 0).tag == PopupChoice_g_Ignore_g_k);
         CHECK(popup_choice(TASK_REVIEW, 1, A_TASK_WAIT, 0).tag == PopupChoice_g_Task_g_k);
-        CHECK(inspect_view(STATISTICS, 16, false, true, false).map_g);
-        CHECK(!inspect_view(ABOUT, 16, false, false, false).resample_g);
+        Inspector_g summary = inspect_start();
+        ReportChange_g view = inspect_view(STATISTICS, 18, summary);
+        CHECK(view.view_g.mode_g.tag == ReportMode_g_Other_g_k && view.effect_g.tag == ReportEffect_g_Sample_g_k);
+        CHECK(inspect_view(STATISTICS, 17, view.view_g).effect_g.tag == ReportEffect_g_Ignore_g_k);
+        view = inspect_view(STATISTICS, 16, view.view_g);
+        CHECK(view.view_g.mode_g.tag == ReportMode_g_Map_g_k);
+        CHECK(inspect_view(ABOUT, 16, summary).effect_g.tag == ReportEffect_g_Ignore_g_k);
+        CHECK(report_work(STATISTICS, view.view_g, 2000, 500, false).tag == ReportWork_g_Retain_g_k);
+        CHECK(report_work(STATISTICS, summary, 2000, 500, false).tag == ReportWork_g_Capture_g_k);
+        CHECK(report_work(ABOUT, summary, 0, 0, true).tag == ReportWork_g_About_g_k);
+        CHECK(report_work(-1, summary, 0, 0, true).tag == ReportWork_g_Retain_g_k);
         gs_u32 cells[12] = {0};
         sl_u32 canvas = {cells + 1, 10};
         clear_cells(canvas, 5, -2, -1, 10, 4, 2);
@@ -467,6 +476,23 @@ static void coreChecks(void) {
     CHECK(order_modules((sl_ModuleBytes_g){modules, 3}, true) == 3 && modules[2].shareable_g == 8192);
     CHECK(!sample_report(1949, 1000, false, false, false) && sample_report(1950, 1000, false, false, false));
     CHECK(!sample_report(3000, 1000, false, true, false) && sample_report(3000, 1000, true, true, false));
+    {
+        U bases[] = {0x1000}, handles[] = {0x1000, 0x2000};
+        Ownership_g flags = region_flags(0x1000, 0x1000, KEYS(bases, 1), KEYS(handles, 2), false, false);
+        CHECK(flags.primary_g && !flags.secondary_g);
+        HeapBreakdown_g incomplete = {0};
+        HeapPage_g partial = {.busy_g = 128};
+        account_other(&incomplete, &partial, flags, 4096);
+        CHECK(incomplete.bytes_g.e[O_UNKNOWN] == 4096 && !incomplete.busy_g && incomplete.total_g == 4096);
+        flags = region_flags(0x2000, 0x1000, KEYS(bases, 1), KEYS(handles, 2), false, false);
+        CHECK(flags.secondary_g && !flags.primary_g);
+        BufferSpan_g edge = {0x1fff, 2}, sampler = {0x1000, 4096};
+        flags = page_flags(0x2000, 4096, sampler, SLICE(BufferSpan, &edge, 1), flags);
+        CHECK(!flags.sampler_g && flags.edge_g && flags.secondary_g);
+        BufferSpan_g top = {UINT64_MAX - 20, 40};
+        CHECK(page_flags(UINT64_MAX - 4095, 4096, top, SLICE(BufferSpan, NULL, 0), (Ownership_g){0}).sampler_g);
+        CHECK(!page_flags(0, 4096, top, SLICE(BufferSpan, NULL, 0), (Ownership_g){0}).sampler_g);
+    }
     HeapBreakdown_g totalsTest = {.walked_g = true, .canSum_g = true};
     HeapPage_g fragment = {.busy_g = 2000, .idle_g = 1000};
     account_other(&totalsTest, &fragment, (Ownership_g){0}, 4096);

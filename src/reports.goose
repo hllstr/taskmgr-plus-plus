@@ -233,12 +233,30 @@ export fn serialize_report(dst: u16[:], r: const ResidentBytes&, heap: const Hea
     true
 }
 
-struct Inspector { map: bool, other: bool, private_only: bool, resample: bool, reorder: bool }
-export fn inspect_view(page: i32, action: i32, map: bool, other: bool, private_only: bool) -> Inspector {
+enum ReportMode { Summary, Map, Other }
+enum ReportEffect { Ignore, Sample, Reorder }
+enum ReportWork { Retain, Capture, About }
+struct Inspector { mode: ReportMode, private_only: bool }
+struct ReportChange { view: Inspector, effect: ReportEffect }
+export fn inspect_start() -> Inspector { Inspector { ReportMode.Summary, false } }
+export fn inspect_view(page: i32, action: i32, current: Inspector) -> ReportChange {
     if page_at(page) == Page.Statistics {
-        if action == 16 { return Inspector { !map, false, private_only, true, false }; }
-        if action == 18 { return Inspector { false, !other, private_only, true, false }; }
-        if action == 17 && map { return Inspector { true, false, !private_only, false, true }; }
+        if action == 16 || action == 18 {
+            let target = if action == 16 { ReportMode.Map } else { ReportMode.Other };
+            let next = if current.mode == target { ReportMode.Summary } else { target };
+            return ReportChange { Inspector { next, current.private_only }, ReportEffect.Sample };
+        }
+        if action == 17 && current.mode == ReportMode.Map {
+            return ReportChange { Inspector { current.mode, !current.private_only }, ReportEffect.Reorder };
+        }
     }
-    Inspector { map, other, private_only, false, false }
+    ReportChange { current, ReportEffect.Ignore }
+}
+export fn report_work(page: i32, view: Inspector, tick: u64, last: u64, requested: bool) -> ReportWork {
+    match page_at(page) {
+        About => ReportWork.About,
+        Statistics => if sample_report(tick, last, requested, view.mode == ReportMode.Map,
+                                       view.mode == ReportMode.Other) { ReportWork.Capture } else { ReportWork.Retain },
+        _ => ReportWork.Retain
+    }
 }

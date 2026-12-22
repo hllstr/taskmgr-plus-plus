@@ -324,7 +324,7 @@ static void inputKey(int k) {
     bool hardware = page == 1 && detail >= 0;
     Navigation_g nav = {page, PAGE_COUNT, hardware ? hwVisible : pageRows(), cur,
                         hardware ? hwCount : onReport() ? reportRows() : nv, panel,
-                        detail >= 0, mini, task.watching, otherOpen, mapOpen, holdUntil != 0, *query != 0};
+                        detail >= 0, mini, task.watching, otherVisible(), mapVisible(), holdUntil != 0, *query != 0};
     dispatchInput(route_key(screenState(), k, ctrl, shift, nav, hitContext()), false);
 }
 #ifdef QA

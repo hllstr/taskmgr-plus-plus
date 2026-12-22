@@ -787,7 +787,7 @@ static int run_checks(void) {
             CHECK(hitAt(sw + 3, 22) == 18);
             inputKey('O');
             paintGrid();
-            CHECK(otherOpen && !mapOpen && other.valid);
+            CHECK(otherVisible() && !mapVisible() && other.valid);
             U otherSum = 0;
             each (g, O_COUNT) {
                 fprintf(report, "Group %d %ls %llu KiB\n", g, otherLabel[g], other.bytes[g] / 1024);
@@ -811,16 +811,16 @@ static int run_checks(void) {
             CHECK(frozen == sampleTime);
             inputKey(VK_F5);
             paintGrid();
-            CHECK(otherOpen && other.valid && !requestSample);
+            CHECK(otherVisible() && other.valid && !requestSample);
             inputKey(VK_ESCAPE);
             paintGrid();
-            CHECK(!otherOpen && !mapOpen);
+            CHECK(!otherVisible() && !mapVisible());
             hit(18, false);
             paintGrid();
-            CHECK(otherOpen && other.valid);
+            CHECK(otherVisible() && other.valid);
             hit(16, false);
             paintGrid();
-            CHECK(mapOpen && mapCount > 0 && mapCount <= N(memoryMap));
+            CHECK(mapVisible() && mapCount > 0 && mapCount <= N(memoryMap));
             snapshot("memory-map.bmp");
             U privateSum = 0, shareableSum = 0;
             bool sorted = true;
@@ -830,14 +830,14 @@ static int run_checks(void) {
                 if (k > 0 && compareMap(&memoryMap[k - 1], &memoryMap[k]) > 0)
                     sorted = false;
             }
-            CHECK(sorted && !mapPrivate);
+            CHECK(sorted && !inspection.private_only_g);
             CHECK(privateSum == resident.priv && shareableSum == resident.shareable);
             fprintf(report, "Map rows=%d private=%llu shareable=%llu total=%llu\n", mapCount, privateSum,
                     shareableSum, resident.total);
             U snap = sampleTime;
             inputKey('S');
             paintGrid();
-            CHECK(mapPrivate && sampleTime == snap);
+            CHECK(inspection.private_only_g && sampleTime == snap);
             inputKey(VK_END);
             paintGrid();
             CHECK(reportOffset == reportMax());
@@ -847,10 +847,10 @@ static int run_checks(void) {
             inputKey(VK_F5);
             CHECK(requestSample);
             paintGrid();
-            CHECK(!requestSample && resident.valid && mapOpen);
+            CHECK(!requestSample && resident.valid && mapVisible());
             inputKey(VK_ESCAPE);
             paintGrid();
-            CHECK(!mapOpen && page == STATISTICS);
+            CHECK(!mapVisible() && page == STATISTICS);
             U beforeMini = sampleTime;
             changeMini();
             paintGrid();
@@ -876,7 +876,7 @@ static int run_checks(void) {
             CHECK(page == ABOUT && wcsstr(selfText[36], APP_VERSION));
             inputKey(VK_RETURN);
             paintGrid();
-            CHECK(page == STATISTICS && !mapOpen);
+            CHECK(page == STATISTICS && !mapVisible());
             hit(12, false);
             bool statFound = false, aboutFound = false;
             each (k, no) {

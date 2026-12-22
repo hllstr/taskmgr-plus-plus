@@ -42,7 +42,6 @@ typedef struct {
     SYSTEMTIME stamp;
 } OtherReport;
 static OtherReport other;
-static bool otherOpen;
 ABI_SIZE(OtherPage, HeapPage);
 ABI_FIELD(OtherPage, HeapPage, addr);
 ABI_FIELD(OtherPage, HeapPage, busy);
@@ -58,24 +57,6 @@ ABI_FIELD(OtherReport, HeapBreakdown, stamp);
 _Static_assert(O_BUSY == 0 && O_MIXED == 1 && O_FREE == 2 && O_REGION == 3 &&
                O_EDGES == 4 && O_HEAPS == 5 && O_STACKS == 6 && O_MAPPED == 7 &&
                O_SAMPLE == 8 && O_UNKNOWN == 9, "statistics.goose heap categories");
-static bool touches(uintptr_t addr, const void *p, size_t bytes) {
-    uintptr_t b = (uintptr_t)p;
-    return p && bytes && (b > addr ? b - addr < sys.dwPageSize : addr - b < bytes);
-}
-static bool bufferEdge(uintptr_t a) {
-    size_t grid = (size_t)Wd * Ht * sizeof(Glyph);
-    if (touches(a, front, grid) || touches(a, back, grid) ||
-        touches(a, arena, (size_t)capacity * sizeof(W)))
-        return true;
-    if (rawOn)
-        each (i, 2)
-            each (k, R_SETS) {
-                RawTable *tab = &rawFrame[i].table[k];
-                if (touches(a, tab->rows, tab->capacity * sizeof(RawRow)))
-                    return true;
-            }
-    return false;
-}
 // Clip just the data length reported by HeapWalk to the selected resident pages.
 // Spans that overlap or arrive out of order suppress byte-level totals.
 static void attributeBlock(OtherPage *pages, int n, uintptr_t lo, DWORD length, bool busy) {
@@ -116,7 +97,7 @@ static void attributeBlock(OtherPage *pages, int n, uintptr_t lo, DWORD length, 
 #endif
 }
 typedef struct {
-    void *base[128];
+    U base[128];
     int n;
 } HeapRegions;
 static bool scanDefault(OtherPage *pages, int n, HeapRegions *regions) {
@@ -138,7 +119,7 @@ static bool scanDefault(OtherPage *pages, int n, HeapRegions *regions) {
         if (e.wFlags & PROCESS_HEAP_REGION) {
             if (regions->n == N(regions->base))
                 break;
-            regions->base[regions->n++] = e.lpData;
+            regions->base[regions->n++] = (uintptr_t)e.lpData;
         } else if (!(e.wFlags & PROCESS_HEAP_UNCOMMITTED_RANGE)) {
             attributeBlock(pages, n, (uintptr_t)e.lpData, e.cbData,
                            (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) != 0);
@@ -166,9 +147,28 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
     DWORD nheap = GetProcessHeaps(N(heaps), heaps);
     HANDLE primary = GetProcessHeap();
     HeapRegions ranges = {0};
+    U hints[N(heaps)];
+    // The return value may exceed the number of handles actually stored.
+    nheap = min(nheap, (DWORD)N(heaps));
+    for (DWORD i = 0; i < nheap; ++i)
+        hints[i] = (uintptr_t)heaps[i];
+    size_t grid = (size_t)Wd * Ht * sizeof(Glyph);
+    BufferSpan_g sampler = {(uintptr_t)buffer, bufferSize};
+    BufferSpan_g edges[3 + N(rawFrame) * R_SETS] = {
+        {(uintptr_t)front, grid}, {(uintptr_t)back, grid}, {(uintptr_t)arena, (size_t)capacity * sizeof(W)}};
+    int countEdges = 3;
+    if (rawOn)
+        each (i, N(rawFrame))
+            each (k, R_SETS) {
+                RawTable *t = &rawFrame[i].table[k];
+                edges[countEdges++] = (BufferSpan_g){(uintptr_t)t->rows, t->capacity * sizeof(RawRow)};
+            }
 #ifdef HEAP_DIAG
-    each (i, n)
-        pages[i].skip = touches(pages[i].addr, buffer, bufferSize) || bufferEdge(pages[i].addr);
+    each (i, n) {
+        Ownership_g flags = page_flags(pages[i].addr, sys.dwPageSize, sampler,
+                                       SLICE(BufferSpan, edges, countEdges), (Ownership_g){0});
+        pages[i].skip = flags.sampler_g || flags.edge_g;
+    }
     labBeginMeasure();
 #endif
     other.walked = scanDefault(pages, n, &ranges);
@@ -177,29 +177,18 @@ static void inspectOther(OtherPage *pages, int n, const void *buffer, DWORD buff
         ranges.n = 0;
     other.regions = ranges.n;
     MEMORY_BASIC_INFORMATION m = {0};
-    bool inRegion = false, secondary = false, stack = false;
+    Ownership_g region = {0};
     each (i, n) {
         OtherPage *p = pages + i;
         uintptr_t a = p->addr;
         if (!m.RegionSize || a - (uintptr_t)m.BaseAddress >= m.RegionSize) {
             if (VirtualQuery((const void *)a, &m, sizeof(m)) != sizeof(m))
                 m = (MEMORY_BASIC_INFORMATION){0};
-            inRegion = false;
-            secondary = false;
-            stack = guardedRange(&m);
-            if (m.Type == MEM_PRIVATE && m.State == MEM_COMMIT && m.AllocationBase) {
-                each (j, ranges.n)
-                    if (ranges.base[j] == m.AllocationBase)
-                        inRegion = true;
-                // Heap handles are opaque. Use only a numerical match as a
-                // hint, never invoke heap functions on someone else's heap.
-                for (DWORD j = 0; j < min(nheap, (DWORD)N(heaps)); j++)
-                    if (heaps[j] != primary && heaps[j] == m.AllocationBase)
-                        secondary = true;
-            }
+            U base = m.Type == MEM_PRIVATE && m.State == MEM_COMMIT ? (uintptr_t)m.AllocationBase : 0;
+            region = region_flags(base, (uintptr_t)primary, KEYS(ranges.base, ranges.n), KEYS(hints, nheap),
+                                  guardedRange(&m), m.Type == MEM_MAPPED);
         }
-        Ownership_g flags = {touches(a, buffer, bufferSize), bufferEdge(a), inRegion,
-                             secondary, stack, m.Type == MEM_MAPPED};
+        Ownership_g flags = page_flags(a, sys.dwPageSize, sampler, SLICE(BufferSpan, edges, countEdges), region);
         account_other((HeapBreakdown_g *)&other, (HeapPage_g *)p, flags, sys.dwPageSize);
     }
     other.valid = true;

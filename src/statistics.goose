@@ -55,15 +55,59 @@ struct Ownership { sampler: bool, edge: bool, primary: bool, secondary: bool, st
 export fn order_heap_pages(pages: HeapPage[:]) {
     sort(pages) { a, b => a.addr < b.addr };
 }
-// Only called after HeapUnlock. A failed walk cannot supply partial byte
-// totals. Unknown and overlapping pages remain visible in the page totals.
+struct BufferSpan { base: u64, bytes: u64, owner: u8 }
+fn intersects(address: u64, size: u32, span: BufferSpan) -> bool {
+    if span.base == 0 || span.bytes == 0 || size == 0 { return false; }
+    if span.base > address { span.base - address < size } else { address - span.base < span.bytes }
+}
+export fn page_flags(address: u64, size: u32, sampler: BufferSpan,
+                     edges: const BufferSpan[:], region: Ownership) -> Ownership {
+    var flags = region;
+    flags.sampler = intersects(address, size, sampler);
+    for span in edges {
+        if intersects(address, size, span) { flags.edge = true; break; }
+    }
+    flags
+}
+// Heap handles are opaque. An address match is only a hint for a committed
+// private region. Nothing here can dereference a handle or an address.
+export fn region_flags(base: u64, primary: u64, regions: const u64[:], heaps: const u64[:],
+                       stack: bool, mapped: bool) -> Ownership {
+    var flags = Ownership { false, false, false, false, stack, mapped };
+    if base != 0 {
+        for address in regions { if address == base { flags.primary = true; break; } }
+        for hint in heaps { if hint != primary && hint == base { flags.secondary = true; break; } }
+    }
+    flags
+}
+enum HeapClass { Busy, Mixed, Free, Region, Edge, Secondary, Stack, Mapped, Sampler, Unknown }
+fn classify_heap(page: const HeapPage&, flags: Ownership, walked: bool) -> HeapClass {
+    if flags.sampler { return HeapClass.Sampler; }
+    if flags.edge { return HeapClass.Edge; }
+    if walked {
+        if page.busy != 0 { return if page.idle != 0 { HeapClass.Mixed } else { HeapClass.Busy }; }
+        if page.idle != 0 { return HeapClass.Free; }
+        if flags.primary { return HeapClass.Region; }
+    }
+    if flags.secondary { return HeapClass.Secondary; }
+    if flags.stack { return HeapClass.Stack; }
+    if flags.mapped { return HeapClass.Mapped; }
+    HeapClass.Unknown
+}
+fn heap_slot(kind: HeapClass) -> i32 {
+    match kind {
+        Busy => 0, Mixed => 1, Free => 2, Region => 3, Edge => 4, Secondary => 5,
+        Stack => 6, Mapped => 7, Sampler => 8, Unknown => 9
+    }
+}
+// Called after HeapUnlock. Ignore partial walks and count each page once.
 export fn account_other(out: HeapBreakdown&, page: const HeapPage&, flags: Ownership, size: u32) {
-    var group = 9;
-    if flags.sampler { group = 8; }
-    else if flags.edge { group = 4; }
-    else if out.walked && (flags.primary || page.busy != 0 || page.idle != 0) {
-        group = if page.busy != 0 { if page.idle != 0 { 1 } else { 0 } }
-                else if page.idle != 0 { 2 } else { 3 };
+    let kind = classify_heap(page, flags, out.walked);
+    let primary = match kind {
+        Busy, Mixed, Free, Region => true,
+        Edge, Secondary, Stack, Mapped, Sampler, Unknown => false
+    };
+    if primary {
         out.defaultBytes += size;
         if page.overlap || (page.busy as u64) + page.idle > size { out.canSum = false; }
         else {
@@ -71,16 +115,13 @@ export fn account_other(out: HeapBreakdown&, page: const HeapPage&, flags: Owner
             out.idle += page.idle;
             for k in page.bySize.len { out.bySize[k] += page.bySize[k]; }
         }
-    } else if flags.secondary { group = 5; }
-    else if flags.stack { group = 6; }
-    else if flags.mapped { group = 7; }
-    out.bytes[group] += size;
+    }
+    out.bytes[heap_slot(kind)] += size;
     out.total += size;
 }
 
 // Numeric ranges carry no dereferenceable pointers. Whole pages alone are
 // attributable. The host queries the region type for unresolved pages.
-struct BufferSpan { base: u64, bytes: u64, owner: u8 }
 export fn classify_pages(pages: PageOwner[:], addresses: const u64[:], spans: const BufferSpan[:],
                          page_size: u32, stack_lo: u64, stack_hi: u64, include_shared: bool) {
     assert(addresses.len == pages.len && page_size != 0);

@@ -46,7 +46,9 @@ ABI_FIELD(MapEntry, ModuleBytes, name);
 static MapEntry memoryMap[192];
 _Static_assert(N(memoryMap) <= 256, "PageOwner index width");
 static int mapCount;
-static bool mapOpen, mapPrivate;
+static Inspector_g inspection;
+static bool mapVisible(void) { return inspection.mode_g.tag == ReportMode_g_Map_g_k; }
+static bool otherVisible(void) { return inspection.mode_g.tag == ReportMode_g_Other_g_k; }
 static int mapSlot(HMODULE base) {
     for (int i = MEM_CLASSES; i < mapCount; i++)
         if (memoryMap[i].base == base)
@@ -65,13 +67,15 @@ static int mapSlot(HMODULE base) {
     return i;
 }
 uint8_t module_before(sl_u16 a, sl_u16 b) {
-    return _wcsicmp((const W *)a.data, (const W *)b.data) < 0;
+    size_t common = min(a.len, b.len);
+    int cmp = common ? _wcsnicmp((const W *)a.data, (const W *)b.data, common) : 0;
+    return cmp ? cmp < 0 : a.len < b.len;
 }
 #ifdef QA
 // Independent reference ordering for the verifier.
 static int compareMap(const void *a, const void *b) {
     const MapEntry *x = a, *y = b;
-    U first = x->priv + (mapPrivate ? 0 : x->shareable), second = y->priv + (mapPrivate ? 0 : y->shareable);
+    U first = x->priv + (inspection.private_only_g ? 0 : x->shareable), second = y->priv + (inspection.private_only_g ? 0 : y->shareable);
     if (first != second)
         return first > second ? -1 : 1;
     return _wcsicmp(x->name, y->name);
@@ -88,7 +92,7 @@ static void prepareMap(void) {
     copy(memoryMap[MEM_OTHER].name, L"Heap, mappings & other");
 }
 static void finishMap(void) {
-    mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), mapPrivate);
+    mapCount = order_modules(SLICE(ModuleBytes, memoryMap, mapCount), inspection.private_only_g);
 }
 
 
@@ -96,13 +100,12 @@ static int reportOffset;
 static bool requestSample;
 #include "other.h"
 static void enterReport(void) {
-    otherOpen = false;
+    inspection = inspect_start();
     reportOffset = 0;
-    mapOpen = mapPrivate = false;
     requestSample = true;
 }
 static int reportRows(void) {
-    return report_rows(page == STATISTICS, mapOpen, otherOpen, mapCount);
+    return report_rows(page == STATISTICS, mapVisible(), otherVisible(), mapCount);
 }
 static int reportMax(void) {
     return report_offset(reportRows(), Ht, 0, INT_MAX);
@@ -158,7 +161,7 @@ static int regionOwner(PageClassifier *c, uintptr_t addr) {
         return MEM_OTHER;
     int owner =
         m.Type == MEM_IMAGE ? (m.AllocationBase == c->image ? MEM_GLOBALS : MEM_MODULES) : MEM_OTHER;
-    if (mapOpen && owner == MEM_MODULES)
+    if (mapVisible() && owner == MEM_MODULES)
         owner = mapSlot((HMODULE)m.AllocationBase);
     uintptr_t base = (uintptr_t)m.BaseAddress;
     c->cache[c->cursor++ % N(c->cache)] = (PageRegion){base, base + m.RegionSize, owner};
@@ -166,9 +169,9 @@ static int regionOwner(PageClassifier *c, uintptr_t addr) {
 }
 static bool residentSnapshot(Resident *out) {
     *out = (Resident){0};
-    if (otherOpen)
+    if (otherVisible())
         other = (OtherReport){0};
-    if (mapOpen)
+    if (mapVisible())
         prepareMap();
     DWORD size = 32768;
     HANDLE h = GetCurrentProcess();
@@ -192,10 +195,10 @@ static bool residentSnapshot(Resident *out) {
         // Allocate scratch after the snapshot so this pass cannot count
         // its own analysis buffer. Release it before any display formatting.
         size_t privateCount = 0;
-        if (otherOpen)
+        if (otherVisible())
             for (ULONG_PTR i = 0; i < ws->NumberOfEntries; i++)
                 privateCount += !ws->WorkingSetInfo[i].Shared;
-        OtherPage *detailPages = otherOpen ? VirtualAlloc(NULL, max(privateCount, 1) * sizeof(OtherPage),
+        OtherPage *detailPages = otherVisible() ? VirtualAlloc(NULL, max(privateCount, 1) * sizeof(OtherPage),
                                                           MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
                                            : NULL;
         int numOther = 0;
@@ -213,14 +216,14 @@ static bool residentSnapshot(Resident *out) {
             batch[filled++] = (PageOwner_g){MEM_OTHER, p.Shared != 0};
             if (filled == N(batch) || i + 1 == ws->NumberOfEntries) {
                 classify_pages(SLICE(PageOwner, batch, filled), KEYS(addresses, filled),
-                               SLICE(BufferSpan, spans, spanCount), sys.dwPageSize, c.stackLo, c.stackHi, mapOpen);
+                               SLICE(BufferSpan, spans, spanCount), sys.dwPageSize, c.stackLo, c.stackHi, mapVisible());
                 each (j, filled) {
                     if (batch[j].index_g == 255)
                         batch[j].index_g = (uint8_t)regionOwner(&c, addresses[j]);
-                    if (detailPages && !batch[j].shared_g && batch[j].index_g == MEM_OTHER)
+                    if (detailPages && (size_t)numOther < privateCount && !batch[j].shared_g && batch[j].index_g == MEM_OTHER)
                         detailPages[numOther++].addr = addresses[j];
                 }
-                count_pages((ResidentBytes_g *)out, SLICE(ModuleBytes, memoryMap, mapOpen ? mapCount : 0),
+                count_pages((ResidentBytes_g *)out, SLICE(ModuleBytes, memoryMap, mapVisible() ? mapCount : 0),
                             SLICE(PageOwner, batch, filled), sys.dwPageSize);
                 filled = 0;
             }
@@ -267,12 +270,12 @@ static void statisticsSample(U t) {
     bool haveMem = GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS *)&m, sizeof(m));
     U second = t / 1000;
     residentSnapshot(&resident);
-    if (mapOpen)
+    if (mapVisible())
         finishMap();
-    if (otherOpen)
+    if (otherVisible())
         describeOther();
     SYSTEMTIME clock = {0};
-    if (mapOpen)
+    if (mapVisible())
         GetLocalTime(&clock);
     DWORD handles = 0;
     bool counted = GetProcessHandleCount(h, &handles) != 0;
@@ -281,21 +284,21 @@ static void statisticsSample(U t) {
                          p ? p->read : -1, p ? p->write : -1, p ? p->threads : 0, handles,
                          GetGuiResources(h, GR_GDIOBJECTS), GetGuiResources(h, GR_USEROBJECTS),
                          clock.wHour * 3600 + clock.wMinute * 60 + clock.wSecond,
-                         mapOpen, haveMem, p != NULL, counted};
+                         mapVisible(), haveMem, p != NULL, counted};
     W up[48];
     lifetime(up, N(up), (t - firstStart) / 1000);
     selfScale = resident_report((ResidentBytes_g *)&resident, data, nativeText(up));
 }
 static void updateReport(void) {
-    if (page == STATISTICS) {
-        U t = GetTickCount64();
-        if (sample_report(t, sampleTime, requestSample, mapOpen, otherOpen))
-            statisticsSample(t);
-        reportOffset = min(reportOffset, reportMax());
+    U t = GetTickCount64();
+    ReportWork_g work = report_work(page, inspection, t, sampleTime, requestSample);
+    if (work.tag == ReportWork_g_Capture_g_k) {
+        statisticsSample(t);
         requestSample = false;
-        return;
     }
-    reportOffset = min(reportOffset, reportMax());
+    reportOffset = report_offset(reportRows(), Ht, reportOffset, 0);
+    if (work.tag != ReportWork_g_About_g_k)
+        return;
     AboutInfo_g about = {Wd, Ht, dpi, fontSize, refreshMs, span, graphmode, GetCurrentProcessId(), count,
                          nativeInventory, v2Active, rawLocal, rawOn, q != NULL, pdReady, ownedSession != 0, adaptive};
     about_report(about, nativeText(APP_VERSION), nativeText(APP_DEVELOPER), nativeText(osBuild),
@@ -304,15 +307,14 @@ static void updateReport(void) {
 
 
 static void inspectView(int command) {
-    Inspector_g view = inspect_view(page, command, mapOpen, otherOpen, mapPrivate);
-    if (!view.resample_g && !view.reorder_g)
+    ReportChange_g change = inspect_view(page, command, inspection);
+    if (change.effect_g.tag == ReportEffect_g_Ignore_g_k)
         return;
-    mapOpen = view.map_g;
-    otherOpen = view.other_g;
-    mapPrivate = view.private_only_g;
-    if (view.reorder_g)
+    inspection = change.view_g;
+    if (change.effect_g.tag == ReportEffect_g_Reorder_g_k)
         finishMap();
-    requestSample |= view.resample_g;
+    if (change.effect_g.tag == ReportEffect_g_Sample_g_k)
+        requestSample = true;
     reportOffset = 0;
     changed = true;
 }
@@ -326,7 +328,7 @@ static void sortMap(void) {
     inspectView(17);
 }
 static void copyReport(void) {
-    size_t limit = 2400 + (mapOpen ? (size_t)mapCount * 120 : 0);
+    size_t limit = 2400 + (mapVisible() ? (size_t)mapCount * 120 : 0);
     W *list = calloc(limit, sizeof(*list));
     if (!list) {
         toast(L"Not enough memory to copy");
@@ -334,9 +336,9 @@ static void copyReport(void) {
     }
     if (serialize_report((sl_u16){(gs_u16 *)list, limit}, (ResidentBytes_g *)&resident,
                          (HeapBreakdown_g *)&other, SLICE(ModuleBytes, memoryMap, mapCount),
-                         nativeText(APP_VERSION), page == ABOUT, otherOpen, mapOpen))
+                         nativeText(APP_VERSION), page == ABOUT, otherVisible(), mapVisible()))
         clip(list);
     else
-        toast(otherOpen ? L"Snapshot unavailable. Press F5 to retry." : L"Sample unavailable. Press F5 to retry.");
+        toast(otherVisible() ? L"Snapshot unavailable. Press F5 to retry." : L"Sample unavailable. Press F5 to retry.");
     free(list);
 }
