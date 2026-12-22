@@ -251,7 +251,15 @@ static void coreChecks(void) {
         CHECK(route_hit(screen, 1010, input).route_g.tag == Route_g_Ignore_g_k);
         input.popup_g = true;
         CHECK(route_hit(screen, 73, input).route_g.tag == Route_g_Dismiss_g_k);
-        CHECK(route_hit(screen, 30009, input).value_g == 9);
+        Route_g pick = route_hit(screen, 30009, input).route_g;
+        CHECK(pick.tag == Route_g_Pick_g_k && pick.u.v_Pick_g.index_g == 9);
+        input.popup_g = false;
+        CHECK(route_hit(screen, 49, input).route_g.tag == Route_g_Overview_g_k);
+        Navigation_g nav = {.pages_g = PAGE_COUNT};
+        Route_g close = route_key(screen, VK_F9, false, false, nav, input).route_g;
+        CHECK(close.tag == Route_g_End_g_k && close.u.v_End_g.mode_g.tag == EndMode_g_RequestClose_g_k);
+        Route_g force = route_key(screen, VK_F9, false, true, nav, input).route_g;
+        CHECK(force.tag == Route_g_End_g_k && force.u.v_End_g.mode_g.tag == EndMode_g_RequestForce_g_k);
         CHECK(!switch_page(screen, -1, PAGE_COUNT).valid_g);
         CHECK(switch_page(screen, 9, PAGE_COUNT).state_g.descending_g);
         CHECK(switch_page(screen, ABOUT, PAGE_COUNT).report_g);

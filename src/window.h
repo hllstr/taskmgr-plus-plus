@@ -140,19 +140,18 @@ static HitContext_g hitContext(void) {
 }
 static void dispatchInput(Dispatch_g d, bool twice) {
     changed = true;
-    int v = d.value_g;
     applyScreen(d.state_g);
     switch (d.route_g.tag) {
     case Route_g_Ignore_g_k: return;
     case Route_g_Theme_g_k: setOption(0); return;
-    case Route_g_Zoom_g_k: zoomFont(v); return;
+    case Route_g_Zoom_g_k: zoomFont(d.route_g.u.v_Zoom_g.step_g); return;
     case Route_g_StopWaiting_g_k: releaseTask(); return;
     case Route_g_Release_g_k: releaseHold(); return;
     case Route_g_ClearSearch_g_k: query[0] = 0; clearExits(); return;
     case Route_g_Menu_g_k: menuOpen(MENU, -1, -1); return;
-    case Route_g_ReportScroll_g_k: reportScroll(v); return;
+    case Route_g_ReportScroll_g_k: reportScroll(d.route_g.u.v_ReportScroll_g.delta_g); return;
     case Route_g_Panel_g_k:
-        if (v) hwOffset = 0;
+        if (d.route_g.u.v_Panel_g.reset_scroll_g) hwOffset = 0;
         metricsUI();
         return;
     case Route_g_Reveal_g_k: reveal(); return;
@@ -163,12 +162,12 @@ static void dispatchInput(Dispatch_g d, bool twice) {
         if (!r) { reveal(); return; }
         targetKey = r->key;
         if (d.route_g.tag == Route_g_End_g_k)
-            endSelection(v != 0);
+            endSelection(d.route_g.u.v_End_g.mode_g.tag == EndMode_g_RequestForce_g_k);
         else if (d.route_g.tag == Route_g_Mark_g_k && r->child >= 0)
             action(A_MARK);
         return;
     }
-    case Route_g_Pick_g_k: choice = v; choose(); return;
+    case Route_g_Pick_g_k: choice = d.route_g.u.v_Pick_g.index_g; choose(); return;
     case Route_g_Dismiss_g_k: clearPopup(); return;
     case Route_g_Minimize_g_k: ShowWindow(win, SW_MINIMIZE); return;
     case Route_g_Maximize_g_k:
@@ -177,17 +176,17 @@ static void dispatchInput(Dispatch_g d, bool twice) {
         ShowWindow(win, IsZoomed(win) ? SW_RESTORE : SW_MAXIMIZE);
         return;
     case Route_g_Close_g_k: PostMessageW(win, WM_CLOSE, 0, 0); return;
-    case Route_g_Command_g_k: action(v); return;
+    case Route_g_Command_g_k: action(d.route_g.u.v_Command_g.id_g); return;
     case Route_g_Licenses_g_k: showLicenses(); return;
     case Route_g_Map_g_k: toggleMap(); return;
     case Route_g_Other_g_k: toggleOther(); return;
     case Route_g_SortMap_g_k: sortMap(); return;
     case Route_g_Refresh_g_k:
-        if (v == 1)
+        if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Hardware_g_k)
             nextGpuTemp = 0;
         if (page == 1 && detail >= 0)
             nextInfo[detail] = 0;
-        if (v == 2)
+        if (d.route_g.u.v_Refresh_g.scope_g.tag == RefreshScope_g_Report_g_k)
             requestSample = true;
         return;
     case Route_g_CopyReport_g_k: copyReport(); return;
@@ -202,19 +201,20 @@ static void dispatchInput(Dispatch_g d, bool twice) {
         startPopup(SEARCH, L"Search    /    Text or PID", -1, -1);
         copy(entry, query);
         return;
-    case Route_g_HardwareThumb_g_k: hwScrollTo(v); return;
-    case Route_g_HardwareScroll_g_k: hwScroll(v); return;
+    case Route_g_HardwareThumb_g_k: hwScrollTo(d.route_g.u.v_HardwareThumb_g.pointer_y_g); return;
+    case Route_g_HardwareScroll_g_k: hwScroll(d.route_g.u.v_HardwareScroll_g.delta_g); return;
     case Route_g_Help_g_k: help(); return;
-    case Route_g_Page_g_k: pageTo(v); return;
+    case Route_g_Page_g_k: pageTo(d.route_g.u.v_Page_g.index_g); return;
+    case Route_g_Overview_g_k:
     case Route_g_Tile_g_k:
         if (mini)
             changeMini();
         if (page != 1)
             pageTo(1);
         hwOffset = 0;
-        detail = v;
-        if (v >= 0)
-            panel = v;
+        detail = d.route_g.tag == Route_g_Overview_g_k ? -1 : d.route_g.u.v_Tile_g.panel_g;
+        if (detail >= 0)
+            panel = detail;
         metricsUI();
         return;
     case Route_g_Sort_g_k:
@@ -224,7 +224,7 @@ static void dispatchInput(Dispatch_g d, bool twice) {
             buildRows();
         return;
     case Route_g_Row_g_k: {
-        int prev = v;
+        int prev = d.route_g.u.v_Row_g.previous_g;
         Row *r = selected();
         reveal();
         RowClick_g click = click_row(page, viewRow(cur), r && r->child < 0,
