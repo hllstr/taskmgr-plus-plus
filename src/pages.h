@@ -30,7 +30,7 @@ uint8_t contains_text(gs_i32 offset) {
 }
 #ifdef QA
 static int pulseOf(Process *p) {
-    return pulse(highlights, now, p->arrivedUntil, p->burstUntil);
+    return pulse(prefs.highlights_g, now, p->arrivedUntil, p->burstUntil);
 }
 #endif
 // UTF-16 storage and formatting primitives. Returned offsets remain valid
@@ -74,7 +74,7 @@ static void processData(PagePlan_g plan) {
     process_rows(SAMPLES, SLICE(Record, rows, count), SLICE(Traffic, rates, ownedSession ? count : 0),
                  plan.details_g, wallClock);
     nrows = assemble(SAMPLES, SLICE(Record, rows, bound), KEYS(pins, np), KEYS(collapsed, ncollapsed),
-                     INTS(ngroup, N(ngroup)), now, highlights, plan.grouped_g, wideSpan(query), ncol);
+                     INTS(ngroup, N(ngroup)), now, prefs.highlights_g, plan.grouped_g, wideSpan(query), ncol);
 }
 // Read only known Win10 startup status records. Do not create/replace Run
 // commands. An unknown format is delegated to the Windows Settings UI.
@@ -289,9 +289,6 @@ gs_i32 system_name_units(gs_i32 index, sl_u16 out) {
     return n;
 }
 
-static Preferences_g currentPreferences(void) {
-    return (Preferences_g){graphmode, span, fontSize, heat, autoFreeze, highlights, adaptive};
-}
 
 Words_g system_value(gs_i32 index) {
     switch (index) {
@@ -350,7 +347,7 @@ static void tabdata(void) {
                     cpuZone >= 0 ? zonesACPI[cpuZone].current : -1);
         break;
     case Source_g_Events_g_k: events(); break;
-    case Source_g_Settings_g_k: nrows = settings_rows(SLICE(Record, rows, rowsHigh), currentPreferences(), faceIndex == 0, ownedSession); break;
+    case Source_g_Settings_g_k: nrows = settings_rows(SLICE(Record, rows, rowsHigh), prefs, faceIndex == 0, ownedSession); break;
     default: break;
     }
     if (plan.filter_g)
@@ -369,7 +366,7 @@ static void captureOrder(void) {
     snapshot_order(RECORDS, INTS(views, nv), DEPARTED, KEYS(frozenKeys, nv));
 }
 static void interact(U t) {
-    changed |= update_hold(&desk, t, autoFreeze, hidden || mini, RECORDS, INTS(views, nv), DEPARTED,
+    changed |= update_hold(&desk, t, prefs.freeze_g, hidden || mini, RECORDS, INTS(views, nv), DEPARTED,
                            KEYS(frozenKeys, N(frozenKeys)), &frozenN);
 }
 static void retireOldRows(void) {
@@ -378,7 +375,7 @@ static void retireOldRows(void) {
 }
 static void rebuildView(void) {
     nv = refresh_table(&desk, RECORDS, INTS(views, N(views)), DEPARTED, KEYS(frozenKeys, frozenN),
-                       SAMPLES, now, Ht, folds, *query != 0, highlights);
+                       SAMPLES, now, Ht, folds, *query != 0, prefs.highlights_g);
     changed = true;
 }
 static void buildRows(void) {
@@ -405,7 +402,7 @@ static void buildRows(void) {
 // Between discovery ticks, refresh only the CPU column. Leave cached names,
 // memory strings, GPU engine labels and the name-sorted index untouched.
 static void refreshProcessTimes(void) {
-    refresh_cpu(SAMPLES, RECORDS, now, highlights);
+    refresh_cpu(SAMPLES, RECORDS, now, prefs.highlights_g);
     if (desk.column_g == 2 || desk.reorder_g)
         rebuildView();
 }

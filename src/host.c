@@ -63,12 +63,13 @@ static int faceIndex;
 static int cw = 9, ch = 21, dpi = 96, Wd, Ht, sw = 18, pxw, pxh;
 // The host holds one complete screen value across message dispatches.
 static Screen_g desk = {.detail_g = -1, .first_g = 1, .refresh_g = true, .reorder_g = true};
-static bool mini, hidden, heat = true, ready, dragscroll, changed, quitting;
+static bool mini, hidden, ready, dragscroll, changed, quitting;
 static RECT normalRect;
-static int folds, hot, pressed, scrollrem, graphmode, span = 60, fontSize = 14;
+static int folds, hot, pressed, scrollrem;
+static Preferences_g prefs = {0, 60, 14, true, true, true, true};
 static W exe[MAX_PATH * 2], folder[MAX_PATH * 2], cfg[640], theme[640], notice[500], query[192];
 static U now, noticeEnd, firstStart, lastInput;
-static bool autoFreeze = true, highlights = true, adaptive = true, background = false;
+static bool background;
 static int refreshMs = 250;
 static int counters[8];
 static W metricval[8][80], summary[8][144], statline[400], emptymessage[320];

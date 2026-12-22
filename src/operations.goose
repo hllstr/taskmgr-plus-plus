@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import pages;
+import model;
+import session;
 import commands;
 import actions;
 import details;
@@ -175,4 +177,41 @@ export fn poll_service(tick: u64, deadline: u64, stopped: bool, pending: bool) -
 }
 export fn service_wakeup(tick: u64, wait: u32, active: bool, next: u64) -> u32 {
     earlier(tick, wait, active, next) as u32
+}
+
+// Match the exact item from the confirmation, even after a table refresh.
+fn equal_field(arena: const u16[:], offset: i32, value: const u16[:]) -> bool {
+    if offset < 1 || offset >= arena.len || value.len >= arena.len - offset { return false; }
+    for ch, i in value { if ch != arena[offset + i] { return false; } }
+    arena[offset + value.len] == 0
+}
+enum StartupChange { Stale, Enable, Disable }
+export fn startup_change(page: i32, rows: const Record[:], arena: const u16[:], scope: i32,
+                         state: i32, name: const u16[:], command: const u16[:]) -> StartupChange {
+    if page_at(page) != Page.Startup || name.len == 0 || (state != 1 && state != -1) {
+        return StartupChange.Stale;
+    }
+    for r in rows {
+        if r.ref == scope && r.val[1] == state && equal_field(arena, r.text[0], name) &&
+           equal_field(arena, r.text[3], command) {
+            return if state == 1 { StartupChange.Disable } else { StartupChange.Enable };
+        }
+    }
+    StartupChange.Stale
+}
+struct RestartWindow { next: u64, deadline: u64 }
+export fn service_window(tick: u64) -> RestartWindow { RestartWindow { tick, tick + 5000 } }
+enum Feedback { Sent, OfferAdmin, Protected, Failure }
+export fn action_feedback(failed: bool, denied: bool, admin: bool) -> Feedback {
+    if denied { return if admin { Feedback.Protected } else { Feedback.OfferAdmin }; }
+    if failed { Feedback.Failure } else { Feedback.Sent }
+}
+export fn select_command(s: Screen&, op: Operation, keys: u64[:], count: i32, key: u64) -> i32 {
+    match op {
+        Pin => { release_hold(s); s.refresh = true; },
+        Expand => { unlock_order(s); s.refresh = true; },
+        Mark => {},
+        _ => { return count; }
+    }
+    toggle_key(keys, count, key)
 }

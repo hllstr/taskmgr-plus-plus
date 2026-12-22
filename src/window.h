@@ -25,7 +25,7 @@ static void config(bool write) {
         }
         bool ok = WritePrivateProfileStringW(L"Appearance", L"Theme", iniName, tmp);
         ok &= WritePrivateProfileStringW(L"Appearance", L"Typeface", faces[faceIndex], tmp);
-        ok &= save_settings((sl_u16){(gs_u16 *)tmp, wcslen(tmp) + 1}, currentPreferences());
+        ok &= save_settings((sl_u16){(gs_u16 *)tmp, wcslen(tmp) + 1}, prefs);
         WritePrivateProfileStringW(NULL, NULL, NULL, tmp);
         if (ok && MoveFileExW(tmp, cfg, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             toast(L"Settings saved.");
@@ -40,7 +40,7 @@ static void config(bool write) {
     each (i, N(faces))
         if (!_wcsicmp(faces[i], chosen))
             faceIndex = i;
-    applyPreferences(load_settings());
+    prefs = load_settings();
     colors();
 }
 static void syncLayout(void) {
@@ -329,14 +329,14 @@ static void inputKey(int k) {
 }
 #ifdef QA
 static int cadence(U t) {
-    return update_mode(t, lastInput, adaptive, hidden, background);
+    return update_mode(t, lastInput, prefs.adaptive_g, hidden, background);
 }
 #endif
 #if !defined(BENCH) && !defined(QA) && !defined(HEAP_DIAG)
 static DWORD waitForWork(U t) {
     DWORD delay = next_wakeup(t, next_delay(t), task.watching, task.next, overlay == REDUCE_RUNNING,
                               reduction.next, desk.hold_g, pressed || overlay || dragscroll);
-    return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.next);
+    return service_wakeup(t, delay, serviceJob.handle != NULL, serviceJob.timer.next_g);
 }
 #endif
 static void housekeeping(void) {
@@ -350,7 +350,7 @@ static void housekeeping(void) {
     changed |= expire_hold(&desk, now, overlay || pressed || dragscroll);
     if (process_table(desk.page_g))
         retireOldRows();
-    Activity_g activity = {now, lastInput, firstStart, desk.page_g, adaptive, hidden, background, q || pdReady,
+    Activity_g activity = {now, lastInput, firstStart, desk.page_g, prefs.adaptive_g, hidden, background, q || pdReady,
                            desk.refresh_g, query[0] != 0, nrows >= count, desk.reorder_g};
     Frame_g frame = frame_plan(activity);
     refreshMs = frame.interval_g;

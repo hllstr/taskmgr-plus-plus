@@ -60,7 +60,7 @@ static void colors(void) {
     changed = true;
 }
 static HFONT loadFace(const W *name, int weight) {
-    return CreateFontW(-MulDiv(fontSize, dpi, 96), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+    return CreateFontW(-MulDiv(prefs.font_g, dpi, 96), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN,
                        name);
 }
@@ -104,7 +104,7 @@ static void setFont(void) {
     GetTextFaceW(dc, N(resolvedFace), resolvedFace);
     cw = max(6, tm.tmAveCharWidth);
     fontHeight = tm.tmHeight;
-    ch = max(fontHeight + MulDiv(2, dpi, 96), MulDiv(fontSize + 6, dpi, 96));
+    ch = max(fontHeight + MulDiv(2, dpi, 96), MulDiv(prefs.font_g + 6, dpi, 96));
     SelectObject(dc, old);
     ReleaseDC(win, dc);
 }
@@ -122,11 +122,11 @@ static void nextFont(void) {
     faceIndex = next;
     setFont();
     syncLayout();
-    toast(L"Font  /  %ls   %d px", resolvedFace, fontSize);
+    toast(L"Font  /  %ls   %d px", resolvedFace, prefs.font_g);
 }
 static void zoomFont(int step) {
-    fontSize = zoom(fontSize, step);
+    prefs.font_g = zoom(prefs.font_g, step);
     setFont();
     syncLayout();
-    toast(L"%ls   %d px      Ctrl +/-/0 to zoom or reset     Save in Settings", resolvedFace, fontSize);
+    toast(L"%ls   %d px      Ctrl +/-/0 to zoom or reset     Save in Settings", resolvedFace, prefs.font_g);
 }

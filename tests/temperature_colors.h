@@ -7,12 +7,12 @@ static void temperatureColorsCheck(void) {
     CHECK(thermalColors && ink[33] != ink[34] && ink[34] != ink[35] && ink[41] != ink[43]);
     Zone saved[N(zonesACPI)];
     memcpy(saved, zonesACPI, sizeof(saved));
-    int oldN = knownZones, oldCpu = cpuZone, oldGraph = graphZone, oldMode = graphmode, oldSpan = span;
+    int oldN = knownZones, oldCpu = cpuZone, oldGraph = graphZone, oldMode = prefs.style_g, oldSpan = prefs.seconds_g;
     bool oldX270 = x270;
     double oldTemp = temp, oldBusy = busy;
     pageTo(1);
-    span = 60;
-    graphmode = 0;
+    prefs.seconds_g = 60;
+    prefs.style_g = 0;
     x270 = true;
     knownZones = 0;
     cpuZone = -1;
@@ -40,7 +40,7 @@ static void temperatureColorsCheck(void) {
     }
     toast(L"Demo    /    Simulated temperature history    /    60 seconds");
     each (m, 3) {
-        graphmode = m;
+        prefs.style_g = m;
         paintGrid();
         int width = Wd - sw - 3, x = sw + 3, y = 6 + hwPlot;
         CHECK(front[2 * Wd + 7].c == 34 && front[2 * Wd + 2].c == 33);
@@ -57,7 +57,7 @@ static void temperatureColorsCheck(void) {
         if (!m)
             snapshot("demo-temperature.bmp");
     }
-    graphmode = 0;
+    prefs.style_g = 0;
     hit(49, false);
     paintGrid();
     int ty = 4 + 3 * ((Ht - 5) / 4);
@@ -97,8 +97,8 @@ static void temperatureColorsCheck(void) {
     graphZone = oldGraph;
     temp = oldTemp;
     busy = oldBusy;
-    graphmode = oldMode;
-    span = oldSpan;
+    prefs.style_g = oldMode;
+    prefs.seconds_g = oldSpan;
     metricsUI();
     noticeEnd = 0;
     pageTo(1);

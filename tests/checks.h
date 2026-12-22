@@ -246,7 +246,7 @@ static void dummyTest(void) {
 #include "temperature_colors.h"
 // Deterministic, test-only preview. All process labels and metrics are synthetic.
 static void themeChecks(void) {
-    fprintf(report, "Typeface %ls  size %d  cell %dx%d  textHeight %d\n", resolvedFace, fontSize, cw, ch,
+    fprintf(report, "Typeface %ls  size %d  cell %dx%d  textHeight %d\n", resolvedFace, prefs.font_g, cw, ch,
             fontHeight);
     CHECK(signal_level(0, 69) == 1 && signal_level(1, 70) == 2 && signal_level(2, 89) == 2 &&
           signal_level(3, 90) == 3);
@@ -269,12 +269,12 @@ static void themeChecks(void) {
     CHECK(!_wcsicmp(iniName, L"Slate"));
     setOption(6);
     zoomFont(1);
-    CHECK(fontSize == 15);
+    CHECK(prefs.font_g == 15);
     zoomFont(-1);
-    CHECK(fontSize == 14);
+    CHECK(prefs.font_g == 14);
     zoomFont(-1);
     zoomFont(0);
-    CHECK(fontSize == 14);
+    CHECK(prefs.font_g == 14);
     each (k, 9) {
         setOption(9);
         paintGrid();
@@ -403,7 +403,7 @@ static void themeChecks(void) {
     rebuildView();
     int zoomChecks[] = {12, 15, 17, 22};
     each (i, N(zoomChecks)) {
-        fontSize = zoomChecks[i];
+        prefs.font_g = zoomChecks[i];
         setFont();
         syncLayout();
         noticeEnd = 0;
@@ -440,17 +440,17 @@ static void themeChecks(void) {
         setOption(9);
         zoomFont(1);
         int storedFace = faceIndex;
-        adaptive = autoFreeze = highlights = false;
+        prefs.adaptive_g = prefs.freeze_g = prefs.highlights_g = false;
         config(true);
         setOption(6);
         config(false);
-        CHECK(!adaptive && !autoFreeze && !highlights);
-        CHECK(fontSize == 15 && faceIndex == storedFace && !_wcsicmp(iniName, L"Carbon Classic"));
+        CHECK(!prefs.adaptive_g && !prefs.freeze_g && !prefs.highlights_g);
+        CHECK(prefs.font_g == 15 && faceIndex == storedFace && !_wcsicmp(iniName, L"Carbon Classic"));
         CHECK(WritePrivateProfileStringW(L"Appearance", L"Font", L"999", cfg));
         CHECK(WritePrivateProfileStringW(L"Graphs", L"Seconds", L"99999", cfg));
         CHECK(WritePrivateProfileStringW(L"Graphs", L"Style", L"100", cfg));
         config(false);
-        CHECK(fontSize == 22 && span == 600 && graphmode == 2);
+        CHECK(prefs.font_g == 22 && prefs.seconds_g == 600 && prefs.style_g == 2);
         DeleteFileW(cfg);
     }
     copy(cfg, originalCfg);
@@ -468,16 +468,16 @@ static void monitorChecks(void) {
     U testTime = GetTickCount64();
     lastInput = testTime;
     hidden = background = false;
-    adaptive = true;
+    prefs.adaptive_g = true;
     CHECK(cadence(testTime + 4999) == 0 && cadence(testTime + 5000) == 1);
     background = true;
     CHECK(cadence(testTime) == 2);
     hidden = true;
     CHECK(cadence(testTime) == 3);
-    adaptive = false;
+    prefs.adaptive_g = false;
     CHECK(cadence(testTime) == 4);
     hidden = background = false;
-    adaptive = true;
+    prefs.adaptive_g = true;
     pageTo(5);
     CHECK(ncol == 12 && !wcscmp(cols[4], L"Uptime"));
     int me = findProc(GetCurrentProcessId());
@@ -533,10 +533,10 @@ static void monitorChecks(void) {
     CHECK(desk.frozen_g && order_locked(desk) && !desk.hold_g);
     hit(5, false);
     CHECK(!order_locked(desk));
-    autoFreeze = false;
+    prefs.freeze_g = false;
     interact(now);
     CHECK(!desk.hold_g);
-    autoFreeze = true;
+    prefs.freeze_g = true;
     Process old = {.pid = 502, .key = 90002, .arrivedUntil = now + 3000, .burstUntil = now + 4000};
     copy(old.name, L"gone.exe");
     CHECK(pulseOf(&old) == 1);
@@ -957,10 +957,10 @@ static int run_checks(void) {
         clearPopup();
     }
     pageTo(10);
-    int mode = graphmode;
+    int mode = prefs.style_g;
     setOption(1);
-    CHECK(graphmode != mode);
-    graphmode = mode;
+    CHECK(prefs.style_g != mode);
+    prefs.style_g = mode;
     pageTo(0);
     DWORD nobj = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
     for (int cycle = 0; cycle < 15; cycle++) {

@@ -62,7 +62,7 @@ static ExitRow exits[64];
 static int exitCursor;
 static void retire(Process *p) {
     exitCursor = record_departure(DEPARTED, exitCursor, RECORDS, INTS(views, nv), p->key, p->pid,
-                                  wideSpan(processName(p)), now, desk.page_g, highlights, ready && !hidden && !mini);
+                                  wideSpan(processName(p)), now, desk.page_g, prefs.highlights_g, ready && !hidden && !mini);
     if (p->handle)
         CloseHandle(p->handle);
 }
@@ -197,7 +197,7 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         DWORD cap = N(path);
         bool systemImage = p->handle && QueryFullProcessImageNameW(p->handle, 0, path, &cap) &&
                            begins(path, systemDir);
-        first_sample((Sample_g *)p, procId(p->pid, p->start), now, gen, highlights, systemImage);
+        first_sample((Sample_g *)p, procId(p->pid, p->start), now, gen, prefs.highlights_g, systemImage);
     }
     Observation_g observation = {e.th32ParentProcessID, e.cntThreads, birth, physical};
     if (stats) {
@@ -206,7 +206,7 @@ static void ingest(const PROCESSENTRY32W *entry, U birth, I physical,
         observation.read_g = stats->IoCounters.ReadTransferCount;
         observation.write_g = stats->IoCounters.WriteTransferCount;
     }
-    observe_process((Sample_g *)(pr + j), observation, now, gen, highlights);
+    observe_process((Sample_g *)(pr + j), observation, now, gen, prefs.highlights_g);
 }
 static bool walkNative(void) {
     typedef LONG(NTAPI * InfoFn)(ULONG, PVOID, ULONG, PULONG);
@@ -373,7 +373,7 @@ static void measure(void) {
                 p->mem = m.WorkingSetSize;
         }
         account((Sample_g *)p, SLICE(Totals, usage, nu), tick, total, now,
-                highlights, valid, io.ReadTransferCount, io.WriteTransferCount);
+                prefs.highlights_g, valid, io.ReadTransferCount, io.WriteTransferCount);
     }
     lastMeasure = now;
     MEMSTEP("measure / process metrics");
@@ -517,12 +517,12 @@ static bool collectCounters(bool thermal) {
 }
 static void slowCounters(void) {
     static U nextThermal;
-    bool sampleTemp = sample_thermal(adaptive, desk.page_g, now, nextThermal, rawOn || thermalQ);
+    bool sampleTemp = sample_thermal(prefs.adaptive_g, desk.page_g, now, nextThermal, rawOn || thermalQ);
     if (sampleTemp)
         beginThermalSample();
     if (!collectCounters(sampleTemp))
         return;
-    begin_gpu(SAMPLES, nativeInventory, highlights);
+    begin_gpu(SAMPLES, nativeInventory, prefs.highlights_g);
 
     reset_engines((sl_f64){engineLoad, N(engineLoad)}, SLICE(EngineName, engineName, N(engineName)));
     clearDiskDetails();
@@ -541,7 +541,7 @@ static void slowCounters(void) {
                 wcscmp(ids[i].szName, ws[i].szName))
                 continue;
             legacy_private(SAMPLES, (DWORD)ids[i].FmtValue.doubleValue, ws[i].FmtValue.doubleValue,
-                           highlights, now);
+                           prefs.highlights_g, now);
         }
         free(ws);
         free(ids);

@@ -337,33 +337,34 @@ static void jump(DWORD pid) {
 }
 static struct {
     SC_HANDLE handle;
-    U next, deadline;
+    RestartWindow_g timer;
     W name[N(svcTarget)];
     bool closeAfter;
 } serviceJob;
 
 static void serviceResult(DWORD error, const W *name) {
-    if (error == ERROR_ACCESS_DENIED)
-        adminOffer();
-    else if (error)
-        failure(L"Service", error);
-    else
-        toast(L"Request sent to %ls.", name);
+    bool denied = error == ERROR_ACCESS_DENIED;
+    switch (action_feedback(error != 0, denied, denied && isAdministrator()).tag) {
+    case Feedback_g_Protected_g_k: toast(L"Access denied. Target may be protected."); break;
+    case Feedback_g_OfferAdmin_g_k: adminOffer(); break;
+    case Feedback_g_Failure_g_k: failure(L"Service", error); break;
+    case Feedback_g_Sent_g_k: toast(L"Request sent to %ls.", name); break;
+    }
     desk.refresh_g = true;
 }
 
 static void pollService(U tick) {
-    if (!serviceJob.handle || tick < serviceJob.next)
+    if (!serviceJob.handle || tick < serviceJob.timer.next_g)
         return;
     SERVICE_STATUS status;
     DWORD error = 0;
     if (!QueryServiceStatus(serviceJob.handle, &status))
         error = GetLastError();
     else {
-        ServicePoll_g step = poll_service(tick, serviceJob.deadline, status.dwCurrentState == SERVICE_STOPPED,
+        ServicePoll_g step = poll_service(tick, serviceJob.timer.deadline_g, status.dwCurrentState == SERVICE_STOPPED,
                                           status.dwCurrentState == SERVICE_STOP_PENDING);
         if (step.action_g.tag == ServiceAction_g_Wait_g_k) {
-            serviceJob.next = step.next_g;
+            serviceJob.timer.next_g = step.next_g;
             return;
         }
         if (step.action_g.tag != ServiceAction_g_Start_g_k)
@@ -396,11 +397,10 @@ static void changeService(int cmd) {
         err = GetLastError();
     if (s && !err && plan.wait_g) {
         serviceJob.handle = s;
-        serviceJob.next = GetTickCount64();
-        serviceJob.deadline = serviceJob.next + 5000;
+        serviceJob.timer = service_window(GetTickCount64());
         copy(serviceJob.name, svcTarget);
         toast(L"Restarting %ls...", serviceJob.name);
-        pollService(serviceJob.next);
+        pollService(serviceJob.timer.next_g);
         return;
     }
     if (s && !err && plan.start_g && !StartServiceW(s, 0, NULL))
@@ -409,18 +409,9 @@ static void changeService(int cmd) {
         CloseServiceHandle(s);
     serviceResult(err, svcTarget);
 }
-static void applyPreferences(Preferences_g next) {
-    graphmode = next.style_g;
-    span = next.seconds_g;
-    fontSize = next.font_g;
-    heat = next.heat_g;
-    autoFreeze = next.freeze_g;
-    highlights = next.highlights_g;
-    adaptive = next.adaptive_g;
-}
 static void setOption(int id) {
-    SettingChange_g effect = change_setting(currentPreferences(), id, ownedSession);
-    applyPreferences(effect.state_g);
+    SettingChange_g effect = change_setting(prefs, id, ownedSession);
+    prefs = effect.state_g;
     switch (effect.effect_g.tag) {
     case SettingEffect_g_None_g_k: break;
     case SettingEffect_g_Theme_g_k:
@@ -491,13 +482,11 @@ static void requestStartup(Row *r) {
 }
 static void changeStartup(void) {
     tabdata();
-    bool same = false;
-    each (i, nrows)
-        if (rows[i].ref == approvedType && rows[i].val[1] == approvedState &&
-            !wcscmp(approvedName, value(rows + i, 0)) && !wcscmp(approvedCommand, value(rows + i, 3)))
-            same = true;
+    StartupChange_g change = startup_change(desk.page_g, RECORDS, (sl_u16){(gs_u16 *)arena, used},
+                                             approvedType, approvedState, wideSpan(approvedName),
+                                             wideSpan(approvedCommand));
     desk.refresh_g = true;
-    if (!same || desk.page_g != 3) {
+    if (change.tag == StartupChange_g_Stale_g_k) {
         toast(L"Startup registration changed. Refresh and try again.");
         return;
     }
@@ -509,7 +498,7 @@ static void changeStartup(void) {
         DWORD size = sizeof(v), type = 0;
         e = RegQueryValueExW(key, approvedName, NULL, &type, (BYTE *)v, &size);
         if (!e && size == 12 && type == REG_BINARY && v[0] == (approvedState == 1 ? 2u : 3u)) {
-            v[0] = approvedState == 1 ? 3 : 2;
+            v[0] = change.tag == StartupChange_g_Disable_g_k ? 3 : 2;
             v[1] = v[2] = 0;
             if (v[0] == 3) {
                 FILETIME ft;
@@ -637,8 +626,7 @@ static void executeAction(int cmd, int approval) {
         jump(op.kind_g.u.v_Jump_g.pid_g);
         return;
     case Operation_g_Expand_g_k:
-        ncollapsed = toggle_key(KEYS(collapsed, N(collapsed)), ncollapsed, targetKey);
-        unlock_order(&desk);
+        ncollapsed = select_command(&desk, op.kind_g, KEYS(collapsed, N(collapsed)), ncollapsed, targetKey);
         exitCursor = clear_departures(DEPARTED);
         desk.refresh_g = true;
         return;
@@ -648,11 +636,10 @@ static void executeAction(int cmd, int approval) {
         return;
     switch (op.kind_g.tag) {
     case Operation_g_CopyPid_g_k: fmt(buf, L"%lu", p->pid); clip(buf); return;
-    case Operation_g_Mark_g_k: nm = toggle_key(KEYS(marks, N(marks)), nm, targetKey); changed = true; return;
+    case Operation_g_Mark_g_k: nm = select_command(&desk, op.kind_g, KEYS(marks, N(marks)), nm, targetKey); changed = true; return;
     case Operation_g_Pin_g_k:
-        changed |= release_hold(&desk);
         exitCursor = clear_departures(DEPARTED);
-        np = toggle_key(KEYS(pins, N(pins)), np, targetKey);
+        np = select_command(&desk, op.kind_g, KEYS(pins, N(pins)), np, targetKey);
         desk.refresh_g = true;
         return;
     case Operation_g_Properties_g_k: properties(p); return;

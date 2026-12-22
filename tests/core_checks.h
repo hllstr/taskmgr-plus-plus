@@ -298,6 +298,17 @@ static void coreChecks(void) {
         gs_u16 search[] = {'x', 0};
         TabLocal_g local = clear_tab((sl_u16){search, 2});
         CHECK(!search[0] && !local.marked_g && !local.event_offset_g && !local.notice_until_g);
+        gs_u16 startupText[] = {0, 'a', 0, 'b', 0};
+        Record_g registration = {.ref_g = 2};
+        registration.text_g.e[0] = 1;
+        registration.text_g.e[3] = 3;
+        registration.val_g.e[1] = 1;
+        CHECK(startup_change(3, SLICE(Record, &registration, 1), (sl_u16){startupText, 5}, 2, 1,
+                             wideSpan(L"a"), wideSpan(L"b")).tag == StartupChange_g_Disable_g_k);
+        CHECK(startup_change(3, SLICE(Record, &registration, 1), (sl_u16){startupText, 4}, 2, 1,
+                             wideSpan(L"a"), wideSpan(L"b")).tag == StartupChange_g_Stale_g_k);
+        CHECK(action_feedback(true, true, true).tag == Feedback_g_Protected_g_k);
+        CHECK(service_window(100).deadline_g == 5100);
         CHECK(startup_state(2) == 1 && startup_state(3) == -1 && !startup_state(42));
         CHECK(!working_set(-1, 0) && !priority_class(INT_MAX) && !same_image(-1, 0));
         Record_g filter = {.pid_g = 12345};

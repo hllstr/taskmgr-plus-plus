@@ -299,8 +299,8 @@ static void updateReport(void) {
     reportOffset = report_offset(reportRows(), Ht, reportOffset, 0);
     if (work.tag != ReportWork_g_About_g_k)
         return;
-    AboutInfo_g about = {Wd, Ht, dpi, fontSize, refreshMs, span, graphmode, GetCurrentProcessId(), count,
-                         nativeInventory, v2Active, rawLocal, rawOn, q != NULL, pdReady, ownedSession != 0, adaptive};
+    AboutInfo_g about = {Wd, Ht, dpi, prefs.font_g, refreshMs, prefs.seconds_g, prefs.style_g, GetCurrentProcessId(), count,
+                         nativeInventory, v2Active, rawLocal, rawOn, q != NULL, pdReady, ownedSession != 0, prefs.adaptive_g};
     about_report(about, nativeText(APP_VERSION), nativeText(APP_DEVELOPER), nativeText(osBuild),
                  nativeText(iniName), nativeText(resolvedFace));
 }
