@@ -2,7 +2,7 @@
 
 Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external configuration format and Windows dependencies of v1.0.0. This branch is an experiment. Its Windows file version and About page identify it as `2.0.0-experimental`. The stable release and tag remain separate.
 
-[Current measurements and limitations](GOOSE-CORE-PHASE22.md) · [Phase 14](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
+[Phase 30 rewrite and verification](GOOSE-CORE-PHASE30.md) · [Phase 22 benchmarks](GOOSE-CORE-PHASE22.md) · [Phase 14](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
 
 ## What moved
 

@@ -32,7 +32,10 @@ try {
         throw 'Incomplete host graph. Build first and check the Clang version.'
     }
     $found = 0
-    foreach ($entry in $imports.Keys) {
+    # ETW runs on its own thread. scanDefault holds the Windows process heap
+    # lock. Neither context may enter Goose, even through a native helper.
+    $native = @('accountEvent', 'consumeTrace', 'scanDefault')
+    foreach ($entry in (@($imports.Keys) + $native)) {
         if (!$calls.ContainsKey($entry)) { throw "Missing host definition for $entry" }
         $queue = [System.Collections.Generic.Queue[string]]::new()
         $queue.Enqueue($entry)
@@ -42,7 +45,9 @@ try {
             foreach ($target in $calls[$node].Keys) {
                 if ($paths.ContainsKey($target)) { continue }
                 $paths[$target] = $paths[$node] + ' -> ' + $target
-                if ($exports.ContainsKey($target)) {
+                $allocates = $entry -eq 'scanDefault' -and
+                    $target -in @('malloc','calloc','realloc','free','HeapAlloc','HeapReAlloc','HeapFree')
+                if ($exports.ContainsKey($target) -or $allocates) {
                     Write-Output $paths[$target]
                     $found++
                 } elseif ($calls.ContainsKey($target)) {
@@ -51,6 +56,6 @@ try {
             }
         }
     }
-    Write-Output "Externs $($imports.Count), exports $($exports.Count), reachable pairs $found"
-    if ($found) { throw 'C called from Goose can re-enter an exported function.' }
+    Write-Output "Externs $($imports.Count), exports $($exports.Count), native roots $($native.Count), forbidden paths $found"
+    if ($found) { throw 'Unsafe direct call across the runtime or heap lock boundary.' }
 } finally { Pop-Location }

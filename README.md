@@ -1,7 +1,7 @@
 <h1 align="center"><img src="docs/images/taskmgr.png" width="36" height="36" alt=""> Taskmgr++</h1>
 
 > **Experimental branch · Goose Core**
-> This branch builds `2.0.0-experimental`. [Design](docs/GOOSE-CORE.md) · [Phase 22 benchmarks](docs/GOOSE-CORE-PHASE22.md) · [Stable v1.0.0](https://github.com/hllstr/taskmgr-plus-plus/releases/tag/v1.0.0)
+> This branch builds `2.0.0-experimental`. [Design](docs/GOOSE-CORE.md) · [Phase 30 safety checks](docs/GOOSE-CORE-PHASE30.md) · [Phase 22 benchmarks](docs/GOOSE-CORE-PHASE22.md) · [Stable v1.0.0](https://github.com/hllstr/taskmgr-plus-plus/releases/tag/v1.0.0)
 
 <p align="center">
   <a href="https://github.com/hllstr/taskmgr-plus-plus/releases/latest"><img src="https://img.shields.io/github/v/release/hllstr/taskmgr-plus-plus?style=flat-square&amp;labelColor=303740&amp;label=release&amp;color=157051" alt="Latest release"></a>
