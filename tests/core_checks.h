@@ -34,6 +34,23 @@ static void coreChecks(void) {
         CHECK(counter_query(keys, true, (sl_u16){(gs_u16 *)queryBuf, N(queryBuf)}) && !wcscmp(queryBuf, L"1 2 3 4 5"));
         CHECK(!counter_query(keys, false, (sl_u16){(gs_u16 *)queryBuf, 7}));
     }
+    {
+        // The latest duplicate wins. Corrupt links must terminate within
+        // the declared row count and leave no borrowed table installed.
+        RawRow pair[2] = {{.name = L"ACPI.Test"}, {.name = L"ACPI.Test", .next = 1}};
+        RawTable fixture = {.rows = pair, .count = 2, .capacity = 2};
+        int slot = uid(L"ACPI.Test", 0) >> 56;
+        fixture.bucket[slot] = 2;
+        CHECK(rawFind(&fixture, L"ACPI.Test") == &pair[1] && !pairTable);
+        pair[1].name = L"Other";
+        CHECK(rawFind(&fixture, L"ACPI.Test") == &pair[0] && !pairTable);
+        pair[1].next = 2;
+        CHECK(!rawFind(&fixture, L"ACPI.Test") && !pairTable);
+        pair[1].next = INT_MAX;
+        CHECK(!rawFind(&fixture, L"ACPI.Test") && !pairTable);
+        fixture.capacity = 1;
+        CHECK(!rawFind(&fixture, L"ACPI.Test") && !pairTable);
+    }
     if (!ownedSession) {
         Process order[2] = {{.pid = 400, .start = 7, .key = 41}, {.pid = 401, .start = 9, .key = 42}};
         Rates sample[2];
@@ -501,6 +518,8 @@ static void coreChecks(void) {
     Identity_g member = {0};
     sl_Record_g rs = {children, 2};
     sl_Identity_g selection = {&member, 1};
+    CHECK(resolve_identity(snapshot, 301, 170) == 0 && resolve_identity(snapshot, 301, 171) < 0);
+    CHECK(resolve_identity(snapshot, 301, 0) < 0);
     CHECK(group_size(rs, 1) == 1 && capture_members(snapshot, rs, 1, selection));
     CHECK(group_includes(selection, 301, 170) && !group_includes(selection, 301, 171));
     p->key_g++;
@@ -546,6 +565,16 @@ static void coreChecks(void) {
     CHECK(grid_extent((Extent_g){0, 0}, glyphCell).h_g == 1 && min_window(glyphCell, true).h_g == 80);
     Bounds_g fitted = fit_window((Bounds_g){400, 400, 50, 30}, (Bounds_g){-500, 0, 500, 400}, glyphCell, false);
     CHECK(fitted.x_g == -500 && fitted.y_g == 60 && fitted.w_g == 500 && fitted.h_g == 340);
+    TrimResult_g partial = {.selected_g = 3};
+    Trim_g workingSet = {0};
+    record_trim(&partial, &workingSet, true, true, false, 0);
+    CHECK(partial.ok_g == 1 && partial.measured_g == 0 && !workingSet.after_g);
+    record_trim(&partial, &workingSet, true, false, true, 4000);
+    stop_trim(&partial, true);
+    CHECK(partial.stopped_g && partial.failed_g == 1 && partial.attempted_g == 2);
+    record_trim(&partial, &workingSet, false, false, false, 0);
+    stop_trim(&partial, true);
+    CHECK(!partial.stopped_g && partial.skipped_g == 1 && partial.attempted_g == 3);
     TrimBatch_g runTrim = {0};
     CHECK(take_trim(&runTrim, list, 0, 0) == 1 && runTrim.cursor_g == 2);
     CHECK(take_trim(&runTrim, list, 1, 8) == -1 && runTrim.cursor_g == 2);

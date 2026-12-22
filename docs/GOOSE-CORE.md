@@ -2,7 +2,7 @@
 
 Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external configuration format and Windows dependencies of v1.0.0. This branch is an experiment. Its Windows file version and About page identify it as `2.0.0-experimental`. The stable release and tag remain separate.
 
-[Phase 30 rewrite and verification](GOOSE-CORE-PHASE30.md) · [Phase 22 benchmarks](GOOSE-CORE-PHASE22.md) · [Phase 14](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
+[Phase 43 audit and verification](GOOSE-CORE-PHASE43.md) · [Phase 30 rewrite and verification](GOOSE-CORE-PHASE30.md) · [Phase 22 benchmarks](GOOSE-CORE-PHASE22.md) · [Phase 14](GOOSE-CORE-PHASE14.md) · [Phase 6](GOOSE-CORE-PHASE6.md) · [First experiment](#first-experiment-results) · [Run the tests](#reproduction)
 
 ## What moved
 
@@ -10,9 +10,9 @@ Taskmgr++ deliberately keeps the UI, feature set, 8,192-process cap, external co
 | --- | --- | --- |
 | Inventory | PID lookup, identity changes, lifetime of highlights, history totals, deltas | Windows snapshots, Toolhelp fallback, open handles, UTF-16 names |
 | Processes and Details | Record construction, family membership, aggregation, filtering, sorting, folds, selection, frozen order, ordinary numeric formatting and UTF-16 buffer sizing | Virtual memory, ordinal searches, fallback number formatting, image path and working-set queries |
-| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, provider fallback, GPU instance parsing, ACPI zone identity, counter rates, disk latency, graph history, all eight Performance detail models, Statistics totals, page attribution, map ordering and Other private accounting | ETW callbacks, raw data extraction, firmware and device queries, resident page walks |
+| Monitoring | Deadlines, refresh strategy, CPU and I/O deltas, bandwidth, provider fallback, SMBIOS decoding, GPU instance parsing, ACPI zone identity, counter rates, disk latency, graph history, all eight Performance detail models, Statistics totals, page attribution, map ordering and Other private accounting | ETW callbacks, raw data extraction, firmware and device queries, resident page walks |
 | Application | Frame plans, typed transitions, settings schema, table layout, secondary rows, reports, Unicode serialization and row activation | Message loop, Windows snapshots, data lifetimes and side effects |
-| Interaction | Keyboard and pointer routing, popups, shortcuts, text editing, dashboard, theme parsing, palettes, grid composition, text runs, glyph geometry and grid reuse | Window callbacks, clipboard ownership, fonts, profile I/O, GDI, field access and native capture |
+| Interaction | Keyboard and pointer routing, popups, shortcuts, text editing, dashboard, theme parsing, font selection, palettes, grid composition, text runs, glyph geometry and grid reuse | Window callbacks, clipboard ownership, fonts, profile I/O, GDI, field access and native capture |
 | Process actions | Group snapshots, ancestry, property lines, command routing, review-list parsing, closure progress, trim ordering, batch decisions and service restart polling deadlines | Rechecking identity and access, process handles, dialog execution, UAC, service control and working-set operations |
 
 ### Why grouping changes the result

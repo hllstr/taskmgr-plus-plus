@@ -1,0 +1,352 @@
+phase,function,phase30_plan,definition,abb1410_path,old_lines,e8f9f7f_path,new_lines,scope,old_extern,new_extern,direct_goose_calls,boundary_or_destination
+31,applyScreen,absorb,removed,src/pages.h#L447-L462,16,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,at,split,edited,src/host.c#L120-L123,4,src/host.c#L105-L108,4,app,,,view_index,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+31,captureOrder,absorb,same,src/pages.h#L377-L380,4,src/pages.h#L355-L358,4,app,,,snapshot_order,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+31,clampView,absorb,edited,src/pages.h#L21-L23,3,src/pages.h#L13-L15,3,app,,,position_screen,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+31,clearExits,rewrite,removed,src/sampling.h#L63-L66,4,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,expireHold,absorb,removed,src/pages.h#L396-L399,4,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,failure,split,same,src/host.c#L135-L141,7,src/host.c#L120-L126,7,app,,,,Format platform messages and schedule host notifications.
+31,hitContext,absorb,edited,src/window.h#L142-L144,3,src/window.h#L143-L145,3,app,,,view_height,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+31,interact,rewrite,edited,src/pages.h#L382-L388,7,src/pages.h#L359-L362,4,app,,,update_hold,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+31,onReport,absorb,removed,src/host.c#L74-L76,3,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,orderedPage,absorb,removed,src/host.c#L77-L79,3,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,orderLocked,rewrite,removed,src/host.c#L80-L82,3,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,pageRows,rewrite,removed,src/pages.h#L13-L15,3,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,pageTo,split,edited,src/pages.h#L463-L483,21,src/pages.h#L400-L420,21,app,,,switch_page clear_departures clear_tab initial_cursor,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+31,positionView,absorb,removed,src/pages.h#L16-L20,5,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,releaseHold,rewrite,removed,src/pages.h#L389-L395,7,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,reveal,rewrite,edited,src/pages.h#L24-L28,5,src/pages.h#L16-L18,3,app,,,position_screen,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+31,screenState,absorb,removed,src/pages.h#L443-L446,4,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,selected,absorb,edited,src/host.c#L124-L126,3,src/host.c#L109-L111,3,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+31,toast,split,edited,src/host.c#L127-L134,8,src/host.c#L112-L119,8,app,,,notice_deadline,Format platform messages and schedule host notifications.
+31,toggle,absorb,removed,src/host.c#L145-L147,3,,0,,,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+31,unlockOrder,rewrite,removed,src/host.c#L83-L86,4,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+31,viewRow,rewrite,removed,src/host.c#L117-L119,3,,0,,,,,"Screen, selection, report checks, viewport and hold transitions in Goose."
+32,addRow,new,new,,0,src/host.c#L180-L183,4,app,,,,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,allocateRow,split,same,src/host.c#L191-L199,9,src/host.c#L171-L179,9,app,,,,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,append_units,split,same,src/host.c#L173-L190,18,src/host.c#L153-L170,18,app,yes,yes,,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,approvalKey,Windows,same,src/pages.h#L92-L98,7,src/pages.h#L84-L90,7,app,,,,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,buildRows,split,edited,src/pages.h#L415-L435,21,src/pages.h#L372-L392,21,app,,,retained_rows,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+32,compare_text,adapter,edited,src/pages.h#L32-L34,3,src/pages.h#L24-L27,4,app,yes,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+32,connections,split,edited,src/pages.h#L150-L210,61,src/pages.h#L140-L200,61,app,,,network_entry,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,contains_pid,rewrite,removed,src/pages.h#L38-L42,5,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+32,contains_text,Windows,edited,src/pages.h#L35-L37,3,src/pages.h#L28-L30,3,app,yes,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+32,decodeText,Windows,same,src/pages.h#L50-L53,4,src/pages.h#L38-L41,4,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+32,eventApi,Windows,same,src/platform.h#L78-L96,19,src/platform.h#L78-L96,19,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+32,events,split,edited,src/pages.h#L258-L293,36,src/pages.h#L248-L283,36,app,,,log_query log_entry,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,growTable,Windows,same,src/host.c#L97-L100,4,src/host.c#L85-L88,4,app,,,,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,initText,Windows,edited,src/host.c#L157-L163,7,src/host.c#L139-L146,8,app,,,bind_arena,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,jump,rewrite,edited,src/controls.h#L373-L382,10,src/controls.h#L328-L337,10,app,,,locate_process,Apply typed command effects to Windows. Some prompts and action sequencing remain native.
+32,nativeText,adapter,same,src/pages.h#L7-L12,6,src/pages.h#L7-L12,6,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+32,process_session,Windows,same,src/pages.h#L236-L239,4,src/pages.h#L226-L229,4,app,yes,yes,,Resolve process handles or lend the process table to the Goose row builder.
+32,processData,split,edited,src/pages.h#L76-L86,11,src/pages.h#L68-L78,11,app,,,process_rows assemble,Resolve process handles or lend the process table to the Goose row builder.
+32,publish_row,absorb,removed,src/host.c#L200-L202,3,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+32,readStatus,split,edited,src/pages.h#L99-L106,8,src/pages.h#L91-L96,6,app,,,startup_state,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,rebuildView,absorb,edited,src/pages.h#L404-L414,11,src/pages.h#L367-L371,5,app,,,refresh_table,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+32,refreshProcessTimes,absorb,edited,src/pages.h#L438-L442,5,src/pages.h#L395-L399,5,app,,,refresh_cpu,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+32,retireOldRows,absorb,edited,src/pages.h#L400-L403,4,src/pages.h#L363-L366,4,app,,,expire_rows,"Bind screen and row buffers to Goose view transitions, then apply host refresh effects."
+32,same_image,adapter,edited,src/pages.h#L29-L31,3,src/pages.h#L19-L23,5,app,yes,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+32,services,split,edited,src/pages.h#L211-L235,25,src/pages.h#L201-L225,25,app,,,service_entry,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,sessionsApi,Windows,same,src/platform.h#L55-L70,16,src/platform.h#L55-L70,16,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+32,startupData,split,edited,src/pages.h#L107-L149,43,src/pages.h#L97-L139,43,app,,,startup_entry,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,startupHive,Windows,same,src/pages.h#L89-L91,3,src/pages.h#L81-L83,3,app,,,,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,tabdata,split,edited,src/pages.h#L337-L368,32,src/pages.h#L292-L346,55,app,,,table_layout table_plan history_entry history_rows system_rows settings_rows filter_rows,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,table_column,absorb,removed,src/pages.h#L301-L309,9,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+32,tableMemory,Windows,same,src/host.c#L94-L96,3,src/host.c#L82-L84,3,app,,,,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,text_limit,absorb,removed,src/host.c#L170-L172,3,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+32,trimText,split,same,src/host.c#L164-L169,6,src/host.c#L147-L152,6,app,,,text_retained,Own reserved and committed virtual memory. Grow between borrows and bound each row or text write.
+32,uid,absorb,same,src/host.c#L148-L150,3,src/host.c#L130-L132,3,app,,,row_identity,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+32,users,split,edited,src/pages.h#L240-L256,17,src/pages.h#L230-L246,17,app,,,session_entry session_totals,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+32,value,split,edited,src/host.c#L203-L205,3,src/host.c#L184-L188,5,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+32,wideSpan,adapter,same,src/host.c#L142-L144,3,src/host.c#L127-L129,3,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+33,choose,split,edited,src/window.h#L99-L137,39,src/window.h#L102-L138,37,app,,,visible_option popup_choice search_changed clear_departures release_group,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+33,clearPopup,split,edited,src/controls.h#L47-L56,10,src/controls.h#L52-L61,10,app,,,dialog_exit release_group,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,confirmOp,rewrite,edited,src/controls.h#L151-L157,7,src/controls.h#L123-L126,4,app,,,confirm_dialog,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,copyUnits,absorb,removed,src/canvas.h#L25-L30,6,,0,,,,,FrameText and DashboardOutput supply rendered values without getter callbacks.
+33,dialog_title,absorb,removed,src/controls.h#L578-L580,3,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,dismissPanel,rewrite,edited,src/controls.h#L38-L46,9,src/controls.h#L43-L51,9,app,,,,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,explain,split,edited,src/controls.h#L81-L93,13,src/controls.h#L79-L81,3,app,,,add_note,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,findOptions,split,edited,src/canvas.h#L75-L82,8,src/canvas.h#L70-L75,6,app,,,find_options,Submit the current grid or dialog buffers and consume validated hit and option indices.
+33,help,absorb,edited,src/window.h#L138-L141,4,src/window.h#L139-L142,4,app,,,shortcut_help,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+33,help_line,absorb,removed,src/controls.h#L587-L591,5,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,lifetime,absorb,same,src/sampling.h#L81-L84,4,src/sampling.h#L87-L90,4,app,,,duration_label,"Retain sparse name backing, Windows equality and native text buffers. History lookup still scans in C."
+33,matches_option,new,new,,0,src/canvas.h#L66-L69,4,app,,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+33,menu,absorb,removed,src/controls.h#L582-L586,5,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,menuOpen,split,edited,src/controls.h#L592-L604,13,src/controls.h#L522-L534,13,app,,,release_group process_table build_menu,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,note_size,absorb,removed,src/canvas.h#L93-L95,3,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,note_unit,absorb,removed,src/canvas.h#L96-L99,4,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,noteLine,rewrite,removed,src/canvas.h#L84-L86,3,,0,,,,,DialogBook and typed option or note slices replace per-field host calls.
+33,option,rewrite,edited,src/controls.h#L74-L80,7,src/controls.h#L76-L78,3,app,,,add_option,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,option_id,absorb,removed,src/canvas.h#L100-L103,4,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,popup_units,rewrite,removed,src/canvas.h#L108-L117,10,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,popupGrid,absorb,edited,src/canvas.h#L118-L133,16,src/canvas.h#L76-L94,19,app,,,draw_popup,Submit the current grid or dialog buffers and consume validated hit and option indices.
+33,properties,split,edited,src/controls.h#L356-L372,17,src/controls.h#L311-L327,17,app,,,property_lines,Read embedded resources or live process properties and lend bounded text to the dialog.
+33,property_source,absorb,removed,src/controls.h#L349-L355,7,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,property_text,absorb,removed,src/controls.h#L346-L348,3,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+33,releaseOptions,adapter,edited,src/controls.h#L24-L35,12,src/controls.h#L29-L40,12,app,,,,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,showLicenses,rewrite,edited,src/controls.h#L105-L113,9,src/controls.h#L93-L96,4,app,,,license_menu,Read embedded resources or live process properties and lend bounded text to the dialog.
+33,showNotice,split,edited,src/controls.h#L114-L150,37,src/controls.h#L97-L122,26,app,,,license_lines,Read embedded resources or live process properties and lend bounded text to the dialog.
+33,startPopup,split,edited,src/controls.h#L57-L73,17,src/controls.h#L62-L75,14,app,,,start_dialog,Own transient buffers and native UI effects. More overlay state can move to Goose.
+33,updatePropertyAge,rewrite,edited,src/controls.h#L339-L345,7,src/controls.h#L307-L310,4,app,,,property_age,Read embedded resources or live process properties and lend bounded text to the dialog.
+33,visibleOption,rewrite,removed,src/canvas.h#L87-L92,6,,0,,,,,DialogBook and typed option or note slices replace per-field host calls.
+34,action,absorb,same,src/controls.h#L770-L772,3,src/controls.h#L698-L700,3,app,,,,Apply typed command effects to Windows. Some prompts and action sequencing remain native.
+34,adminOffer,rewrite,same,src/controls.h#L200-L207,8,src/controls.h#L169-L176,8,app,,,,"Clipboard ownership, shell launch or token query. The administrator prompt still has host policy."
+34,applyPreferences,absorb,removed,src/controls.h#L457-L465,9,,0,,,,,One Preferences record drives both settings edits and configuration.
+34,changeService,split,edited,src/controls.h#L426-L456,31,src/controls.h#L382-L411,30,app,,,service_plan service_window,Drive SCM handles and status checks with Goose timing and result decisions.
+34,changeStartup,split,edited,src/controls.h#L537-L577,41,src/controls.h#L483-L521,39,app,,,startup_change,"Preserve the exact confirmation, validate the registry entry and apply the authorized change."
+34,clip,Windows,same,src/controls.h#L158-L176,19,src/controls.h#L127-L145,19,app,,,,"Clipboard ownership, shell launch or token query. The administrator prompt still has host policy."
+34,config,split,edited,src/window.h#L18-L45,28,src/window.h#L18-L45,28,app,,,save_settings load_settings,"Profile API, temporary configuration and replacement of the saved file."
+34,currentPreferences,absorb,removed,src/pages.h#L311-L313,3,,0,,,,,One Preferences record drives both settings edits and configuration.
+34,executeAction,split,edited,src/controls.h#L633-L769,137,src/controls.h#L563-L697,135,app,,,command_request update_filter service_plan select_command clear_departures priority_menu affinity_menu,Apply typed command effects to Windows. Some prompts and action sequencing remain native.
+34,getCommand,Windows,edited,src/controls.h#L236-L256,21,src/controls.h#L205-L225,21,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+34,isAdministrator,Windows,same,src/controls.h#L184-L199,16,src/controls.h#L153-L168,16,app,,,,"Clipboard ownership, shell launch or token query. The administrator prompt still has host policy."
+34,pollService,split,edited,src/controls.h#L400-L424,25,src/controls.h#L356-L380,25,app,,,poll_service,Drive SCM handles and status checks with Goose timing and result decisions.
+34,processSetting,split,edited,src/controls.h#L608-L632,25,src/controls.h#L538-L562,25,app,,,affinity_change,Apply typed command effects to Windows. Some prompts and action sequencing remain native.
+34,profile_number,Windows,same,src/window.h#L3-L8,6,src/window.h#L3-L8,6,app,yes,yes,,"Profile API, temporary configuration and replacement of the saved file."
+34,requestStartup,rewrite,same,src/controls.h#L523-L536,14,src/controls.h#L469-L482,14,app,,,,"Preserve the exact confirmation, validate the registry entry and apply the authorized change."
+34,save_number,Windows,same,src/window.h#L9-L17,9,src/window.h#L9-L17,9,app,yes,yes,,"Profile API, temporary configuration and replacement of the saved file."
+34,serviceResult,rewrite,edited,src/controls.h#L390-L398,9,src/controls.h#L345-L354,10,app,,,action_feedback,Drive SCM handles and status checks with Goose timing and result decisions.
+34,setOption,split,edited,src/controls.h#L466-L520,55,src/controls.h#L412-L466,55,app,,,change_setting release_hold clear_departures clear_pulses,Apply typed command effects to Windows. Some prompts and action sequencing remain native.
+34,shell,Windows,same,src/controls.h#L177-L180,4,src/controls.h#L146-L149,4,app,,,,"Clipboard ownership, shell launch or token query. The administrator prompt still has host policy."
+34,shellApi,Windows,same,src/platform.h#L36-L50,15,src/platform.h#L36-L50,15,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+35,actionable,absorb,removed,src/tasks.h#L107-L109,3,,0,,,,,"Goose group identities, review text and target decisions."
+35,actOnGroup,rewrite,edited,src/tasks.h#L337-L350,14,src/tasks.h#L345-L358,14,app,,,group_action,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,addTask,split,edited,src/tasks.h#L89-L106,18,src/tasks.h#L100-L120,21,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,allocateTask,split,edited,src/tasks.h#L74-L88,15,src/tasks.h#L82-L99,18,app,,,force_command,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,allowed,Windows,edited,src/controls.h#L215-L219,5,src/controls.h#L184-L188,5,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,applyTask,split,edited,src/tasks.h#L253-L305,53,src/tasks.h#L263-L316,54,app,,,may_act,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,beginTask,split,edited,src/tasks.h#L306-L333,28,src/tasks.h#L317-L344,28,app,,,target_set target_capacity group_count prepare_targets expand_targets requires_review,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,captureGroup,rewrite,edited,src/group.h#L38-L58,21,src/group.h#L27-L29,3,app,,,capture_group,Connect Goose-owned group membership to the current native selection and sample slots.
+35,checked,Windows,same,src/controls.h#L220-L234,15,src/controls.h#L189-L203,15,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,chooseTask,split,same,src/tasks.h#L404-L446,43,src/tasks.h#L412-L454,43,app,,,review_choice same_review,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,endSelection,rewrite,edited,src/tasks.h#L351-L365,15,src/tasks.h#L359-L373,15,app,,,end_command release_group,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,endWindow,split,edited,src/controls.h#L257-L276,20,src/controls.h#L226-L245,20,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,groupCommand,rewrite,removed,src/tasks.h#L334-L336,3,,0,,,,,"Goose group identities, review text and target decisions."
+35,identityOf,absorb,same,src/group.h#L17-L19,3,src/group.h#L11-L13,3,QA,,,,"QA only. Exercises isolated targets, presentation or an independent reference."
+35,live,Windows,edited,src/controls.h#L211-L214,4,src/controls.h#L180-L183,4,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,markGroup,rewrite,edited,src/group.h#L64-L70,7,src/group.h#L33-L38,6,app,,,mark_group,Connect Goose-owned group membership to the current native selection and sample slots.
+35,observeTask,split,edited,src/tasks.h#L171-L190,20,src/tasks.h#L181-L200,20,app,,,follow_window window_state,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,openReview,split,same,src/tasks.h#L381-L402,22,src/tasks.h#L389-L410,22,app,,,parse_review,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,ownsWindow,Windows,same,src/tasks.h#L164-L167,4,src/tasks.h#L174-L177,4,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,pathOf,Windows,edited,src/controls.h#L208-L210,3,src/controls.h#L177-L179,3,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,pollTask,split,edited,src/tasks.h#L191-L221,31,src/tasks.h#L201-L231,31,app,,,watch_transition,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,releaseGroup,absorb,removed,src/group.h#L34-L37,4,,0,,,,,"Goose group identities, review text and target decisions."
+35,releaseTask,Windows,edited,src/tasks.h#L42-L48,7,src/tasks.h#L49-L56,8,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,resolveIdentity,rewrite,edited,src/group.h#L30-L33,4,src/group.h#L23-L26,4,app,,,resolve_identity,Connect Goose-owned group membership to the current native selection and sample slots.
+35,resumeOwned,Windows,same,src/controls.h#L285-L298,14,src/controls.h#L254-L267,14,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,reviewArgs,absorb,same,src/tasks.h#L370-L378,9,src/tasks.h#L378-L386,9,app,,,review_args,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,reviewTask,rewrite,edited,src/tasks.h#L150-L160,11,src/tasks.h#L160-L170,11,app,,,reviewable review_dialog,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,showTaskRows,rewrite,edited,src/tasks.h#L113-L132,20,src/tasks.h#L124-L142,19,app,,,task_rows,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,suspendOwned,split,same,src/controls.h#L299-L337,39,src/controls.h#L268-L306,39,app,,,,"Verify live process handles, target identity and access at the point of each native action."
+35,taskCounts,absorb,same,src/tasks.h#L110-L112,3,src/tasks.h#L121-L123,3,app,,,task_counts,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,taskError,adapter,same,src/tasks.h#L49-L53,5,src/tasks.h#L57-L61,5,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,taskResult,rewrite,edited,src/tasks.h#L133-L149,17,src/tasks.h#L143-L159,17,app,,,task_message result_summary result_actions,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,verifyTaskHandle,Windows,same,src/tasks.h#L54-L73,20,src/tasks.h#L62-L81,20,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,waitForInputOrExit,Windows,edited,src/tasks.h#L224-L242,19,src/tasks.h#L234-L252,19,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,watchingItem,absorb,edited,src/tasks.h#L161-L163,3,src/tasks.h#L171-L173,3,app,,,is_pending,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+35,watchTask,rewrite,same,src/tasks.h#L244-L252,9,src/tasks.h#L254-L262,9,app,,,,"Hold per-target handles, recheck identity and window ownership and wait for real exits. Some dialog and retry orchestration stays native."
+36,advanceReduction,split,edited,src/reduce.h#L236-L263,28,src/reduce.h#L226-L243,18,app,,,trim_phase take_trim schedule_trim,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,availableBytes,Windows,same,src/reduce.h#L100-L106,7,src/reduce.h#L100-L106,7,app,,,,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,begins,adapter,same,src/sampling.h#L138-L140,3,src/sampling.h#L144-L146,3,app,,,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+36,canReduce,split,same,src/reduce.h#L68-L92,25,src/reduce.h#L68-L92,25,app,,,,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,finishReduction,split,edited,src/reduce.h#L196-L219,24,src/reduce.h#L186-L209,24,app,,,stop_trim measure_trim trim_result,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,option_unchecked,rewrite,removed,src/canvas.h#L104-L107,4,,0,,yes,,,DialogBook and typed option or note slices replace per-field host calls.
+36,pickReduction,rewrite,edited,src/reduce.h#L220-L234,15,src/reduce.h#L210-L224,15,app,,,trim_choice trim_start,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,readOwner,Windows,same,src/reduce.h#L55-L67,13,src/reduce.h#L55-L67,13,app,,,,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,reduceOne,split,same,src/reduce.h#L168-L192,25,src/reduce.h#L161-L185,25,app,,,record_trim,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,releaseReduction,split,same,src/reduce.h#L51-L54,4,src/reduce.h#L51-L54,4,app,,,,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,review_line,absorb,removed,src/reduce.h#L193-L195,3,,0,,yes,,,"Goose group identities, review text and target decisions."
+36,reviewReduction,split,edited,src/reduce.h#L118-L167,50,src/reduce.h#L112-L160,49,app,,,reduction_target rank_trim trim_dialog trim_line,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,updateReductionChoices,rewrite,edited,src/reduce.h#L108-L117,10,src/reduce.h#L108-L111,4,app,,,select_trim,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+36,workingBytes,Windows,same,src/reduce.h#L93-L99,7,src/reduce.h#L93-L99,7,app,,,,"Retain SID, foreground, image and identity gates and native measurements. Goose advances the reviewed batch."
+37,changeMini,split,same,src/window.h#L84-L98,15,src/window.h#L87-L101,15,app,,,,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,dispatchInput,split,edited,src/window.h#L145-L283,139,src/window.h#L146-L280,135,app,,,release_hold clear_departures open_tile click_row view_index fold_rows extend_marks open_row,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,hit,absorb,edited,src/window.h#L284-L286,3,src/window.h#L281-L283,3,app,,,route_hit,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,hitAt,absorb,same,src/canvas.h#L15-L19,5,src/canvas.h#L15-L19,5,app,,,hit_test,Submit the current grid or dialog buffers and consume validated hit and option indices.
+37,housekeeping,split,edited,src/window.h#L342-L412,71,src/window.h#L339-L409,71,app,,,expire_hold process_table frame_plan restart_state history_gap,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,inputKey,split,edited,src/window.h#L287-L329,43,src/window.h#L284-L326,43,app,,,dialog_key erase_entry paste_entry interacting_key view_height is_report route_key,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,procedure,split,edited,src/window.h#L413-L595,183,src/window.h#L410-L593,184,app,,,min_window release_hold repeatable type_unit wheel_input is_report pointer_action,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,syncLayout,split,edited,src/window.h#L46-L83,38,src/window.h#L49-L86,38,app,,,min_window fit_window grid_extent,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,waitForWork,rewrite,edited,src/window.h#L336-L340,5,src/window.h#L333-L337,5,app,,,window_delay,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,workBounds,new,new,,0,src/window.h#L46-L48,3,app,,,,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+37,wWinMain,split,edited,src/window.h#L603-L727,125,src/window.h#L601-L724,124,app,,,fit_window release_group,Deliver Windows messages and effects after Goose returns. Window and command orchestration still spans both languages.
+38,bindingFor,new,new,,0,src/sampling.h#L49-L55,7,app,,,,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,collectWindows,new,new,,0,src/sampling.h#L171-L184,14,app,,,attach_window,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,created,Windows,same,src/sampling.h#L134-L137,4,src/sampling.h#L140-L143,4,app,,,,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,discover,split,edited,src/sampling.h#L297-L327,31,src/sampling.h#L331-L362,32,app,,,finish_inventory stale_sample count_running prune_keys,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,findProc,absorb,same,src/sampling.h#L124-L126,3,src/sampling.h#L130-L132,3,app,,,by_pid,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,historyName,absorb,same,src/sampling.h#L44-L46,3,src/sampling.h#L42-L44,3,app,,,,"Retain sparse name backing, Windows equality and native text buffers. History lookup still scans in C."
+38,ingest,split,edited,src/sampling.h#L168-L214,47,src/sampling.h#L198-L248,51,app,,,inventory_merge verify_birth first_sample observe_process,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,initSources,split,same,src/sampling.h#L666-L701,36,src/sampling.h#L701-L736,36,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+38,measure,split,edited,src/sampling.h#L328-L433,106,src/sampling.h#L363-L468,106,app,,,cpu_interval memory_usage sample_source missed_sample account adapter_inventory bandwidth,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,observeLink,split,same,src/hardware.h#L12-L34,23,src/hardware.h#L12-L34,23,app,,,link_rates,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+38,priority_class,Windows,edited,src/pages.h#L65-L68,4,src/pages.h#L55-L60,6,app,yes,yes,,Resolve process handles or lend the process table to the Goose row builder.
+38,procByKey,split,same,src/sampling.h#L127-L130,4,src/sampling.h#L133-L136,4,app,,,by_key,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,processName,absorb,same,src/sampling.h#L41-L43,3,src/sampling.h#L39-L41,3,app,,,,"Retain sparse name backing, Windows equality and native text buffers. History lookup still scans in C."
+38,procId,absorb,same,src/sampling.h#L131-L133,3,src/sampling.h#L137-L139,3,app,,,process_key,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,read_image,split,same,src/pages.h#L54-L59,6,src/pages.h#L42-L47,6,app,yes,yes,,Resolve process handles or lend the process table to the Goose row builder.
+38,read_path,Windows,edited,src/pages.h#L69-L75,7,src/pages.h#L61-L67,7,app,yes,yes,,Resolve process handles or lend the process table to the Goose row builder.
+38,removeProcess,split,edited,src/sampling.h#L73-L80,8,src/sampling.h#L76-L86,11,app,,,,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,retire,split,edited,src/sampling.h#L67-L72,6,src/sampling.h#L70-L75,6,app,,,record_departure,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,seeWindow,split,edited,src/sampling.h#L141-L154,14,src/sampling.h#L149-L170,22,app,,,,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,storeName,split,same,src/sampling.h#L29-L40,12,src/sampling.h#L27-L38,12,app,,,,"Retain sparse name backing, Windows equality and native text buffers. History lookup still scans in C."
+38,t64,adapter,same,src/host.c#L151-L153,3,src/host.c#L133-L135,3,app,,,,"Convert snapshot offsets, strings, IDs or FILETIME to and from native representations."
+38,usageOf,split,same,src/sampling.h#L155-L164,10,src/sampling.h#L185-L194,10,app,,,,"Retain sparse name backing, Windows equality and native text buffers. History lookup still scans in C."
+38,walkNative,split,same,src/sampling.h#L215-L296,82,src/sampling.h#L249-L330,82,app,,,,"Keep handles aligned with compacting inventory slots and validate snapshot records. Goose controls identities, windows and sample decisions."
+38,working_set,Windows,edited,src/pages.h#L60-L64,5,src/pages.h#L48-L54,7,app,yes,yes,,Resolve process handles or lend the process table to the Goose row builder.
+39,accountEvent,Windows,edited,src/io.h#L40-L69,30,src/io.h#L46-L75,30,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,allValues,Windows,same,src/sampling.h#L459-L476,18,src/sampling.h#L494-L511,18,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,clearDiskDetails,rewrite,same,src/hardware.h#L122-L125,4,src/hardware.h#L122-L125,4,app,,,,Synchronize the disk snapshot with provider timing and Goose rate calculations.
+39,collectCounters,split,same,src/sampling.h#L503-L521,19,src/sampling.h#L538-L556,19,app,,,counter_start counter_next,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,consumeTrace,Windows,same,src/io.h#L70-L74,5,src/io.h#L76-L80,5,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,detachTraffic,new,new,,0,src/io.h#L100-L115,16,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,diskCounters,absorb,same,src/hardware.h#L129-L136,8,src/hardware.h#L129-L136,8,app,,,disk_rates,Synchronize the disk snapshot with provider timing and Goose rate calculations.
+39,diskIndex,absorb,same,src/hardware.h#L126-L128,3,src/hardware.h#L126-L128,3,app,,,disk_index,Synchronize the disk snapshot with provider timing and Goose rate calculations.
+39,idDword,Windows,same,src/counter_ids.h#L9-L12,4,src/counter_ids.h#L9-L12,4,app,,,,Validate provider registration and the Windows-specific ID schema. Local build overrides remain in C.
+39,initCounters,rewrite,same,src/sampling.h#L499-L502,4,src/sampling.h#L534-L537,4,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,initPdh,Windows,same,src/sampling.h#L437-L458,22,src/sampling.h#L472-L493,22,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,instance_link,new,new,,0,src/raw.h#L118-L125,8,app,,yes,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,lookupId,adapter,same,src/io.h#L31-L39,9,src/io.h#L37-L45,9,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,performanceCounters,Windows,same,src/platform.h#L14-L32,19,src/platform.h#L14-L32,19,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+39,publishReading,absorb,same,src/sampling.h#L477-L493,17,src/sampling.h#L512-L528,17,app,,,sensor_input,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,rawBuildQuery,rewrite,edited,src/raw.h#L98-L115,18,src/raw.h#L104-L107,4,app,,,counter_query,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawClose,Windows,same,src/raw.h#L304-L315,12,src/raw.h#L283-L294,12,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawDecode,split,same,src/raw.h#L263-L295,33,src/raw.h#L242-L274,33,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawDictionary,rewrite,edited,src/raw.h#L116-L143,28,src/raw.h#L108-L113,6,app,,,counter_dictionary,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawEnglishInit,split,same,src/raw.h#L316-L331,16,src/raw.h#L295-L310,16,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawFetch,Windows,same,src/raw.h#L74-L97,24,src/raw.h#L80-L103,24,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawFind,rewrite,edited,src/raw.h#L145-L154,10,src/raw.h#L126-L133,8,app,,,paired_instance,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawId,absorb,same,src/counter_ids.h#L14-L17,4,src/counter_ids.h#L14-L17,4,app,,,,Validate provider registration and the Windows-specific ID schema. Local build overrides remain in C.
+39,rawInit,split,same,src/raw.h#L336-L359,24,src/raw.h#L315-L338,24,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawLocalIds,split,same,src/counter_ids.h#L56-L74,19,src/counter_ids.h#L56-L74,19,app,,,,Validate provider registration and the Windows-specific ID schema. Local build overrides remain in C.
+39,rawMatches,rewrite,same,src/raw.h#L68-L73,6,src/raw.h#L74-L79,6,app,,,,Validate provider registration and the Windows-specific ID schema. Local build overrides remain in C.
+39,rawObject,split,same,src/raw.h#L168-L261,94,src/raw.h#L147-L240,94,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawPublish,rewrite,edited,src/raw.h#L363-L381,19,src/raw.h#L342-L362,21,app,,,sensor_interval counter_plan raw_reading,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawRead,split,same,src/raw.h#L296-L302,7,src/raw.h#L275-L281,7,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,rawResetRows,split,same,src/raw.h#L155-L167,13,src/raw.h#L134-L146,13,app,,,,"Validate native layouts, keep frame storage live and publish typed readings. Goose constructs queries and bounds pairing."
+39,registeredSet,split,same,src/counter_ids.h#L19-L54,36,src/counter_ids.h#L19-L54,36,app,,,,Validate provider registration and the Windows-specific ID schema. Local build overrides remain in C.
+39,rememberId,adapter,same,src/io.h#L21-L30,10,src/io.h#L27-L36,10,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,sensorValue,rewrite,same,src/sampling.h#L494-L497,4,src/sampling.h#L529-L532,4,app,,,formatted_reading,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,slowCounters,split,edited,src/sampling.h#L522-L578,57,src/sampling.h#L557-L613,57,app,,,sample_thermal begin_gpu reset_engines legacy_private finish_gpu,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+39,startIO,Windows,same,src/io.h#L116-L156,41,src/io.h#L139-L179,41,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,stopIO,Windows,edited,src/io.h#L75-L90,16,src/io.h#L81-L97,17,app,,,,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,updateIO,split,edited,src/io.h#L91-L115,25,src/io.h#L116-L138,23,app,,,roll_traffic,"Worker callback, trace session or lock-owned mapping. Only detached counters cross to Goose on the UI thread."
+39,v2Column,split,same,src/perf_v2.h#L126-L168,43,src/perf_v2.h#L126-L168,43,app,,,,"Keep V2 handles, packed column validation, row-name lifetimes and fallback at the provider boundary."
+39,v2Decode,split,same,src/perf_v2.h#L169-L194,26,src/perf_v2.h#L169-L194,26,app,,,,"Keep V2 handles, packed column validation, row-name lifetimes and fallback at the provider boundary."
+39,v2Read,split,same,src/perf_v2.h#L195-L237,43,src/perf_v2.h#L195-L237,43,app,,,,"Keep V2 handles, packed column validation, row-name lifetimes and fallback at the provider boundary."
+39,v2Start,split,same,src/perf_v2.h#L60-L120,61,src/perf_v2.h#L60-L120,61,app,,,,"Keep V2 handles, packed column validation, row-name lifetimes and fallback at the provider boundary."
+39,v2Stop,Windows,same,src/perf_v2.h#L50-L57,8,src/perf_v2.h#L50-L57,8,app,,,,"Keep V2 handles, packed column validation, row-name lifetimes and fallback at the provider boundary."
+40,adapter_data,absorb,edited,src/performance.h#L105-L109,5,src/performance.h#L96-L100,5,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,applyThermal,absorb,same,src/hardware.h#L79-L84,6,src/hardware.h#L79-L84,6,app,,,,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,batteries,split,same,src/sampling.h#L657-L665,9,src/sampling.h#L692-L700,9,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+40,battery_data,split,edited,src/performance.h#L145-L159,15,src/performance.h#L136-L150,15,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,beginThermalSample,absorb,same,src/hardware.h#L85-L87,3,src/hardware.h#L85-L87,3,app,,,reset_zones,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,buildHardware,split,edited,src/performance.h#L175-L182,8,src/performance.h#L166-L221,56,app,,,detail_page,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,busName,rewrite,same,src/device_info.h#L211-L235,25,src/device_info.h#L130-L154,25,app,,,,Disk IOCTLs and Windows storage enum mapping. Bus labels remain eligible for migration.
+40,configManager,Windows,same,src/platform.h#L122-L135,14,src/platform.h#L122-L135,14,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+40,coreLayout,split,same,src/sampling.h#L101-L119,19,src/sampling.h#L107-L125,19,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+40,cpu_graph,absorb,edited,src/canvas.h#L33-L35,3,src/canvas.h#L27-L29,3,app,yes,,,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+40,cpuEstimate,rewrite,same,src/hardware.h#L93-L99,7,src/hardware.h#L93-L99,7,app,,,,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,deviceInfo,split,edited,src/device_info.h#L363-L382,20,src/device_info.h#L282-L301,20,app,,,device_plan,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,disk_device,rewrite,edited,src/performance.h#L121-L128,8,src/performance.h#L112-L119,8,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,disk_summary,absorb,edited,src/performance.h#L118-L120,3,src/performance.h#L109-L111,3,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,displayQuery,Windows,same,src/device_info.h#L133-L149,17,src/device_info.h#L52-L68,17,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,engine_data,rewrite,edited,src/performance.h#L110-L117,8,src/performance.h#L101-L108,8,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,gpuTemperature,split,same,src/device_info.h#L162-L177,16,src/device_info.h#L81-L96,16,app,,,gpu_observation,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,hwScroll,absorb,same,src/performance.h#L45-L48,4,src/performance.h#L45-L48,4,app,,,panel_scroll,Apply scroll results or preserve fixed-point Windows rounding and sign behavior.
+40,hwScrollTo,absorb,same,src/performance.h#L49-L52,4,src/performance.h#L49-L52,4,app,,,panel_scroll,Apply scroll results or preserve fixed-point Windows rounding and sign behavior.
+40,hwSpeed,rewrite,removed,src/device_info.h#L13-L23,11,,0,,,,,Bounded SMBIOS reads in sensors.goose.
+40,hwWord,rewrite,removed,src/device_info.h#L8-L12,5,,0,,,,,Bounded SMBIOS reads in sensors.goose.
+40,identifyThermals,split,same,src/hardware.h#L53-L60,8,src/hardware.h#L53-L60,8,app,,,,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,isX270,absorb,same,src/hardware.h#L50-L52,3,src/hardware.h#L50-L52,3,app,,,thinkpad_x270,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,link_data,rewrite,edited,src/performance.h#L132-L140,9,src/performance.h#L123-L131,9,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,literal_text,absorb,removed,src/performance.h#L59-L64,6,,0,,yes,,,Goose text construction with Windows UTF-8 conversion.
+40,memory_data,rewrite,edited,src/performance.h#L92-L99,8,src/performance.h#L83-L90,8,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,metric,absorb,removed,src/canvas.h#L36-L38,3,,0,,yes,,,FrameText and DashboardOutput supply rendered values without getter callbacks.
+40,metricsUI,rewrite,edited,src/canvas.h#L47-L55,9,src/canvas.h#L34-L49,16,app,,,update_dashboard,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+40,native_decimal,rewrite,same,src/performance.h#L66-L73,8,src/performance.h#L57-L64,8,app,yes,yes,,Apply scroll results or preserve fixed-point Windows rounding and sign behavior.
+40,network_data,absorb,edited,src/performance.h#L129-L131,3,src/performance.h#L120-L122,3,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,observeBattery,split,same,src/sampling.h#L579-L604,26,src/sampling.h#L614-L639,26,app,,,valid_pack,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+40,observedPages,rewrite,same,src/performance.h#L89-L91,3,src/performance.h#L80-L82,3,app,,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,observeZone,rewrite,same,src/hardware.h#L102-L109,8,src/hardware.h#L102-L109,8,app,,,observe_zone,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,presentBatteries,Windows,same,src/sampling.h#L630-L656,27,src/sampling.h#L665-L691,27,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+40,primaryDisplay,Windows,same,src/device_info.h#L150-L155,6,src/device_info.h#L69-L74,6,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,processor_data,split,edited,src/performance.h#L75-L88,14,src/performance.h#L66-L79,14,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,publish_metric,absorb,removed,src/canvas.h#L40-L46,7,,0,,yes,,,FrameText and DashboardOutput supply rendered values without getter callbacks.
+40,readDrives,split,same,src/device_info.h#L236-L320,85,src/device_info.h#L155-L239,85,app,,,,Disk IOCTLs and Windows storage enum mapping. Bus labels remain eligible for migration.
+40,readFirmware,split,edited,src/device_info.h#L24-L100,77,src/device_info.h#L4-L19,16,app,,,decode_smbios,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,readGraphics,split,same,src/device_info.h#L178-L203,26,src/device_info.h#L97-L122,26,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,readIP,split,same,src/device_info.h#L325-L344,20,src/device_info.h#L244-L263,20,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,readSystem,split,same,src/device_info.h#L347-L360,14,src/device_info.h#L266-L279,14,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,regText,Windows,same,src/device_info.h#L101-L106,6,src/device_info.h#L20-L25,6,app,,,,Read Windows device or driver data. Goose decodes firmware and schedules panel refresh.
+40,setupApi,Windows,same,src/platform.h#L102-L118,17,src/platform.h#L102-L118,17,app,,,,Load optional Windows APIs and preserve platform fallbacks.
+40,setupBatteries,Windows,same,src/sampling.h#L605-L627,23,src/sampling.h#L640-L662,23,app,,,,Collect provider observations and apply results. Host setup and some publication sequencing remain native.
+40,supply_data,rewrite,edited,src/performance.h#L141-L144,4,src/performance.h#L132-L135,4,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,system_name_units,absorb,removed,src/pages.h#L294-L300,7,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+40,system_space,Windows,edited,src/pages.h#L330-L336,7,src/pages.h#L285-L291,7,app,yes,,,Enumerate Windows records and publish typed inputs. The host still sequences page acquisition.
+40,system_value,rewrite,removed,src/pages.h#L315-L327,13,,0,,yes,,,"Goose table layout, typed system inputs, arena limits and table or row outputs."
+40,thermal_data,absorb,edited,src/performance.h#L160-L163,4,src/performance.h#L151-L154,4,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,thermalState,absorb,same,src/hardware.h#L76-L78,3,src/hardware.h#L76-L78,3,app,,,,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+40,trim_data,absorb,edited,src/performance.h#L100-L104,5,src/performance.h#L91-L95,5,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,windows_data,absorb,edited,src/performance.h#L170-L174,5,src/performance.h#L161-L165,5,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,zone_data,absorb,edited,src/performance.h#L164-L169,6,src/performance.h#L155-L160,6,app,yes,,,Assemble owned panel values and lend only the selected panel's arrays. Several conversions still use host helpers.
+40,zoneLeaf,rewrite,same,src/hardware.h#L61-L64,4,src/hardware.h#L61-L64,4,app,,,,Collect and apply MIB or ACPI observations. Some source naming and display formatting remain native.
+41,attributeBlock,adapter,same,src/other.h#L62-L98,37,src/other.h#L49-L85,37,app,,,,Capture heap and address-space observations. No allocation or Goose entry under the default heap lock.
+41,bufferSpans,adapter,edited,src/self.h#L118-L139,22,src/self.h#L108-L130,23,app,,,,"Read working set, modules and virtual regions. Goose checks reconciliation after classification."
+41,copyReport,split,edited,src/self.h#L330-L344,15,src/self.h#L284-L298,15,app,,,serialize_report,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,describeOther,absorb,same,src/other.h#L197-L199,3,src/other.h#L183-L185,3,app,,,heap_report,Capture heap and address-space observations. No allocation or Goose entry under the default heap lock.
+41,enterReport,absorb,edited,src/self.h#L102-L106,5,src/self.h#L94-L96,3,app,,,new_report,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,finishMap,absorb,edited,src/self.h#L94-L96,3,src/self.h#L88-L90,3,app,,,order_modules,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,guardedRange,Windows,same,src/other.h#L131-L138,8,src/other.h#L118-L125,8,app,,,,Capture heap and address-space observations. No allocation or Goose entry under the default heap lock.
+41,inspectOther,split,same,src/other.h#L139-L195,57,src/other.h#L126-L182,57,app,,,order_heap_pages page_flags region_flags account_other,Capture heap and address-space observations. No allocation or Goose entry under the default heap lock.
+41,inspectView,absorb,edited,src/self.h#L309-L320,12,src/self.h#L278-L283,6,app,,,report_command,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,mapSlot,split,same,src/self.h#L52-L68,17,src/self.h#L45-L61,17,app,,,,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,mapVisible,absorb,edited,src/self.h#L50-L50,1,src/self.h#L43-L43,1,app,,,,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,module_before,adapter,same,src/self.h#L69-L73,5,src/self.h#L62-L66,5,app,yes,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+41,otherVisible,absorb,edited,src/self.h#L51-L51,1,src/self.h#L44-L44,1,app,,,,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,prepareMap,rewrite,edited,src/self.h#L84-L93,10,src/self.h#L77-L87,11,app,,,report_label,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,regionOwner,split,same,src/self.h#L151-L169,19,src/self.h#L142-L160,19,app,,,,"Read working set, modules and virtual regions. Goose checks reconciliation after classification."
+41,report_value,absorb,removed,src/self.h#L243-L248,6,,0,,yes,,,Goose report fields and session effects. The host dispatches inspector commands directly.
+41,report_word,rewrite,removed,src/self.h#L249-L263,15,,0,,yes,,,Goose report fields and session effects. The host dispatches inspector commands directly.
+41,reportMax,absorb,same,src/self.h#L110-L112,3,src/self.h#L100-L102,3,app,,,report_offset,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,reportRows,absorb,edited,src/self.h#L107-L109,3,src/self.h#L97-L99,3,app,,,report_rows,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,reportScroll,absorb,edited,src/self.h#L113-L116,4,src/self.h#L103-L106,4,app,,,report_offset,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,residentSnapshot,split,edited,src/self.h#L170-L242,73,src/self.h#L161-L235,75,app,,,classify_pages count_pages complete_resident,"Read working set, modules and virtual regions. Goose checks reconciliation after classification."
+41,scanDefault,Windows,same,src/other.h#L103-L130,28,src/other.h#L90-L117,28,app,,,,Capture heap and address-space observations. No allocation or Goose entry under the default heap lock.
+41,sortMap,absorb,removed,src/self.h#L327-L329,3,,0,,,,,Goose report fields and session effects. The host dispatches inspector commands directly.
+41,statisticsSample,split,edited,src/self.h#L264-L291,28,src/self.h#L236-L262,27,app,,,resident_report,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+41,toggleMap,absorb,removed,src/self.h#L321-L323,3,,0,,,,,Goose report fields and session effects. The host dispatches inspector commands directly.
+41,toggleOther,absorb,removed,src/self.h#L324-L326,3,,0,,,,,Goose report fields and session effects. The host dispatches inspector commands directly.
+41,updateReport,split,edited,src/self.h#L292-L306,15,src/self.h#L263-L275,13,app,,,report_tick report_offset about_report,"Keep the current map, platform metadata and clipboard buffers synchronized with one Goose report session."
+42,caption,rewrite,removed,src/canvas.h#L57-L68,12,,0,,yes,,,FrameText and DashboardOutput supply rendered values without getter callbacks.
+42,colors,split,same,src/appearance.h#L40-L61,22,src/appearance.h#L40-L61,22,app,,,usable_theme theme_source theme_color build_palette,Names and palette files use Windows comparisons and profile reads. Goose chooses the next eligible theme and builds its palette.
+42,drawWindow,split,same,src/canvas.h#L250-L276,27,src/canvas.h#L213-L239,27,app,,,paint_strip,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,frameText,new,new,,0,src/canvas.h#L50-L59,10,app,,,,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+42,gdi_rect,Windows,same,src/canvas.h#L242-L249,8,src/canvas.h#L205-L212,8,app,yes,yes,,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,gdi_text,Windows,same,src/canvas.h#L224-L241,18,src/canvas.h#L187-L204,18,app,yes,yes,,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,installedFace,Windows,edited,src/appearance.h#L67-L79,13,src/appearance.h#L67-L85,19,app,,,,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+42,invalidate_cells,Windows,same,src/canvas.h#L175-L182,8,src/canvas.h#L136-L143,8,app,yes,yes,,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,loadFace,Windows,edited,src/appearance.h#L62-L66,5,src/appearance.h#L62-L66,5,app,,,,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+42,nextFont,rewrite,edited,src/appearance.h#L111-L126,16,src/appearance.h#L130-L134,5,app,,,,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+42,nextTheme,split,edited,src/appearance.h#L13-L39,27,src/appearance.h#L13-L39,27,app,,,next_preset theme_stem theme_candidate,Names and palette files use Windows comparisons and profile reads. Goose chooses the next eligible theme and builds its palette.
+42,paintGrid,split,edited,src/canvas.h#L183-L217,35,src/canvas.h#L144-L180,37,app,,,plan_paint render_grid dirty_grid,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+42,paintWindow,Windows,same,src/canvas.h#L277-L282,6,src/canvas.h#L240-L245,6,app,,,,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,presetIndex,rewrite,same,src/appearance.h#L7-L12,6,src/appearance.h#L7-L12,6,app,,,,Names and palette files use Windows comparisons and profile reads. Goose chooses the next eligible theme and builds its palette.
+42,remember,new,new,,0,src/canvas.h#L30-L32,3,app,,,record_dashboard,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+42,resolveFont,new,new,,0,src/appearance.h#L86-L126,41,app,,,choose_face type_metrics,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+42,setFont,split,edited,src/appearance.h#L80-L110,31,src/appearance.h#L127-L129,3,app,,,,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+42,shiftTable,split,edited,src/canvas.h#L155-L174,20,src/canvas.h#L116-L135,20,app,,,is_report scroll_plan reuse_rows,"Own DC selection, clip rectangles, successful scroll reuse, redraw and the synchronous paint contract."
+42,utf16_into,Windows,same,src/canvas.h#L20-L24,5,src/canvas.h#L20-L24,5,app,yes,yes,,"Windows conversion, collation or substring semantics must match the original UTF-16 paths."
+42,writeStatus,rewrite,edited,src/canvas.h#L134-L146,13,src/canvas.h#L95-L107,13,app,,,transient_status status_text,Snapshot current readings and labels for Goose history and rendering. Host still drives sampling and paint order.
+42,zoomFont,rewrite,edited,src/appearance.h#L127-L132,6,src/appearance.h#L135-L140,6,app,,,zoom,"Probe actual fonts and DPI with GDI, manage HFONT ownership and apply the Goose fallback and zoom plan."
+43,cadence,QA,edited,src/window.h#L331-L333,3,src/window.h#L328-L330,3,QA,,,update_mode,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,compareMap,QA,edited,src/self.h#L76-L82,7,src/self.h#L69-L75,7,QA,,,,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,cpuCandidate,QA,same,src/hardware.h#L66-L68,3,src/hardware.h#L66-L68,3,QA,,,cpu_candidate,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,exitIndex,QA,same,src/pages.h#L373-L375,3,src/pages.h#L351-L353,3,QA,,,,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,groupIncludes,QA,edited,src/group.h#L60-L62,3,src/group.h#L31-L31,1,QA,,,group_has,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,hwMax,QA,same,src/performance.h#L41-L43,3,src/performance.h#L41-L43,3,QA,,,,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,pulseOf,QA,edited,src/pages.h#L44-L46,3,src/pages.h#L32-L34,3,QA,,,pulse,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,statusLevel,QA,same,src/canvas.h#L70-L72,3,src/canvas.h#L61-L63,3,QA,,,status_level,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,taskTestAllowed,QA,same,src/group.h#L23-L28,6,src/group.h#L16-L21,6,QA,,,,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,temperatureTone,QA,same,src/hardware.h#L89-L91,3,src/hardware.h#L89-L91,3,QA,,,temperature_level,"QA only. Exercises isolated targets, presentation or an independent reference."
+43,validGpuReading,QA,same,src/device_info.h#L157-L159,3,src/device_info.h#L76-L78,3,QA,,,gpu_observation,"QA only. Exercises isolated targets, presentation or an independent reference."

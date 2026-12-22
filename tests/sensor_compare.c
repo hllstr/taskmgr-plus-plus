@@ -34,10 +34,11 @@ int main(int argc, char **argv) {
     RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
                  L"CurrentBuildNumber", RRF_RT_REG_SZ, NULL, osBuild, &len);
     bool (*otherReader)(RawFrame *, bool) = control ? rawRead : v2Read;
-    if (!rawLocalIds() || (!control && !v2Start()))
-        return 2;
+    // Counter query construction uses Goose even during provider setup.
     goose_init(argc, argv);
     atexit(goose_exit);
+    if (!rawLocalIds() || (!control && !v2Start()))
+        return 2;
     RawFrame ref[2] = {0};
     LARGE_INTEGER f, t0, t1, t2;
     QueryPerformanceFrequency(&f);

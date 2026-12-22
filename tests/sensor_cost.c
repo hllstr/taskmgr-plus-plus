@@ -77,6 +77,9 @@ int main(int argc, char **argv) {
     DWORD sz = sizeof(osBuild);
     RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
                  L"CurrentBuildNumber", RRF_RT_REG_SZ, NULL, osBuild, &sz);
+    // Counter query construction uses Goose even during provider setup.
+    goose_init(argc, argv);
+    atexit(goose_exit);
     if (!rawLocalIds() || argc < 2)
         return 2;
     LARGE_INTEGER a, b, f;
